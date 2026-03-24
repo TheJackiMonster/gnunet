@@ -22,6 +22,7 @@
  * @file src/messenger/gnunet-service-messenger.c
  * @brief GNUnet MESSENGER service
  */
+#include "gnunet_common.h"
 #include "gnunet_util_lib.h"
 #include "gnunet-service-messenger.h"
 #include "gnunet-service-messenger_handle.h"
@@ -188,29 +189,33 @@ handle_room_entry (void *cls,
                    const struct GNUNET_MESSENGER_RoomMessage *msg)
 {
   struct GNUNET_MESSENGER_Client *msg_client;
+  struct GNUNET_PeerIdentity door;
 
   GNUNET_assert ((cls) && (msg));
 
   msg_client = cls;
 
   initialize_handle_via_key (msg_client->handle, msg);
+  memset (&door, 0, sizeof (door));
+
+  if ((! GNUNET_is_zero (&(msg->door))) ||
+      (GNUNET_OK != get_service_peer_identity (messenger, &door)))
+    GNUNET_memcpy (&door, &(msg->door), sizeof (door));
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Entering room: %s, %s\n", GNUNET_h2s (
-                &(msg->key)), GNUNET_i2s (&(msg->door)));
+                &(msg->key)), GNUNET_i2s (&door));
 
-  if (GNUNET_YES == entry_srv_handle_room (msg_client->handle, &(msg->door),
-                                           &(msg->key)))
+  if (GNUNET_YES == entry_srv_handle_room (msg_client->handle, &door, &(msg->key
+                                                                        )))
   {
     sync_srv_handle_room (msg_client->handle,
                           GNUNET_MESSAGE_TYPE_MESSENGER_ROOM_ENTRY,
-                          &(msg->key), &(msg->previous), &(msg->epoch), &(msg->
-                                                                          door))
-    ;
+                          &(msg->key), &(msg->previous), &(msg->epoch), &door);
   }
   else
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR, "Entrance into room failed: %s, %s\n",
                 GNUNET_h2s (&(msg->key)),
-                GNUNET_i2s (&(msg->door)));
+                GNUNET_i2s (&door));
 
   GNUNET_SERVICE_client_continue (msg_client->client);
 }

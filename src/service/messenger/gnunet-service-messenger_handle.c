@@ -274,9 +274,8 @@ entry_srv_handle_room (struct GNUNET_MESSENGER_SrvHandle *handle,
 {
   GNUNET_assert ((handle) && (door) && (key));
 
-  if ((! get_srv_handle_member_id (handle, key)) && (GNUNET_YES !=
-                                                     create_handle_member_id (
-                                                       handle, key)))
+  if ((! get_srv_handle_member_id (handle, key)) &&
+      (GNUNET_YES != create_handle_member_id (handle, key)))
     return GNUNET_NO;
 
   return entry_service_room (handle->service, handle, door, key);

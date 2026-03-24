@@ -1391,7 +1391,7 @@ GNUNET_MESSENGER_enter_room (struct GNUNET_MESSENGER_Handle *handle,
 {
   struct GNUNET_MESSENGER_Room *room;
 
-  if ((! handle) || (! door) || (! key))
+  if ((! handle) || (! key))
     return NULL;
 
   room = get_handle_room (handle, &(key->hash), GNUNET_YES);
@@ -1399,7 +1399,15 @@ GNUNET_MESSENGER_enter_room (struct GNUNET_MESSENGER_Handle *handle,
   if (! room)
     return NULL;
 
-  send_enter_room (handle, room, door);
+  if (! door)
+  {
+    struct GNUNET_PeerIdentity zero;
+    memset (&zero, 0, sizeof (zero));
+    send_enter_room (handle, room, &zero);
+  }
+  else
+    send_enter_room (handle, room, door);
+
   return room;
 }
 

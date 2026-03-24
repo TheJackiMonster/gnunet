@@ -1407,12 +1407,15 @@ GNUNET_MESSENGER_open_room (struct GNUNET_MESSENGER_Handle *handle,
  * entering the room through the same <b>door</b> won't have any effect after the first time.
  *
  * You can also enter a room through a <b>door</b> after opening it using #GNUNET_MESSENGER_open_room. But the
- * <b>door</b> may not be your own peer identity.
+ * <b>door</b> should not be your own peer identity.
+ *
+ * If the provided <b>door</b> is NULL, the client will try to use its own peer identity joining the room locally
+ * without opening the room.
  *
  * ( All <b>doors</b> form a ring structured network to shorten the latency sending and receiving messages. )
  *
  * @param[in,out] handle Messenger handle to use
- * @param[in] door Peer identity of an open <b>door</b>
+ * @param[in] door Peer identity of an open <b>door</b> or NULL
  * @param[in] key Hash identifying the port
  * @return Room handle, NULL on error
  */

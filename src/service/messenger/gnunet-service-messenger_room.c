@@ -517,8 +517,9 @@ enter_srv_room_at (struct GNUNET_MESSENGER_SrvRoom *room,
 
   GNUNET_assert ((room) && (handle) && (door));
 
-  if ((GNUNET_OK == get_service_peer_identity (room->service, &peer)) &&
-      (0 == GNUNET_memcmp (&peer, door)))
+  if ((GNUNET_is_zero (door)) ||
+      ((GNUNET_OK == get_service_peer_identity (room->service, &peer)) &&
+       (0 == GNUNET_memcmp (&peer, door))))
     return join_room_locally (room, handle);
 
   tunnel = GNUNET_CONTAINER_multipeermap_get (room->tunnels, door);
