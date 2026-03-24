@@ -31,6 +31,8 @@
 #include "gnunet_signatures.h"
 #include "gnunet_util_lib.h"
 
+#include <unistd.h>
+
 const uint16_t encryption_overhead =
   GNUNET_CRYPTO_HPKE_SEAL_ONESHOT_OVERHEAD_BYTES;
 
@@ -1647,6 +1649,8 @@ decrypt_message (struct GNUNET_MESSENGER_Message *message,
   enum GNUNET_GenericReturnValue result;
   uint16_t padded_length, encoded_length;
   uint8_t *data;
+  FILE *tmperr;
+  int error_fd;
 
   GNUNET_assert ((message) && (hpke_key) &&
                  (GNUNET_MESSENGER_KIND_PRIVATE == message->header.kind));
@@ -1667,6 +1671,14 @@ decrypt_message (struct GNUNET_MESSENGER_Message *message,
 
   result = GNUNET_NO;
   data = GNUNET_malloc (encoded_length);
+
+  tmperr = tmpfile ();
+
+  if (tmperr)
+  {
+    error_fd = dup (2 /* stderr */);
+    dup2 (fileno (tmperr), 2 /* stderr */);
+  }
 
   if (GNUNET_OK !=
       GNUNET_CRYPTO_hpke_open_oneshot (hpke_key,
@@ -1700,6 +1712,12 @@ decrypt_message (struct GNUNET_MESSENGER_Message *message,
   }
 
 cleanup:
+  if (tmperr)
+  {
+    dup2 (error_fd, 2 /* stderr */);
+    fclose (tmperr);
+  }
+
   GNUNET_free (data);
   return result;
 }
