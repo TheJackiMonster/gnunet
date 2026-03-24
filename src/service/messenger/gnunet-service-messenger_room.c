@@ -513,6 +513,7 @@ enter_srv_room_at (struct GNUNET_MESSENGER_SrvRoom *room,
 {
   struct GNUNET_PeerIdentity peer;
   struct GNUNET_MESSENGER_SrvTunnel *tunnel;
+  enum GNUNET_GenericReturnValue ret;
 
   GNUNET_assert ((room) && (handle) && (door));
 
@@ -537,13 +538,19 @@ enter_srv_room_at (struct GNUNET_MESSENGER_SrvRoom *room,
     }
   }
 
-  if (GNUNET_SYSERR == connect_tunnel (tunnel))
+  ret = connect_tunnel (tunnel);
+
+  if (GNUNET_YES != ret)
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Connection failure during entrance!\n");
     GNUNET_CONTAINER_multipeermap_remove (room->tunnels, door, tunnel);
     destroy_tunnel (tunnel);
-    return GNUNET_NO;
+
+    if (GNUNET_SYSERR == ret)
+    {
+      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                  "Connection failure during entrance!\n");
+      return GNUNET_NO;
+    }
   }
 
   return join_room_locally (room, handle);

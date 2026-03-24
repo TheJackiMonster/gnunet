@@ -455,7 +455,7 @@ connect_tunnel (struct GNUNET_MESSENGER_SrvTunnel *tunnel)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Tunnel to personal room containing private feeds failed!");
-    return GNUNET_SYSERR;
+    return GNUNET_NO;
   }
 
   {

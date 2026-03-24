@@ -376,8 +376,8 @@ get_service_peer_identity (struct GNUNET_MESSENGER_Service *service,
 
   if (NULL == service->identity)
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Service does not know its peer's identity!\n");
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Service does not know its own peer's identity yet!\n");
     return GNUNET_SYSERR;
   }
 
