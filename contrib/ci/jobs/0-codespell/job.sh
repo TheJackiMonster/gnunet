@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -exuo pipefail
 
 job_dir=$(dirname "${BASH_SOURCE[0]}")
