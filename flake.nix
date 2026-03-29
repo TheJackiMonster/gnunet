@@ -76,6 +76,7 @@
                 pkgs.gmp
                 pkgs.gnutls
                 pkgs.libidn2
+                pkgs.codespell
               ];
 
               shellHook = ''
