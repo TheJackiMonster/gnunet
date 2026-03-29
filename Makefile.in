@@ -33,9 +33,13 @@ doxygen:
 check:
 	$(MESON) test -C $(mesonbuilddir)
 
+.PHONY: check
+installcheck:
+	$(MESON) test -C $(mesonbuilddir) --suite=installcheck
+
 format:
 	$(MESON) fmt -i -r .
-	find ./src -name "*.[h,c]" | uncrustify -l c -c contrib/conf/uncrustify.cfg -F - --replace --no-backup
+	#find ./src -name "*.[h,c]" | uncrustify -l c -c contrib/conf/uncrustify.cfg -F - --replace --no-backup
 
 Makefile: Makefile.in
 	./config.status

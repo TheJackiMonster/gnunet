@@ -231,7 +231,7 @@ testcore_api_start = executable(
 test(
     'test_core_api_start_only',
     testcore_api_start,
-    suite: 'core',
+    suite: ['core', 'installcheck'],
     workdir: meson.current_build_dir(),
     is_parallel: false,
 )
@@ -249,7 +249,7 @@ testcore_basic = find_program(
 test(
     'test_core_basic',
     testcore_basic,
-    suite: 'core',
+    suite: ['core', 'installcheck'],
     workdir: meson.current_build_dir(),
     #depends: [
     #    libgnunettesting_dep

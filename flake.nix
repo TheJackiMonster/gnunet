@@ -86,6 +86,7 @@
                 pkgs.postgresql
                 pkgs.jose
                 pkgs.zbar
+                pkgs.uncrustify
               ];
 
               shellHook = ''

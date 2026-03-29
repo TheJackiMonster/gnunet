@@ -78,7 +78,7 @@ foreach t : testgns
     test(
         t,
         test_file,
-        suite: 'gns',
+        suite: ['gns', 'installcheck'],
         workdir: meson.current_build_dir(),
         is_parallel: false,
     )

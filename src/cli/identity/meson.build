@@ -29,5 +29,5 @@ test(
     'test_identity_messages',
     test_messages,
     workdir: meson.current_build_dir(),
-    suite: ['identity'],
+    suite: ['identity', 'installcheck'],
 )

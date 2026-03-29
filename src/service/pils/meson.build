@@ -94,7 +94,7 @@ testpils_api_hello = executable(
 test(
     'test_pils_api_hello',
     testpils_api_hello,
-    suite: 'pils',
+    suite: ['pils', 'installcheck'],
     workdir: meson.current_build_dir(),
 )
 

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 trap "gnunet-arm -e -c test_identity.conf" SIGINT
 
 LOCATION=$(which gnunet-config)

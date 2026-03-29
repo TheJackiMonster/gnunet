@@ -110,7 +110,7 @@ test(
     testarmapi,
     workdir: meson.current_build_dir(),
     is_parallel: false,
-    suite: 'arm',
+    suite: ['arm', 'installcheck'],
 )
 test(
     'test_exponential_backoff',
@@ -119,12 +119,12 @@ test(
     depends: mockservice,
     is_parallel: false,
     timeout: 60,
-    suite: 'arm',
+    suite: ['arm', 'installcheck'],
 )
 test(
     'test_gnunet_service_arm',
     testgnunetservice,
     workdir: meson.current_build_dir(),
     is_parallel: false,
-    suite: 'arm',
+    suite: ['arm', 'installcheck'],
 )

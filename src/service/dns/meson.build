@@ -83,7 +83,7 @@ if host_machine.system() == 'linux'
     test(
         'test_gnunet_gns',
         test_dns,
-        suite: 'dns',
+        suite: ['dns', 'installcheck'],
         workdir: meson.current_build_dir(),
     )
 endif

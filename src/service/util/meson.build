@@ -43,6 +43,6 @@ test(
     'test_resolver_api',
     testresolverapi,
     workdir: meson.current_build_dir(),
-    suite: 'resolver',
+    suite: ['resolver', 'installcheck'],
 )
 
