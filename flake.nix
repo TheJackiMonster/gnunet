@@ -1,6 +1,6 @@
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "nixpkgs/release-25.11";
     systems.url = "github:nix-systems/default";
     self.submodules = true;
   };
