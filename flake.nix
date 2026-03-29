@@ -33,7 +33,7 @@
               pkgs.libunistring
               pkgs.libgcrypt
               pkgs.sqlite
-              pkgs.curl
+              pkgs.curlWithGnuTls
               pkgs.libmicrohttpd
               pkgs.zlib
               pkgs.jansson
@@ -41,7 +41,11 @@
               pkgs.gnutls
               pkgs.libidn2
               pkgs.git
-            ];
+              pkgs.gettext
+              pkgs.postgresql
+              pkgs.jose
+              pkgs.zbar
+             ];
             preConfigure = ''
               ./bootstrap
             '';
@@ -69,7 +73,7 @@
                 pkgs.libunistring
                 pkgs.libgcrypt
                 pkgs.sqlite
-                pkgs.curl
+                pkgs.curlWithGnuTls
                 pkgs.libmicrohttpd
                 pkgs.zlib
                 pkgs.jansson
@@ -77,6 +81,11 @@
                 pkgs.gnutls
                 pkgs.libidn2
                 pkgs.codespell
+                pkgs.clang-tools
+                pkgs.gettext
+                pkgs.postgresql
+                pkgs.jose
+                pkgs.zbar
               ];
 
               shellHook = ''
