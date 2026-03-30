@@ -22,12 +22,16 @@
           gnunet = pkgs.stdenv.mkDerivation {
             name = "gnunet";
             src = ./.;
-            buildInputs = [
+            nativeBuildInputs = [
               pkgs.gcc
               pkgs.gnumake
               pkgs.meson
               pkgs.ninja
               pkgs.pkg-config
+              pkgs.libtool
+              pkgs.git
+             ];
+            propagatedBuildInputs = [
               pkgs.libsodium
               pkgs.libtool
               pkgs.libunistring
@@ -40,7 +44,6 @@
               pkgs.gmp
               pkgs.gnutls
               pkgs.libidn2
-              pkgs.git
               pkgs.gettext
               pkgs.postgresql
               pkgs.jose
