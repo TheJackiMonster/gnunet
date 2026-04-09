@@ -13,3 +13,10 @@ libgnunetcurl = library(
 )
 libgnunetcurl_dep = declare_dependency(link_with: libgnunetcurl)
 
+pkg.generate(
+    libgnunetcurl,
+    url: 'https://www.gnunet.org',
+    description: 'Provides cURL functions and API for GNUnet',
+)
+
+
