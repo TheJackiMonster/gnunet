@@ -21,6 +21,12 @@ libgnunetpq = library(
     install_dir: get_option('libdir'),
 )
 libgnunetpq_dep = declare_dependency(link_with: libgnunetpq)
+pkg.generate(
+    libgnunetpq,
+    url: 'https://www.gnunet.org',
+    description: 'Provides PQ functions and API for GNUnet',
+)
+
 
 configure_file(
     input: 'versioning.sql',
