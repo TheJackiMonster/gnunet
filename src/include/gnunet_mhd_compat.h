@@ -25,7 +25,8 @@
  * MHD compatibility definitions for warning-less compile of
  * our code against MHD before and after #MHD_VERSION 0x00097002.
  */
-
+#ifndef GNUNET_MHD_COMPAT_H
+#define GNUNET_MHD_COMPAT_H
 #include <microhttpd.h>
 
 #if MHD_VERSION >= 0x00097002
@@ -40,5 +41,7 @@
  * Data type to use for functions return an "MHD result".
  */
 #define MHD_RESULT int
+
+#endif
 
 #endif
