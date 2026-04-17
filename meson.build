@@ -54,6 +54,9 @@ if host_machine.system() == 'darwin'
     endif
 endif
 
+# Used to detect the typical library path relative to our installation, especially for plugins.
+private_config.set_quoted('RELATIVE_LIBDIR', get_option('libdir'))
+
 
 # TODO: Set to true to build a single libgnunet
 private_config.set10('HAVE_EXPERIMENTAL', get_option('experimental'))

@@ -530,7 +530,19 @@ GNUNET_OS_installation_get_path (const struct GNUNET_OS_ProjectData *pd,
         return tmp;
       }
       GNUNET_free (tmp);
-      tmp = NULL;
+      GNUNET_asprintf (&tmp,
+                       "%s%s%s%s%s",
+                       execpath,
+                       DIR_SEPARATOR_STR RELATIVE_LIBDIR,
+                       DIR_SEPARATOR_STR,
+                       pd->project_dirname,
+                       DIR_SEPARATOR_STR);
+      if (GNUNET_YES == GNUNET_DISK_directory_test (tmp, GNUNET_YES))
+      {
+        GNUNET_free (execpath);
+        return tmp;
+      }
+      GNUNET_free (tmp);
       dirname = NULL;
       if (4 == sizeof(void *))
       {
