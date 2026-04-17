@@ -679,10 +679,16 @@ find_entry (const struct GNUNET_CONFIGURATION_Handle *cfg,
             const char *key)
 {
   struct ConfigSection *sec;
-  struct ConfigEntry *pos;
 
-  if (NULL == (sec = find_section (cfg, section)))
+  if (NULL == (sec = find_section (cfg,
+                                   section)))
     return NULL;
+  for (struct ConfigEntry *pos = sec->entries;
+       pos != NULL;
+       pos = pos->next)
+    if (0 == strcasecmp (key,
+                         pos->key))
+      return pos;
   if (sec->inaccessible)
   {
     LOG (GNUNET_ERROR_TYPE_WARNING,
@@ -693,10 +699,7 @@ find_entry (const struct GNUNET_CONFIGURATION_Handle *cfg,
          key);
     return NULL;
   }
-  pos = sec->entries;
-  while ((pos != NULL) && (0 != strcasecmp (key, pos->key)))
-    pos = pos->next;
-  return pos;
+  return NULL;
 }
 
 
@@ -1175,7 +1178,7 @@ GNUNET_CONFIGURATION_serialize (const struct GNUNET_CONFIGURATION_Handle *cfg,
        NULL != sec;
        sec = sec->next)
   {
-    if (sec->inaccessible)
+    if (sec->inaccessible && (NULL == sec->entries))
       continue;
     /* For each section we need to add 3 characters: {'[',']','\n'} */
     m_size += strlen (sec->name) + 3;
@@ -1392,7 +1395,7 @@ GNUNET_CONFIGURATION_serialize_diagnostics (
     GNUNET_buffer_write_fstr (&buf,
                               "[%s]\n\n",
                               sec->name);
-    if (sec->inaccessible)
+    if (sec->inaccessible && (NULL == sec->entries))
     {
       GNUNET_buffer_write_fstr (&buf,
                                 "# <section contents inaccessible>\n\n\n");
@@ -1431,6 +1434,13 @@ GNUNET_CONFIGURATION_serialize_diagnostics (
       }
       GNUNET_buffer_write_str (&buf, "\n");
     }
+    if (sec->inaccessible)
+    {
+      GNUNET_buffer_write_fstr (&buf,
+                                "# <additional section contents inaccessible>\n\n\n");
+      continue;
+    }
+
     GNUNET_buffer_write_str (&buf, "\n");
   }
   return GNUNET_buffer_reap_str (&buf);
@@ -1532,14 +1542,6 @@ GNUNET_CONFIGURATION_iterate_section_values (
     spos = spos->next;
   if (NULL == spos)
     return;
-  if (spos->inaccessible)
-  {
-    LOG (GNUNET_ERROR_TYPE_WARNING,
-         "Section '%s' is marked as inaccessible, because the configuration "
-         "file that contains the section can't be read.\n",
-         section);
-    return;
-  }
   for (struct ConfigEntry *epos = spos->entries;
        NULL != epos;
        epos = epos->next)
@@ -1548,6 +1550,14 @@ GNUNET_CONFIGURATION_iterate_section_values (
             spos->name,
             epos->key,
             epos->val);
+  if (spos->inaccessible)
+  {
+    LOG (GNUNET_ERROR_TYPE_WARNING,
+         "Section '%s' is marked as inaccessible, because a configuration "
+         "file that contains the section can't be read.\n",
+         section);
+    return;
+  }
 }
 
 
@@ -1561,13 +1571,14 @@ GNUNET_CONFIGURATION_iterate_sections (
   struct ConfigSection *next;
 
   next = cfg->sections;
-  while (next != NULL)
+  while (NULL != next)
   {
     spos = next;
     next = spos->next;
-    if (! spos->inaccessible)
-      iter (iter_cls,
-            spos->name);
+    if (spos->inaccessible && (NULL == spos->entries))
+      continue;
+    iter (iter_cls,
+          spos->name);
   }
 }
 
