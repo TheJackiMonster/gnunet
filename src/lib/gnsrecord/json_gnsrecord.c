@@ -54,22 +54,18 @@ struct GnsRecordInfo
 static void
 cleanup_recordinfo (struct GnsRecordInfo *gnsrecord_info)
 {
-  char *tmp;
-
   if (NULL != *(gnsrecord_info->rd))
   {
     for (int i = 0; i < *(gnsrecord_info->rd_count); i++)
     {
+      char *tmp;
+
       tmp = (char*) (*(gnsrecord_info->rd))[i].data;
-      if (NULL != tmp)
-        GNUNET_free (tmp);
+      GNUNET_free (tmp);
     }
     GNUNET_free (*(gnsrecord_info->rd));
-    *(gnsrecord_info->rd) = NULL;
   }
-  if (NULL != *(gnsrecord_info->name))
-    GNUNET_free (*(gnsrecord_info->name));
-  *(gnsrecord_info->name) = NULL;
+  GNUNET_free (*(gnsrecord_info->name));
 }
 
 

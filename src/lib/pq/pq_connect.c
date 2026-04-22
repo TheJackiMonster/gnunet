@@ -336,7 +336,10 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
     return GNUNET_NO;
   }
   if (0 != (GNUNET_PQ_FLAG_CHECK_CURRENT & db->flags))
+  {
+    GNUNET_free (fn);
     return GNUNET_SYSERR;
+  }
   GNUNET_log (GNUNET_ERROR_TYPE_INFO,
               "Applying SQL file `%s' on database %s\n",
               fn,
