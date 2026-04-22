@@ -214,7 +214,7 @@ GNUNET_BLOCK_group_merge (struct GNUNET_BLOCK_Group *bg1,
   }
   if (NULL == bg1->merge_cb)
     return GNUNET_SYSERR;
-  GNUNET_assert (bg1->merge_cb == bg1->merge_cb);
+  GNUNET_assert (bg1->merge_cb == bg2->merge_cb);
   ret = bg1->merge_cb (bg1,
                        bg2);
   bg2->destroy_cb (bg2);
