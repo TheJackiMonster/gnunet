@@ -1538,7 +1538,7 @@ clean_blinded_message (void *cls,
   struct GNUNET_CRYPTO_BlindedMessage **blinded_message = spec->ptr;
 
   (void) cls;
-  if (NULL != blinded_message)
+  if (NULL != *blinded_message)
   {
     GNUNET_CRYPTO_blinded_message_decref (*blinded_message);
     *blinded_message = NULL;
