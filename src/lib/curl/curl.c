@@ -237,9 +237,9 @@ GNUNET_CURL_set_tlscert (struct GNUNET_CURL_Context *ctx,
   if (NULL != certfile)
     ctx->certfile = GNUNET_strdup (certfile);
   if (NULL != keyfile)
-    ctx->certtype = GNUNET_strdup (keyfile);
+    ctx->keyfile = GNUNET_strdup (keyfile);
   if (NULL != keypass)
-    ctx->certtype = GNUNET_strdup (keypass);
+    ctx->keypass = GNUNET_strdup (keypass);
 }
 
 
@@ -744,11 +744,16 @@ enum GNUNET_GenericReturnValue
 GNUNET_CURL_append_header (struct GNUNET_CURL_Context *ctx,
                            const char *header)
 {
-  ctx->common_headers = curl_slist_append (ctx->common_headers,
-                                           header);
-  if (NULL == ctx->common_headers)
-    return GNUNET_SYSERR;
+  struct curl_slist *job_headers;
 
+  job_headers = curl_slist_append (ctx->common_headers,
+                                   header);
+  if (NULL == job_headers)
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
+  ctx->common_headers = job_headers;
   return GNUNET_OK;
 }
 

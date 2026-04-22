@@ -33,7 +33,7 @@
 #define LOG(kind, ...) GNUNET_log_from (kind, "util-socks", __VA_ARGS__)
 
 #define LOG_STRERROR(kind, syscall) \
-  GNUNET_log_from_strerror (kind, "util-socks", syscall)
+        GNUNET_log_from_strerror (kind, "util-socks", syscall)
 
 
 /* SOCKS5 authentication methods */
@@ -180,16 +180,16 @@ struct GNUNET_SOCKS_Handshake
 
 /* Registering prototypes */
 
-void
-register_reciever (struct GNUNET_SOCKS_Handshake *ih, int want);
+static void
+register_receiver (struct GNUNET_SOCKS_Handshake *ih, int want);
 
 /* In fact, the client sends first rule in GNUnet suggests one could take
  * large mac read sizes without fear of screwing up the proxied protocol,
  * but we make a proper SOCKS5 client. */
-#define register_reciever_wants(ih) ((SOCKS5_step_cmd == ih->step) ? 10 : 2)
+#define register_receiver_wants(ih) ((SOCKS5_step_cmd == ih->step) ? 10 : 2)
 
 
-struct GNUNET_CONNECTION_TransmitHandle *
+static struct GNUNET_CONNECTION_TransmitHandle *
 register_sender (struct GNUNET_SOCKS_Handshake *ih);
 
 
@@ -218,11 +218,11 @@ SOCKS5_handshake_step (struct GNUNET_SOCKS_Handshake *ih)
   unsigned char *b = ih->instart;
   size_t available = ih->inend - b;
 
-  int want = register_reciever_wants (ih);
+  int want = register_receiver_wants (ih);
 
   if (available < want)
   {
-    register_reciever (ih, want - available);
+    register_receiver (ih, want - available);
     return;
   }
   GNUNET_assert (SOCKS5_step_done > ih->step && ih->step >= 0);
@@ -298,7 +298,7 @@ SOCKS5_handshake_step (struct GNUNET_SOCKS_Handshake *ih)
     b += 2;   /* port */
     if (b > ih->inend)
     {
-      register_reciever (ih, b - ih->inend);
+      register_receiver (ih, b - ih->inend);
       return;
     }
     ih->step = SOCKS5_step_done;
@@ -326,7 +326,7 @@ SOCKS5_handshake_step (struct GNUNET_SOCKS_Handshake *ih)
  * @param handler function to call with the message
  * @param handler_cls closure for @a handler
  */
-void
+static void
 receiver (void *cls,
           const void *buf,
           size_t available,
@@ -350,8 +350,8 @@ receiver (void *cls,
  * @param handler function to call with the message
  * @param handler_cls closure for @a handler
  */
-void
-register_reciever (struct GNUNET_SOCKS_Handshake *ih, int want)
+static void
+register_receiver (struct GNUNET_SOCKS_Handshake *ih, int want)
 {
   GNUNET_CONNECTION_receive (ih->socks5_connection,
                              want,
@@ -414,7 +414,7 @@ transmit_ready (void *cls, size_t size, void *buf)
   unsigned int l = e - b;
   GNUNET_assert (size >= l);
   GNUNET_memcpy (buf, b, l);
-  register_reciever (ih, register_reciever_wants (ih));
+  register_receiver (ih, register_receiver_wants (ih));
   return l;
 }
 
@@ -426,7 +426,7 @@ transmit_ready (void *cls, size_t size, void *buf)
  * @return non-NULL if the notify callback was queued,
  *         NULL if we are already going to notify someone else (busy)
  */
-struct GNUNET_CONNECTION_TransmitHandle *
+static struct GNUNET_CONNECTION_TransmitHandle *
 register_sender (struct GNUNET_SOCKS_Handshake *ih)
 {
   struct GNUNET_TIME_Relative timeout = GNUNET_TIME_UNIT_MINUTES;
@@ -650,7 +650,8 @@ GNUNET_SOCKS_do_connect (const char *service_name,
   {
     LOG (GNUNET_ERROR_TYPE_WARNING,
          _ (
-           "Attempting to proxy service `%s' to invalid port %d or hostname.\n"),
+           "Attempting to proxy service `%s' to invalid port %d or hostname.\n")
+         ,
          service_name,
          port1);
     return NULL;

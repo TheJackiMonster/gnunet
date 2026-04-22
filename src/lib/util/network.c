@@ -964,11 +964,11 @@ void
 GNUNET_NETWORK_fdset_add (struct GNUNET_NETWORK_FDSet *dst,
                           const struct GNUNET_NETWORK_FDSet *src)
 {
-  int nfds;
-
-  for (nfds = src->nsds; nfds >= 0; nfds--)
-    if (FD_ISSET (nfds, &src->sds))
-      FD_SET (nfds, &dst->sds);
+  for (int nfds = src->nsds; nfds >= 0; nfds--)
+    if (FD_ISSET (nfds,
+                  &src->sds))
+      FD_SET (nfds,
+              &dst->sds);
   dst->nsds = GNUNET_MAX (dst->nsds,
                           src->nsds);
 }

@@ -44,16 +44,16 @@
 #include "gnunet_util_lib.h"
 
 #define LOG(kind, ...) \
-  GNUNET_log_from (kind, "util-container-bloomfilter", __VA_ARGS__)
+        GNUNET_log_from (kind, "util-container-bloomfilter", __VA_ARGS__)
 
 #define LOG_STRERROR(kind, syscall) \
-  GNUNET_log_from_strerror (kind, "util-container-bloomfilter", syscall)
+        GNUNET_log_from_strerror (kind, "util-container-bloomfilter", syscall)
 
 #define LOG_STRERROR_FILE(kind, syscall, filename)             \
-  GNUNET_log_from_strerror_file (kind,                         \
-                                 "util-container-bloomfilter", \
-                                 syscall,                      \
-                                 filename)
+        GNUNET_log_from_strerror_file (kind,                         \
+                                       "util-container-bloomfilter", \
+                                       syscall,                      \
+                                       filename)
 
 struct GNUNET_CONTAINER_BloomFilter
 {
@@ -551,9 +551,12 @@ GNUNET_CONTAINER_bloomfilter_load (const char *filename,
       GNUNET_free (bf);
       return NULL;
     }
-    if (GNUNET_OK != make_empty_file (bf->fh, size * 4LL))
+    if (GNUNET_OK !=
+        make_empty_file (bf->fh,
+                         size * 4LL))
     {
-      GNUNET_log_strerror (GNUNET_ERROR_TYPE_WARNING, "write");
+      GNUNET_log_strerror (GNUNET_ERROR_TYPE_WARNING,
+                           "write");
       GNUNET_DISK_file_close (bf->fh);
       GNUNET_free (bf);
       return NULL;
@@ -668,10 +671,13 @@ GNUNET_CONTAINER_bloomfilter_clear (struct GNUNET_CONTAINER_BloomFilter *bf)
 {
   if (NULL == bf)
     return;
-
-  memset (bf->bitArray, 0, bf->bitArraySize);
+  memset (bf->bitArray,
+          0,
+          bf->bitArraySize);
   if (bf->filename != NULL)
-    make_empty_file (bf->fh, bf->bitArraySize * 4LL);
+    GNUNET_break (GNUNET_OK ==
+                  make_empty_file (bf->fh,
+                                   bf->bitArraySize * 4LL));
 }
 
 
@@ -797,7 +803,9 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
   bf->bitArraySize = size;
   bf->bitArray = GNUNET_malloc (size);
   if (NULL != bf->filename)
-    make_empty_file (bf->fh, bf->bitArraySize * 4LL);
+    GNUNET_break (GNUNET_OK ==
+                  make_empty_file (bf->fh,
+                                   bf->bitArraySize * 4LL));
   while (GNUNET_YES == iterator (iterator_cls, &hc))
     GNUNET_CONTAINER_bloomfilter_add (bf, &hc);
 }

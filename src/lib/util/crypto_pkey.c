@@ -99,14 +99,14 @@ GNUNET_CRYPTO_blindable_pk_get_length (const struct
 
 
 enum GNUNET_GenericReturnValue
-GNUNET_CRYPTO_read_blindable_pk_from_buffer (const void *buffer,
-                                             size_t len,
-                                             struct
-                                             GNUNET_CRYPTO_BlindablePublicKey *
-                                             key,
-                                             size_t *read)
+GNUNET_CRYPTO_read_blindable_pk_from_buffer (
+  const void *buffer,
+  size_t len,
+  struct GNUNET_CRYPTO_BlindablePublicKey *key,
+  size_t *read)
 {
   ssize_t length;
+
   if (len < sizeof (key->type))
     return GNUNET_SYSERR;
   GNUNET_memcpy (&key->type,

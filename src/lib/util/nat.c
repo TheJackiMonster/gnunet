@@ -179,7 +179,8 @@ sock_read (void *cls)
                               sizeof (*addr)),
                   addr->sa_family,
                   sock_info->udp_sock);
-      GNUNET_log_strerror (GNUNET_ERROR_TYPE_ERROR, "recv");
+      GNUNET_log_strerror (GNUNET_ERROR_TYPE_ERROR,
+                           "recv");
       return;
     }
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
@@ -206,11 +207,10 @@ sock_read (void *cls)
       GNUNET_stop_burst (sock_info->udp_sock);
       return;
     }
-    else
-      GNUNET_log (GNUNET_ERROR_TYPE_INFO,
-                  "Received a non burst message on local port %u %lu!\n",
-                  sock_info->port,
-                  sizeof (struct GNUNET_BurstMessage));
+    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+                "Received a non burst message on local port %u %lu!\n",
+                sock_info->port,
+                sizeof (struct GNUNET_BurstMessage));
   }
 }
 
@@ -353,9 +353,9 @@ read_send (void *cls)
   struct sockaddr *bind_in;
   socklen_t bind_in_len;
   char *bind_address;
-  struct GNUNET_TIME_Relative again = GNUNET_TIME_relative_multiply (sock_info->
-                                                                     rtt,
-                                                                     4);
+  struct GNUNET_TIME_Relative again = GNUNET_TIME_relative_multiply (
+    sock_info->rtt,
+    4);
 
   read_send_task = NULL;
   GNUNET_memcpy (si, sock_info, sizeof (struct GNUNET_UdpSocketInfo));
@@ -365,7 +365,8 @@ read_send (void *cls)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Trying again in %s",
-                GNUNET_STRINGS_relative_time_to_string (again, GNUNET_NO));
+                GNUNET_STRINGS_relative_time_to_string (again,
+                                                        GNUNET_NO));
     read_send_task = GNUNET_SCHEDULER_add_delayed (again,
                                                    &read_send,
                                                    sock_info);
@@ -399,7 +400,8 @@ read_send (void *cls)
               "4 sock addr %s addr %s\n",
               sock_info->bind_address,
               bind_address);
-  bind_in = udp_address_to_sockaddr (bind_address, &bind_in_len);
+  bind_in = udp_address_to_sockaddr (bind_address,
+                                     &bind_in_len);
   if (NULL == bind_in)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
@@ -421,7 +423,6 @@ read_send (void *cls)
                 GNUNET_a2s (bind_in,
                             bind_in_len),
                 in->sa_family);
-    GNUNET_free (bind_in);
     if (EMFILE == errno)
     {
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
@@ -430,9 +431,9 @@ read_send (void *cls)
       read_send_task = GNUNET_SCHEDULER_add_delayed (again,
                                                      &read_send,
                                                      sock_info);
+      GNUNET_free (bind_in);
       GNUNET_free (si);
       GNUNET_free (in);
-      GNUNET_free (bind_in);
       return;
     }
     GNUNET_free (sock_info);
@@ -466,15 +467,18 @@ read_send (void *cls)
     sock_info);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Timeout in %s\n",
-              GNUNET_STRINGS_relative_time_to_string (TIMEOUT_DELAY, GNUNET_NO))
-  ;
+              GNUNET_STRINGS_relative_time_to_string (TIMEOUT_DELAY,
+                                                      GNUNET_NO));
   sock_info->timeout_task = GNUNET_SCHEDULER_add_delayed (TIMEOUT_DELAY,
                                                           &timeout_task_cb,
                                                           sock_info);
 
-  GNUNET_CONTAINER_DLL_insert (sock_infos_head, sock_infos_tail, sock_info);
-
-  memcpy (dgram, &bm, sizeof(bm));
+  GNUNET_CONTAINER_DLL_insert (sock_infos_head,
+                               sock_infos_tail,
+                               sock_info);
+  memcpy (dgram,
+          &bm,
+          sizeof(bm));
   if (-1 == GNUNET_NETWORK_socket_sendto (udp_sock,
                                           dgram,
                                           sizeof(dgram),

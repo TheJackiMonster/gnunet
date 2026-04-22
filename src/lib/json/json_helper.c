@@ -480,7 +480,7 @@ GNUNET_JSON_spec_object_copy (const char *name,
 {
   struct GNUNET_JSON_Specification ret = {
     .parser = &parse_object_copy,
-    .cls = &clean_json,
+    .cleaner = &clean_json,
     .field = name,
     .ptr = jsonp,
   };
@@ -1375,11 +1375,8 @@ GNUNET_JSON_spec_rsa_signature (const char *name,
   struct GNUNET_JSON_Specification ret = {
     .parser = &parse_rsa_signature,
     .cleaner = &clean_rsa_signature,
-    .cls = NULL,
     .field = name,
     .ptr = sig,
-    .ptr_size = 0,
-    .size_ptr = NULL
   };
 
   *sig = NULL;
@@ -1556,11 +1553,8 @@ GNUNET_JSON_spec_blinded_message (const char *name,
   struct GNUNET_JSON_Specification ret = {
     .parser = &parse_blinded_message,
     .cleaner = &clean_blinded_message,
-    .cls = NULL,
     .field = name,
     .ptr = msg,
-    .ptr_size = 0,
-    .size_ptr = NULL
   };
 
   *msg = NULL;
