@@ -85,6 +85,32 @@ GNUNET_PQ_prepare_once (struct GNUNET_PQ_Context *db,
 
 
 enum GNUNET_GenericReturnValue
+GNUNET_PQ_prepare_anon (struct GNUNET_PQ_Context *pg,
+                        const char *sql)
+{
+  PGresult *ret;
+
+  ret = PQprepare (pg->conn,
+                   "",
+                   sql,
+                   0,
+                   NULL);
+  if (PGRES_COMMAND_OK != PQresultStatus (ret))
+  {
+    GNUNET_log_from (GNUNET_ERROR_TYPE_ERROR,
+                     "pq",
+                     "PQprepare (`%s') failed with error: %s\n",
+                     sql,
+                     PQerrorMessage (pg->conn));
+    PQclear (ret);
+    return GNUNET_SYSERR;
+  }
+  PQclear (ret);
+  return GNUNET_OK;
+}
+
+
+enum GNUNET_GenericReturnValue
 GNUNET_PQ_prepare_statements (struct GNUNET_PQ_Context *db,
                               const struct GNUNET_PQ_PreparedStatement *ps)
 {

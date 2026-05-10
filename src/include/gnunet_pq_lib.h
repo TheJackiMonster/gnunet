@@ -1256,6 +1256,21 @@ GNUNET_PQ_result_spec_blind_sign_priv (
 
 /* ************************* pq.c functions ************************ */
 
+
+/**
+ * Prepares SQL statement @a sql under no name ("") for
+ * connection @a pg.  Useful for prepared statements that
+ * should not be cached.
+ *
+ * @param pg database handle
+ * @param sql actual SQL text
+ * @return #GNUNET_OK on success
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_PQ_prepare_anon (struct GNUNET_PQ_Context *pg,
+                        const char *sql);
+
+
 /**
  * Execute a prepared statement.
  *
