@@ -98,8 +98,11 @@ while [ "$#" -gt "0" ]; do
 			done
 			;;
 		*)
-			for flag in $standard_utils $standard_flags standard_vars; do
+			for flag in $standard_utils $standard_flags $standard_vars; do
 				[ "$flag" = "$arg" ] && eval "$flag=\"$argparam\""
+			done
+			for flag in $standard_flags; do
+				[ "$flag" = "$arg" ] && eval export "$flag"
 			done
 			;;
 	esac
