@@ -1196,11 +1196,15 @@ solve_srv_room_member_collisions (struct GNUNET_MESSENGER_SrvRoom *room,
 
   for (element = handles->head; element; element = element->next)
   {
+    const struct GNUNET_ShortHashCode *handle_member_id;
     const struct GNUNET_CRYPTO_BlindablePublicKey *pubkey;
     struct GNUNET_MESSENGER_SrvMemberSession *session;
 
-    if (0 != GNUNET_memcmp (member_id, get_srv_handle_member_id (
-                              element->handle, get_srv_room_key (room))))
+    handle_member_id = get_srv_handle_member_id (element->handle,
+                                                 get_srv_room_key (room));
+
+    if ((! handle_member_id) ||
+        (0 != GNUNET_memcmp (member_id, handle_member_id)))
       continue;
 
     pubkey = get_srv_handle_key (element->handle);
