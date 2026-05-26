@@ -720,52 +720,6 @@ GNUNET_OS_get_libexec_binary_path (const struct GNUNET_OS_ProjectData *pd,
 }
 
 
-char *
-GNUNET_OS_get_suid_binary_path (const struct GNUNET_OS_ProjectData *pd,
-                                const struct GNUNET_CONFIGURATION_Handle *cfg,
-                                const char *progname)
-{
-  static char *cache;
-  char *binary = NULL;
-  char *path = NULL;
-  size_t path_len;
-
-  if (GNUNET_YES ==
-      GNUNET_STRINGS_path_is_absolute (progname,
-                                       GNUNET_NO,
-                                       NULL,
-                                       NULL))
-  {
-    return GNUNET_strdup (progname);
-  }
-  if (NULL != cache)
-    path = cache;
-  else
-    GNUNET_CONFIGURATION_get_value_string (cfg,
-                                           "PATHS",
-                                           "SUID_BINARY_PATH",
-                                           &path);
-  if ( (NULL == path) ||
-       (0 == strlen (path)) )
-  {
-    if (NULL != path)
-      GNUNET_free (path);
-    cache = NULL;
-    return GNUNET_OS_get_libexec_binary_path (pd,
-                                              progname);
-  }
-  path_len = strlen (path);
-  GNUNET_asprintf (&binary,
-                   "%s%s%s",
-                   path,
-                   (path[path_len - 1] == DIR_SEPARATOR) ? ""
-                   : DIR_SEPARATOR_STR,
-                   progname);
-  cache = path;
-  return binary;
-}
-
-
 enum GNUNET_GenericReturnValue
 GNUNET_OS_check_helper_binary (const char *binary,
                                bool check_suid,

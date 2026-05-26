@@ -840,6 +840,27 @@ GNUNET_CONFIGURATION_config_tool_run (
   const struct GNUNET_CONFIGURATION_Handle *cfg);
 
 
+/**
+ * Given the name of a helper, service or daemon binary construct the full
+ * path to the binary using the SUID_BINARY_PATH in the PATHS section of the
+ * configuration. If that option is not present, fall back to
+ * GNUNET_OS_get_libexec_binary_path. If @a progname is an absolute path, a
+ * copy of this path is returned.
+ *
+ * @param pd project data to use to determine paths
+ * @param cfg configuration to inspect
+ * @param progname name of the binary
+ * @return full path to the binary, if possible, a copy of @a progname
+ *         otherwise
+ */
+char *
+GNUNET_CONFIGURATION_get_suid_binary_path (const struct GNUNET_OS_ProjectData *
+                                           pd,
+                                           const struct
+                                           GNUNET_CONFIGURATION_Handle *cfg,
+                                           const char *progname);
+
+
 #if 0                           /* keep Emacsens' auto-indent happy */
 {
 #endif
