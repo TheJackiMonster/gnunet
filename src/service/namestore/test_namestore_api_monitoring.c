@@ -366,7 +366,7 @@ main (int argc,
   {
     res = 1;
   }
-  GNUNET_DISK_purge_cfg_dir (cfg_name,
+  GNUNET_OS_purge_cfg_dir (cfg_name,
                              "GNUNET_TEST_HOME");
   GNUNET_free (plugin_name);
   GNUNET_free (cfg_name);

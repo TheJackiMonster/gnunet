@@ -726,28 +726,28 @@ cleanup_directory (int test)
   switch (test)
   {
   case SYMMETRIC:
-    GNUNET_DISK_purge_cfg_dir
+    GNUNET_OS_purge_cfg_dir
       ("test_core_quota_peer1.conf",
       "GNUNET_TEST_HOME");
-    GNUNET_DISK_purge_cfg_dir
+    GNUNET_OS_purge_cfg_dir
       ("test_core_quota_peer2.conf",
       "GNUNET_TEST_HOME");
     break;
 
   case ASYMMETRIC_SEND_LIMITED:
-    GNUNET_DISK_purge_cfg_dir
+    GNUNET_OS_purge_cfg_dir
       ("test_core_quota_asymmetric_send_limit_peer1.conf",
       "GNUNET_TEST_HOME");
-    GNUNET_DISK_purge_cfg_dir
+    GNUNET_OS_purge_cfg_dir
       ("test_core_quota_asymmetric_send_limit_peer2.conf",
       "GNUNET_TEST_HOME");
     break;
 
   case ASYMMETRIC_RECV_LIMITED:
-    GNUNET_DISK_purge_cfg_dir
+    GNUNET_OS_purge_cfg_dir
       ("test_core_quota_asymmetric_recv_limited_peer1.conf",
       "GNUNET_TEST_HOME");
-    GNUNET_DISK_purge_cfg_dir
+    GNUNET_OS_purge_cfg_dir
       ("test_core_quota_asymmetric_recv_limited_peer2.conf",
       "GNUNET_TEST_HOME");
     break;

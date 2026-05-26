@@ -306,7 +306,7 @@ run (void *cls,
 int
 main (int argc, char *argv[])
 {
-  GNUNET_DISK_purge_cfg_dir ("test_identity.conf",
+  GNUNET_OS_purge_cfg_dir ("test_identity.conf",
                              "GNUNET_TEST_HOME");
   res = 1;
   if (0 != GNUNET_TESTING_service_run ("test-identity",
@@ -315,7 +315,7 @@ main (int argc, char *argv[])
                                        &run,
                                        NULL))
     return 1;
-  GNUNET_DISK_purge_cfg_dir ("test_identity.conf",
+  GNUNET_OS_purge_cfg_dir ("test_identity.conf",
                              "GNUNET_TEST_HOME");
   return res;
 }

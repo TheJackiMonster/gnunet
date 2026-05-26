@@ -220,7 +220,7 @@ restart_nat_server (void *cls)
   GNUNET_assert (NULL !=
                  inet_ntop (AF_INET, &h->internal_address, ia, sizeof(ia)));
   /* Start the server process */
-  binary = GNUNET_OS_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
+  binary = GNUNET_CONFIGURATION_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
                                            h->cfg,
                                            "gnunet-helper-nat-server");
   if (GNUNET_YES !=
@@ -402,7 +402,7 @@ GN_request_connection_reversal (const struct in_addr *internal_address,
               intv4,
               remv4,
               internal_port);
-  binary = GNUNET_OS_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
+  binary = GNUNET_CONFIGURATION_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
                                            cfg,
                                            "gnunet-helper-nat-client");
   proc = GNUNET_process_create (GNUNET_OS_INHERIT_STD_NONE);

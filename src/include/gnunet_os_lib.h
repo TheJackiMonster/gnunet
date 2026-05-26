@@ -886,6 +886,20 @@ GNUNET_OS_check_helper_binary (const char *binary,
                                const char *params);
 
 
+/**
+ * Remove the directory given under @a option in
+ * section [PATHS] in configuration under @a cfg_filename
+ *
+ * @param pd project data to use to determine paths
+ * @param cfg_filename configuration file to parse
+ * @param option option with the dir name to purge
+ */
+void
+GNUNET_OS_purge_cfg_dir (const struct GNUNET_OS_ProjectData *pd,
+                           const char *cfg_filename,
+                           const char *option);
+
+
 #if 0                           /* keep Emacsens' auto-indent happy */
 {
 #endif

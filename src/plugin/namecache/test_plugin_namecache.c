@@ -119,7 +119,7 @@ main (int argc, char *argv[])
   GNUNET_snprintf (cfg_name, sizeof(cfg_name), "test_plugin_namecache_%s.conf",
                    plugin_name);
 
-  GNUNET_DISK_purge_cfg_dir (GNUNET_OS_project_data_gnunet (),
+  GNUNET_OS_purge_cfg_dir (GNUNET_OS_project_data_gnunet (),
                              cfg_name,
                              "GNUNET_TEST_HOME");
 
@@ -132,7 +132,7 @@ main (int argc, char *argv[])
 
   if (ok != 0)
     fprintf (stderr, "Missed some testcases: %d\n", ok);
-  GNUNET_DISK_purge_cfg_dir (GNUNET_OS_project_data_gnunet (),
+  GNUNET_OS_purge_cfg_dir (GNUNET_OS_project_data_gnunet (),
                              cfg_name,
                              "GNUNET_TEST_HOME");
   return ok;

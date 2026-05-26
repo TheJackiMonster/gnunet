@@ -35,8 +35,8 @@
  * every peer should receive the same nearest peer message, and from
  * this can calculate the expected number of peers in the network.
  */
-#include "gnunet_common.h"
 #include "platform.h"
+#include "gnunet_common.h"
 #include <math.h>
 #include "gnunet_util_lib.h"
 #include "gnunet_hello_uri_lib.h"

@@ -95,7 +95,6 @@ GNUNET_DISK_internal_file_handle (
    unconditionally available... */
 
 #include <stdlib.h>
-#include "gnunet_configuration_lib.h"
 #include "gnunet_scheduler_lib.h"
 
 #ifdef __cplusplus
@@ -727,20 +726,6 @@ GNUNET_DISK_directory_test (const char *fil,
  */
 enum GNUNET_GenericReturnValue
 GNUNET_DISK_directory_remove (const char *filename);
-
-
-/**
- * Remove the directory given under @a option in
- * section [PATHS] in configuration under @a cfg_filename
- *
- * @param pd project data to use to determine paths
- * @param cfg_filename configuration file to parse
- * @param option option with the dir name to purge
- */
-void
-GNUNET_DISK_purge_cfg_dir (const struct GNUNET_OS_ProjectData *pd,
-                           const char *cfg_filename,
-                           const char *option);
 
 
 /**

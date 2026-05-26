@@ -213,7 +213,7 @@ main (int argc,
                                   0, NULL, NULL,
                                   &do_publish,
                                   NULL);
-  GNUNET_DISK_purge_cfg_dir 
+  GNUNET_OS_purge_cfg_dir 
     ("test_gnunet_service_fs_migration_data.conf", 
      "GNUNET_TEST_HOME");
   return ok;

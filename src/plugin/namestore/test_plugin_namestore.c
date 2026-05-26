@@ -242,7 +242,7 @@ main (int argc, char *argv[])
                    sizeof(cfg_name),
                    "test_plugin_namestore_%s.conf",
                    plugin_name);
-  GNUNET_DISK_purge_cfg_dir (GNUNET_OS_project_data_gnunet (),
+  GNUNET_OS_purge_cfg_dir (GNUNET_OS_project_data_gnunet (),
                              cfg_name,
                              "GNUNET_TMP");
   GNUNET_PROGRAM_run (GNUNET_OS_project_data_gnunet (),
@@ -253,7 +253,7 @@ main (int argc, char *argv[])
                       options,
                       &run,
                       NULL);
-  GNUNET_DISK_purge_cfg_dir (GNUNET_OS_project_data_gnunet (),
+  GNUNET_OS_purge_cfg_dir (GNUNET_OS_project_data_gnunet (),
                              cfg_name,
                              "GNUNET_TMP");
   if (ok != 0)

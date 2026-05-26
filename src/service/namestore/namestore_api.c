@@ -25,7 +25,7 @@
  * @author Matthias Wachs
  * @author Christian Grothoff
  */
-
+#include "platform.h"
 #include "gnunet_protocols.h"
 #include "gnunet_error_codes.h"
 #include "gnunet_util_lib.h"

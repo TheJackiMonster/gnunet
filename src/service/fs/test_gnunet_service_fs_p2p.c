@@ -158,7 +158,7 @@ main (int argc, char *argv[])
                                   NUM_DAEMONS,
                                   0, NULL, NULL,
                                   &do_publish, NULL);
-  GNUNET_DISK_purge_cfg_dir (config,
+  GNUNET_OS_purge_cfg_dir (config,
                              "GNUNET_TEST_HOME");
   return ok;
 }

@@ -1111,7 +1111,7 @@ run (void *cls,
                                _ ("need a valid IPv4 or IPv6 address\n"));
     GNUNET_free (dns_exit);
   }
-  binary = GNUNET_OS_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
+  binary = GNUNET_CONFIGURATION_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
                                            cfg,
                                            "gnunet-helper-dns");
 

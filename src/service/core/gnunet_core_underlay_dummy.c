@@ -48,6 +48,7 @@ extern "C" {
 #include <errno.h>
 #include <string.h>
 #include <inttypes.h>
+#include "platform.h"
 #include "gnunet_core_underlay_dummy.h"
 #include "gnunet_util_lib.h"
 #include "gnunet_scheduler_lib.h"

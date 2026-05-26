@@ -226,7 +226,7 @@ run (void *cls,
 int
 main (int argc, char *argv[])
 {
-  GNUNET_DISK_purge_cfg_dir
+  GNUNET_OS_purge_cfg_dir
     ("test_namecache_api.conf",
     "GNUNET_TEST_HOME");
   res = 1;

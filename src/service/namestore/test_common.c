@@ -106,7 +106,7 @@ TNC_test_plugin (const char *cfg_name)
       GNUNET_free (cfg_name);                                               \
       return 77;                                                            \
     }                                                                       \
-    GNUNET_DISK_purge_cfg_dir (cfg_name, "GNUNET_TEST_HOME");               \
+    GNUNET_OS_purge_cfg_dir (cfg_name, "GNUNET_TEST_HOME");               \
   } while (0)
 /**
  * General setup logic for starting the tests.  Obtains the @a
@@ -124,5 +124,5 @@ TNC_test_plugin (const char *cfg_name)
       GNUNET_free (cfg_name);                                               \
       return 77;                                                            \
     }                                                                       \
-    GNUNET_DISK_purge_cfg_dir (cfg_name, "GNUNET_TEST_HOME");               \
+    GNUNET_OS_purge_cfg_dir (cfg_name, "GNUNET_TEST_HOME");               \
   } while (0)

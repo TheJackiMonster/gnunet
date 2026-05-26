@@ -33,8 +33,8 @@
  * - revisit handling of 'buffered' traffic: 4 is a rather small buffer; maybe
  *   reserve more bits in 'options' to allow for buffer size control?
  */
-#include "gnunet_common.h"
 #include "platform.h"
+#include "gnunet_common.h"
 #include "cadet.h"
 #include "gnunet_statistics_service.h"
 #include "gnunet-service-cadet_channel.h"

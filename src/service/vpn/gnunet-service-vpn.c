@@ -2943,7 +2943,7 @@ run (void *cls,
   char *binary;
 
   cfg = cfg_;
-  binary = GNUNET_OS_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
+  binary = GNUNET_CONFIGURATION_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
                                            cfg,
                                            "gnunet-helper-vpn");
 

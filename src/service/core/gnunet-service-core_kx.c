@@ -34,9 +34,9 @@
  * peers
  * @author Christian Grothoff, ch3
  */
+#include "platform.h"
 #include "gnunet_common.h"
 #include "gnunet_util_lib.h"
-#include "platform.h"
 #include "gnunet-service-core_kx.h"
 #include "gnunet_transport_core_service.h"
 #include "gnunet-service-core_sessions.h"

@@ -4003,7 +4003,7 @@ run (void *cls,
                                              &max_connections))
     max_connections = 1024;
   parse_ip_options ();
-  binary = GNUNET_OS_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
+  binary = GNUNET_CONFIGURATION_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
                                            cfg,
                                            "gnunet-helper-exit");
   if ((ipv4_exit) || (ipv6_exit))

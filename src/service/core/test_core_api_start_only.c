@@ -224,11 +224,11 @@ check ()
     GNUNET_GETOPT_OPTION_END
   };
 
-  GNUNET_DISK_purge_cfg_dir
+  GNUNET_OS_purge_cfg_dir
     (GNUNET_OS_project_data_gnunet (),
     "test_core_api_peer1.conf",
     "GNUNET_TEST_HOME");
-  GNUNET_DISK_purge_cfg_dir
+  GNUNET_OS_purge_cfg_dir
     (GNUNET_OS_project_data_gnunet (),
     "test_core_api_peer2.conf",
     "GNUNET_TEST_HOME");
@@ -260,11 +260,11 @@ main (int argc,
                     "INFO",
                     NULL);
   ret = check ();
-  GNUNET_DISK_purge_cfg_dir
+  GNUNET_OS_purge_cfg_dir
     (GNUNET_OS_project_data_gnunet (),
     "test_core_api_peer1.conf",
     "GNUNET_TEST_HOME");
-  GNUNET_DISK_purge_cfg_dir
+  GNUNET_OS_purge_cfg_dir
     (GNUNET_OS_project_data_gnunet (),
     "test_core_api_peer2.conf",
     "GNUNET_TEST_HOME");
