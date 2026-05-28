@@ -604,6 +604,7 @@ GNUNET_GNSRECORD_block_calculate_size (const struct
  * @param block the unsigned block
  * @return GNUNET_OK on success
  */
+[[ deprecated ("Use EncryptionContext and Seal/Open API") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_GNSRECORD_block_sign (const struct
                              GNUNET_CRYPTO_BlindablePrivateKey *key,
@@ -621,6 +622,7 @@ GNUNET_GNSRECORD_block_sign (const struct
  * @param result the block buffer. Will be allocated.
  * @return GNUNET_OK on success
  */
+[[ deprecated ("Use EncryptionContext and Seal/Open API") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_GNSRECORD_block_create (const struct GNUNET_CRYPTO_BlindablePrivateKey *
                                key,
@@ -646,6 +648,7 @@ GNUNET_GNSRECORD_block_create (const struct GNUNET_CRYPTO_BlindablePrivateKey *
  * @param result the block buffer. Will be allocated.
  * @return GNUNET_OK on success.
  */
+[[ deprecated ("Use EncryptionContext and Seal/Open API") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_GNSRECORD_block_create_unsigned (const struct
                                         GNUNET_CRYPTO_BlindablePrivateKey *key,
@@ -669,6 +672,7 @@ GNUNET_GNSRECORD_block_create_unsigned (const struct
  * @param result the block buffer. Will be allocated.
  * @return GNUNET_OK on success.
  */
+[[ deprecated ("Use EncryptionContext and Seal/Open API") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_GNSRECORD_block_create2 (const struct GNUNET_CRYPTO_BlindablePrivateKey *
                                 key,

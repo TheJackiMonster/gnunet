@@ -87,20 +87,6 @@ GNR_derive_block_xsalsa_key (unsigned char *nonce,
 }
 
 
-static ssize_t
-block_get_size_ecdsa (const struct GNUNET_GNSRECORD_Data *rd,
-                      unsigned int rd_count)
-{
-  ssize_t len;
-
-  len = GNUNET_GNSRECORD_records_get_size (rd_count, rd);
-  if (len < 0)
-    return -1;
-  len += sizeof(struct GNUNET_GNSRECORD_Block);
-  return len;
-}
-
-
 static enum GNUNET_GenericReturnValue
 block_sign_ecdsa (const struct
                   GNUNET_CRYPTO_EcdsaPrivateKey *key,
@@ -306,21 +292,6 @@ block_create_ecdsa (const struct GNUNET_CRYPTO_EcdsaPrivateKey *key,
 }
 
 
-static ssize_t
-block_get_size_eddsa (const struct GNUNET_GNSRECORD_Data *rd,
-                      unsigned int rd_count)
-{
-  ssize_t len;
-
-  len = GNUNET_GNSRECORD_records_get_size (rd_count, rd);
-  if (len < 0)
-    return -1;
-  len += sizeof(struct GNUNET_GNSRECORD_Block);
-  len += crypto_secretbox_MACBYTES;
-  return len;
-}
-
-
 /**
  * Sign name and records (EDDSA version)
  *
@@ -410,33 +381,6 @@ block_create_eddsa (const struct GNUNET_CRYPTO_EddsaPrivateKey *key,
     block_sign_eddsa (key, pkey, label, *block);
   }
   return GNUNET_OK;
-}
-
-
-ssize_t
-GNUNET_GNSRECORD_block_calculate_size (const struct
-                                       GNUNET_CRYPTO_BlindablePrivateKey *key,
-                                       const struct GNUNET_GNSRECORD_Data *rd,
-                                       unsigned int rd_count)
-{
-  struct GNUNET_CRYPTO_BlindablePublicKey pkey;
-  ssize_t res = -1;
-
-  GNUNET_CRYPTO_blindable_key_get_public (key,
-                                          &pkey);
-  switch (ntohl (key->type))
-  {
-  case GNUNET_GNSRECORD_TYPE_PKEY:
-    res = block_get_size_ecdsa (rd, rd_count);
-    break;
-  case GNUNET_GNSRECORD_TYPE_EDKEY:
-    res = block_get_size_eddsa (rd, rd_count);
-    break;
-  default:
-    GNUNET_assert (0);
-  }
-  return res;
-
 }
 
 
@@ -893,38 +837,6 @@ block_decrypt_eddsa (const struct GNUNET_GNSRECORD_Block *block,
 }
 
 
-enum GNUNET_GenericReturnValue
-GNUNET_GNSRECORD_block_decrypt (const struct GNUNET_GNSRECORD_Block *block,
-                                const struct
-                                GNUNET_CRYPTO_BlindablePublicKey *zone_key,
-                                const char *label,
-                                GNUNET_GNSRECORD_RecordCallback proc,
-                                void *proc_cls)
-{
-  enum GNUNET_GenericReturnValue res = GNUNET_SYSERR;
-  char *norm_label;
-
-  norm_label = GNUNET_GNSRECORD_string_normalize (label);
-  switch (ntohl (zone_key->type))
-  {
-  case GNUNET_PUBLIC_KEY_TYPE_ECDSA:
-    res = block_decrypt_ecdsa (block,
-                               &zone_key->ecdsa_key, norm_label, proc,
-                               proc_cls);
-    break;
-  case GNUNET_PUBLIC_KEY_TYPE_EDDSA:
-    res = block_decrypt_eddsa (block,
-                               &zone_key->eddsa_key, norm_label, proc,
-                               proc_cls);
-    break;
-  default:
-    res = GNUNET_SYSERR;
-  }
-  GNUNET_free (norm_label);
-  return res;
-}
-
-
 /**
  * Calculate the DHT query for a given @a label in a given @a zone.
  *
@@ -998,6 +910,215 @@ GNUNET_GNSRECORD_query_from_public_key (const struct
     GNUNET_assert (0);
   }
   GNUNET_free (norm_label);
+}
+
+
+struct EncryptionContextData
+{
+  struct GNUNET_CRYPTO_BlindablePrivateKey *sk;
+
+  struct GNUNET_CRYPTO_BlindablePublicKey zkey;
+};
+
+struct GNUNET_GNSRECORD_EncryptionContext
+{
+  /**
+   * Private data of the context.
+   * Passed to the APIs below as first argument.
+   */
+  void *cls;
+
+  enum GNUNET_GenericReturnValue
+  (*seal)(void *cls,
+          const char *label,
+          struct GNUNET_TIME_Absolute expire,
+          unsigned int rd_count,
+          const struct GNUNET_GNSRECORD_Data rd[rd_count],
+          struct GNUNET_GNSRECORD_Block **result);
+
+  enum GNUNET_GenericReturnValue
+  (*open)(void *cls,
+          const char *label,
+          const struct GNUNET_GNSRECORD_Block *block,
+          GNUNET_GNSRECORD_RecordCallback proc,
+          void *proc_cls);
+
+};
+
+static enum GNUNET_GenericReturnValue
+block_open_ecdsa (void *cls,
+                  const char *label,
+                  const struct GNUNET_GNSRECORD_Block *block,
+                  GNUNET_GNSRECORD_RecordCallback proc,
+                  void *proc_cls)
+{
+  struct EncryptionContextData *ecd = cls;
+  enum GNUNET_GenericReturnValue res = GNUNET_SYSERR;
+  char *norm_label;
+
+  norm_label = GNUNET_GNSRECORD_string_normalize (label);
+  return block_decrypt_ecdsa (block,
+                              &ecd->zkey.ecdsa_key,
+                              norm_label, proc,
+                              proc_cls);
+  GNUNET_free (norm_label);
+  return res;
+
+}
+
+
+static enum GNUNET_GenericReturnValue
+block_open_eddsa (void *cls,
+                  const char *label,
+                  const struct GNUNET_GNSRECORD_Block *block,
+                  GNUNET_GNSRECORD_RecordCallback proc,
+                  void *proc_cls)
+{
+  struct EncryptionContextData *ecd = cls;
+  enum GNUNET_GenericReturnValue res = GNUNET_SYSERR;
+  char *norm_label;
+
+  norm_label = GNUNET_GNSRECORD_string_normalize (label);
+  return block_decrypt_eddsa (block,
+                              &ecd->zkey.eddsa_key,
+                              norm_label, proc,
+                              proc_cls);
+  GNUNET_free (norm_label);
+  return res;
+}
+
+
+static enum GNUNET_GenericReturnValue
+block_seal_not_implemented (void *cls,
+                            const char *label,
+                            struct GNUNET_TIME_Absolute expire,
+                            unsigned int rd_count,
+                            const struct GNUNET_GNSRECORD_Data rd[rd_count],
+                            struct GNUNET_GNSRECORD_Block **result)
+{
+  GNUNET_break (0);
+  return GNUNET_SYSERR;
+}
+
+
+static enum GNUNET_GenericReturnValue
+block_seal (void *cls,
+            const char *label,
+            struct GNUNET_TIME_Absolute expire,
+            unsigned int rd_count,
+            const struct GNUNET_GNSRECORD_Data rd[rd_count],
+            struct GNUNET_GNSRECORD_Block **result)
+{
+  struct EncryptionContextData *ecd = cls;
+
+  return block_create2 (ecd->sk,
+                        expire,
+                        label,
+                        rd,
+                        rd_count,
+                        result,
+                        GNUNET_YES);
+}
+
+
+struct GNUNET_GNSRECORD_EncryptionContext*
+GNUNET_GNSRECORD_encryption_context_setup_owner (
+  const struct GNUNET_CRYPTO_BlindablePrivateKey *sk)
+{
+  struct GNUNET_GNSRECORD_EncryptionContext *ec;
+  struct EncryptionContextData *ecd;
+  size_t sk_len;
+
+  ec = GNUNET_malloc (sizeof(*ec) + sizeof(struct EncryptionContextData));
+  ec->cls = &ec[1];
+  ecd = ec->cls;
+  sk_len = GNUNET_CRYPTO_blindable_sk_get_length (sk);
+  ecd->sk = GNUNET_malloc (sk_len);
+  GNUNET_memcpy (ecd->sk,
+                 sk,
+                 sk_len);
+  GNUNET_CRYPTO_blindable_key_get_public (ecd->sk, &ecd->zkey);
+  switch (ntohl (sk->type))
+  {
+  case GNUNET_PUBLIC_KEY_TYPE_ECDSA:
+    ec->open = block_open_ecdsa;
+    ec->seal = block_seal;
+    break;
+  case GNUNET_PUBLIC_KEY_TYPE_EDDSA:
+    ec->open = block_open_eddsa;
+    ec->seal = block_seal;
+    break;
+  default:
+    GNUNET_assert (0);
+  }
+  return ec;
+}
+
+
+struct GNUNET_GNSRECORD_EncryptionContext*
+GNUNET_GNSRECORD_encryption_context_setup_resolver (
+  const struct GNUNET_CRYPTO_BlindablePublicKey *zkey)
+{
+  struct GNUNET_GNSRECORD_EncryptionContext *ec;
+  struct EncryptionContextData *ecd;
+  size_t pk_len;
+
+  ec = GNUNET_malloc (sizeof (*ec) + sizeof (*ecd));
+  ec->cls = &ec[1];
+  ecd = ec->cls;
+  pk_len = GNUNET_CRYPTO_blindable_pk_get_length (zkey);
+  GNUNET_memcpy (&ecd->zkey,
+                 zkey,
+                 pk_len);
+  switch (ntohl (zkey->type))
+  {
+  case GNUNET_PUBLIC_KEY_TYPE_ECDSA:
+    ec->open = block_open_ecdsa;
+    ec->seal = block_seal_not_implemented;
+    break;
+  case GNUNET_PUBLIC_KEY_TYPE_EDDSA:
+    ec->open = block_open_eddsa;
+    ec->seal = block_seal_not_implemented;
+    break;
+  default:
+    GNUNET_assert (0);
+  }
+  return ec;
+}
+
+
+void
+GNUNET_GNSRECORD_encryption_context_destroy (struct
+                                             GNUNET_GNSRECORD_EncryptionContext
+                                             *ec)
+{
+  struct EncryptionContextData *ecd = ec->cls;
+
+  GNUNET_free (ecd->sk);
+  GNUNET_free (ec);
+
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_GNSRECORD_block_decrypt (const struct GNUNET_GNSRECORD_Block *block,
+                                const struct
+                                GNUNET_CRYPTO_BlindablePublicKey *zone_key,
+                                const char *label,
+                                GNUNET_GNSRECORD_RecordCallback proc,
+                                void *proc_cls)
+{
+  struct GNUNET_GNSRECORD_EncryptionContext *ec;
+  enum GNUNET_GenericReturnValue ret;
+
+  ec = GNUNET_GNSRECORD_encryption_context_setup_resolver (zone_key);
+  ret = ec->open (ec->cls,
+                  label,
+                  block,
+                  proc,
+                  proc_cls);
+  GNUNET_GNSRECORD_encryption_context_destroy (ec);
+  return ret;
 }
 
 
