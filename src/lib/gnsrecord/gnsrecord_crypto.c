@@ -920,31 +920,6 @@ struct EncryptionContextData
   struct GNUNET_CRYPTO_BlindablePublicKey zkey;
 };
 
-struct GNUNET_GNSRECORD_EncryptionContext
-{
-  /**
-   * Private data of the context.
-   * Passed to the APIs below as first argument.
-   */
-  void *cls;
-
-  enum GNUNET_GenericReturnValue
-  (*seal)(void *cls,
-          const char *label,
-          struct GNUNET_TIME_Absolute expire,
-          unsigned int rd_count,
-          const struct GNUNET_GNSRECORD_Data rd[rd_count],
-          struct GNUNET_GNSRECORD_Block **result);
-
-  enum GNUNET_GenericReturnValue
-  (*open)(void *cls,
-          const char *label,
-          const struct GNUNET_GNSRECORD_Block *block,
-          GNUNET_GNSRECORD_RecordCallback proc,
-          void *proc_cls);
-
-};
-
 static enum GNUNET_GenericReturnValue
 block_open_ecdsa (void *cls,
                   const char *label,

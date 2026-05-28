@@ -95,6 +95,7 @@ rd_decrypt_cb (void *cls,
 static void
 test_with_type (struct GNUNET_CRYPTO_BlindablePrivateKey *privkey)
 {
+  struct GNUNET_GNSRECORD_EncryptionContext *ec;
   struct GNUNET_GNSRECORD_Block *block;
   struct GNUNET_CRYPTO_BlindablePublicKey pubkey;
   struct GNUNET_HashCode query_pub;
@@ -114,6 +115,7 @@ test_with_type (struct GNUNET_CRYPTO_BlindablePrivateKey *privkey)
   GNUNET_GNSRECORD_query_from_public_key (&pubkey,
                                           "testlabel",
                                           &query_pub);
+  ec = GNUNET_GNSRECORD_encryption_context_setup_owner (privkey);
   GNUNET_assert (0 == memcmp (&query_priv,
                               &query_pub,
                               sizeof(struct GNUNET_HashCode)));
@@ -122,12 +124,13 @@ test_with_type (struct GNUNET_CRYPTO_BlindablePrivateKey *privkey)
   s_rd = create_record (RECORDS);
 
   /* Create block */
-  GNUNET_assert (GNUNET_OK == GNUNET_GNSRECORD_block_create (privkey,
-                                                             expire,
-                                                             s_name,
-                                                             s_rd,
-                                                             RECORDS,
-                                                             &block));
+  GNUNET_assert (GNUNET_OK == ec->seal (ec->cls,
+                                        s_name,
+                                        expire,
+                                        RECORDS,
+                                        s_rd,
+                                        &block));
+
   GNUNET_assert (GNUNET_OK ==
                  GNUNET_GNSRECORD_query_from_block (block,
                                                     &query_block));

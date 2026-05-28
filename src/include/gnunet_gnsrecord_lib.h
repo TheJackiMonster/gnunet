@@ -711,6 +711,93 @@ GNUNET_GNSRECORD_block_decrypt (
   const struct GNUNET_CRYPTO_BlindablePublicKey *zone_key, const char *label,
   GNUNET_GNSRECORD_RecordCallback proc, void *proc_cls);
 
+/**
+ * The GNSRECORD encryption context.
+ * Used to de/encrypt GNS records.
+ */
+struct GNUNET_GNSRECORD_EncryptionContext
+{
+  /**
+   * Private data of the context.
+   * Passed to the APIs below as first argument.
+   */
+  void *cls;
+
+  /**
+   * Seal a record set.
+   *
+   * @param cls internal encryption context data. You MUST pass the cls field of
+   *            the struct #GNUNET_GNSRECORD_EncryptionContext here.
+   * @param label the name for the records
+   * @param expire block expiration
+   * @param rd_count number of records in @a rd
+   * @param rd record data
+   * @param result the block buffer. Will be allocated.
+   * @return GNUNET_OK on success
+   */
+  enum GNUNET_GenericReturnValue
+    (*seal)(void *cls,
+            const char *label,
+            struct GNUNET_TIME_Absolute expire,
+            unsigned int rd_count,
+            const struct GNUNET_GNSRECORD_Data rd[rd_count],
+            struct GNUNET_GNSRECORD_Block **result);
+
+  /**
+   * Open a record set.
+   *
+   * @param cls internal encryption context data. You MUST pass the cls field of
+   *            the struct #GNUNET_GNSRECORD_EncryptionContext here.
+   * @param label the name for the records
+   * @param block the encrypted record block
+   * @param proc function to call with the result
+   * @param proc_cls closure for @a proc
+   * @return #GNUNET_OK on success, #GNUNET_SYSERR if the block was
+   *        not well-formed
+   */
+  enum GNUNET_GenericReturnValue
+    (*open)(void *cls,
+            const char *label,
+            const struct GNUNET_GNSRECORD_Block *block,
+            GNUNET_GNSRECORD_RecordCallback proc,
+            void *proc_cls);
+
+};
+
+/**
+ * Create a new encryption context for the zone owner.
+ * This context can be used to decrypt AND encrypt
+ * records.
+ *
+ * @param sk the zone private key
+ * @return the encryption context
+ */
+struct GNUNET_GNSRECORD_EncryptionContext*
+GNUNET_GNSRECORD_encryption_context_setup_owner (
+  const struct GNUNET_CRYPTO_BlindablePrivateKey *sk);
+
+
+/**
+ * Create a new encryption context for a resolver.
+ * This context can only be used to decrypt
+ * records.
+ *
+ * @param zkey the zone public key
+ * @return the encryption context
+ */
+struct GNUNET_GNSRECORD_EncryptionContext*
+GNUNET_GNSRECORD_encryption_context_setup_resolver (
+  const struct GNUNET_CRYPTO_BlindablePublicKey *zkey);
+
+/**
+ * Cleanup and free the encryption context
+ *
+ * @param ec the context to clean up
+ */
+void
+GNUNET_GNSRECORD_encryption_context_destroy (struct
+                                             GNUNET_GNSRECORD_EncryptionContext
+                                             *ec);
 
 /**
  * Compares if two records are equal
