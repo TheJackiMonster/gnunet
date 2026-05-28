@@ -30,101 +30,6 @@
 
 #define LOG(kind, ...) GNUNET_log_from (kind, "gnsrecord", __VA_ARGS__)
 
-static ssize_t
-ecdsa_symmetric_decrypt (
-  const void *block,
-  size_t size,
-  const unsigned char *key,
-  const unsigned char *ctr,
-  void *result)
-{
-  gcry_cipher_hd_t handle;
-  int rc;
-
-  GNUNET_assert (0 == gcry_cipher_open (&handle, GCRY_CIPHER_AES256,
-                                        GCRY_CIPHER_MODE_CTR, 0));
-  rc = gcry_cipher_setkey (handle,
-                           key,
-                           GNUNET_CRYPTO_AES_KEY_LENGTH);
-  GNUNET_assert ((0 == rc) || ((char) rc == GPG_ERR_WEAK_KEY));
-  rc = gcry_cipher_setctr (handle,
-                           ctr,
-                           GNUNET_CRYPTO_AES_KEY_LENGTH / 2);
-  GNUNET_assert ((0 == rc) || ((char) rc == GPG_ERR_WEAK_KEY));
-  GNUNET_assert (0 == gcry_cipher_decrypt (handle, result, size, block, size));
-  gcry_cipher_close (handle);
-  return size;
-}
-
-
-static ssize_t
-ecdsa_symmetric_encrypt (
-  const void *block,
-  size_t size,
-  const unsigned char *key,
-  const unsigned char *ctr,
-  void *result)
-{
-  gcry_cipher_hd_t handle;
-  int rc;
-
-  GNUNET_assert (0 == gcry_cipher_open (&handle, GCRY_CIPHER_AES256,
-                                        GCRY_CIPHER_MODE_CTR, 0));
-  rc = gcry_cipher_setkey (handle,
-                           key,
-                           GNUNET_CRYPTO_AES_KEY_LENGTH);
-  GNUNET_assert ((0 == rc) || ((char) rc == GPG_ERR_WEAK_KEY));
-  rc = gcry_cipher_setctr (handle,
-                           ctr,
-                           GNUNET_CRYPTO_AES_KEY_LENGTH / 2);
-  GNUNET_assert ((0 == rc) || ((char) rc == GPG_ERR_WEAK_KEY));
-  GNUNET_assert (0 == gcry_cipher_encrypt (handle, result, size, block, size));
-  gcry_cipher_close (handle);
-  return size;
-}
-
-
-static enum GNUNET_GenericReturnValue
-eddsa_symmetric_decrypt (
-  const void *block,
-  size_t size,
-  const unsigned char *key,
-  const unsigned char *nonce,
-  void *result)
-{
-  ssize_t ctlen = size - crypto_secretbox_MACBYTES;
-  if (ctlen < 0)
-    return GNUNET_SYSERR;
-  if (0 != crypto_secretbox_open_detached (result,
-                                           ((unsigned char*) block)
-                                           + crypto_secretbox_MACBYTES,                          // Ciphertext
-                                           block, // Tag
-                                           ctlen,
-                                           nonce, key))
-  {
-    return GNUNET_SYSERR;
-  }
-  return GNUNET_OK;
-}
-
-
-static enum GNUNET_GenericReturnValue
-eddsa_symmetric_encrypt (
-  const void *block,
-  size_t size,
-  const unsigned char *key,
-  const unsigned char *nonce,
-  void *result)
-{
-  if (size > crypto_secretbox_MESSAGEBYTES_MAX)
-    return GNUNET_SYSERR;
-  crypto_secretbox_detached (result + crypto_secretbox_MACBYTES, // Ciphertext
-                             result, // TAG
-                             block, size, nonce, key);
-  return GNUNET_OK;
-}
-
-
 void
 GNR_derive_block_aes_key (unsigned char *ctr,
                           unsigned char *key,
@@ -382,12 +287,11 @@ block_create_ecdsa (const struct GNUNET_CRYPTO_EcdsaPrivateKey *key,
                               label,
                               ecblock->expiration_time.abs_value_us__,
                               pkey);
-    GNUNET_assert (payload_len ==
-                   ecdsa_symmetric_encrypt (payload,
-                                            payload_len,
-                                            skey,
-                                            ctr,
-                                            &ecblock[1]));
+    GNUNET_CRYPTO_aes_ctr (payload,
+                           payload_len,
+                           skey,
+                           ctr,
+                           &ecblock[1]);
   }
   if (GNUNET_YES != sign)
     return GNUNET_OK;
@@ -495,11 +399,12 @@ block_create_eddsa (const struct GNUNET_CRYPTO_EddsaPrivateKey *key,
                                  edblock->expiration_time.abs_value_us__,
                                  pkey);
     GNUNET_assert (GNUNET_OK ==
-                   eddsa_symmetric_encrypt (payload,
-                                            payload_len,
-                                            skey,
-                                            nonce,
-                                            &edblock[1]));
+                   GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
+                     payload_len,
+                     (unsigned char*) payload,
+                     skey,
+                     nonce,
+                     &edblock[1]));
     if (GNUNET_YES != sign)
       return GNUNET_OK;
     block_sign_eddsa (key, pkey, label, *block);
@@ -761,10 +666,11 @@ block_decrypt_ecdsa (const struct GNUNET_GNSRECORD_Block *block,
     char payload[payload_len];
     unsigned int rd_count;
 
-    GNUNET_assert (payload_len ==
-                   ecdsa_symmetric_decrypt (&block[1], payload_len,
-                                            key, ctr,
-                                            payload));
+    GNUNET_CRYPTO_aes_ctr (&block[1],
+                           payload_len,
+                           key,
+                           ctr,
+                           payload);
     rd_count = GNUNET_GNSRECORD_records_deserialize_get_size (payload_len,
                                                               payload);
     if (rd_count > 2048)
@@ -888,9 +794,12 @@ block_decrypt_eddsa (const struct GNUNET_GNSRECORD_Block *block,
     unsigned int rd_count;
 
     GNUNET_assert (GNUNET_OK ==
-                   eddsa_symmetric_decrypt (&block[1], payload_len,
-                                            key, nonce,
-                                            payload));
+                   GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
+                     payload_len,
+                     (unsigned char*) &block[1],
+                     key,
+                     nonce,
+                     payload));
     payload_len -= crypto_secretbox_MACBYTES;
     rd_count = GNUNET_GNSRECORD_records_deserialize_get_size (payload_len,
                                                               payload);

@@ -166,4 +166,78 @@ GNUNET_CRYPTO_symmetric_decrypt (const void *block,
 }
 
 
+void
+GNUNET_CRYPTO_aes_ctr (
+  const void *in_buf,
+  size_t in_buf_len,
+  const unsigned char key[GNUNET_CRYPTO_AES_KEY_LENGTH],
+  const unsigned char iv[GNUNET_CRYPTO_AES_IV_LENGTH],
+  void *out_buf)
+{
+  gcry_cipher_hd_t handle;
+  int rc;
+
+  GNUNET_assert (0 == gcry_cipher_open (&handle, GCRY_CIPHER_AES256,
+                                        GCRY_CIPHER_MODE_CTR, 0));
+  rc = gcry_cipher_setkey (handle,
+                           key,
+                           GNUNET_CRYPTO_AES_KEY_LENGTH);
+  GNUNET_assert ((0 == rc) || ((char) rc == GPG_ERR_WEAK_KEY));
+  rc = gcry_cipher_setctr (handle,
+                           iv,
+                           GNUNET_CRYPTO_AES_IV_LENGTH);
+  GNUNET_assert ((0 == rc) || ((char) rc == GPG_ERR_WEAK_KEY));
+  GNUNET_assert (0 == gcry_cipher_encrypt (handle, out_buf, in_buf_len, in_buf,
+                                           in_buf_len));
+  gcry_cipher_close (handle);
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
+  size_t in_buf_len,
+  const unsigned char in_buf[in_buf_len],
+  const unsigned char key[GNUNET_CRYPTO_XSALSA20_KEY_LENGTH],
+  const unsigned char nonce[GNUNET_CRYPTO_XSALSA20_IV_LENGTH],
+  void *out_buf)
+{
+  ssize_t ctlen = in_buf_len - crypto_secretbox_xsalsa20poly1305_MACBYTES;
+  if (ctlen < 0)
+    return GNUNET_SYSERR;
+  if (0 != crypto_secretbox_open_detached (
+        out_buf,
+        in_buf
+        + crypto_secretbox_xsalsa20poly1305_MACBYTES,                                                             // Ciphertext
+        in_buf,                                    // Tag
+        ctlen,
+        nonce, key))
+  {
+    return GNUNET_SYSERR;
+  }
+  return GNUNET_OK;
+
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
+  size_t in_buf_len,
+  const unsigned char in_buf[in_buf_len],
+  const unsigned char key[GNUNET_CRYPTO_XSALSA20_KEY_LENGTH],
+  const unsigned char nonce[GNUNET_CRYPTO_XSALSA20_IV_LENGTH],
+  void *out_buf)
+{
+  if (in_buf_len > crypto_secretbox_xsalsa20poly1305_MESSAGEBYTES_MAX)
+    return GNUNET_SYSERR;
+  crypto_secretbox_detached (out_buf
+                             + crypto_secretbox_xsalsa20poly1305_MACBYTES,         // Ciphertext
+                             out_buf, // TAG
+                             in_buf,
+                             in_buf_len,
+                             nonce,
+                             key);
+  return GNUNET_OK;
+}
+
+
 /* end of crypto_symmetric.c */
