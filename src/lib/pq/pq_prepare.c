@@ -90,6 +90,10 @@ GNUNET_PQ_prepare_anon (struct GNUNET_PQ_Context *pg,
 {
   PGresult *ret;
 
+  GNUNET_log_from (GNUNET_ERROR_TYPE_INFO,
+                   "pq",
+                   "Preparing SQL: %s\n",
+                   sql);
   ret = PQprepare (pg->conn,
                    "",
                    sql,
