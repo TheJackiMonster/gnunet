@@ -49,7 +49,7 @@
  * @return #GNUNET_OK if the label can be converted to IDNA,
  *         #GNUNET_SYSERR if the label is not valid for DNS names
  */
-int
+enum GNUNET_GenericReturnValue
 GNUNET_DNSPARSER_check_label (const char *label)
 {
   char *output;
@@ -75,27 +75,44 @@ GNUNET_DNSPARSER_check_label (const char *label)
  * @return #GNUNET_OK if the label can be converted to IDNA,
  *         #GNUNET_SYSERR if the label is not valid for DNS names
  */
-int
+enum GNUNET_GenericReturnValue
 GNUNET_DNSPARSER_check_name (const char *name)
 {
-  char *ldup;
-  char *output;
-  size_t slen;
-  char *tok;
+  {
+    char *ldup;
+    char *saveptr;
 
-  ldup = GNUNET_strdup (name);
-  for (tok = strtok (ldup, "."); NULL != tok; tok = strtok (NULL, "."))
-    if (GNUNET_OK != GNUNET_DNSPARSER_check_label (tok))
+    ldup = GNUNET_strdup (name);
+    for (const char *tok = strtok_r (ldup,
+                                     ".",
+                                     &saveptr);
+         NULL != tok;
+         tok = strtok_r (NULL,
+                         ".",
+                         &saveptr))
     {
-      GNUNET_free (ldup);
-      return GNUNET_SYSERR;
+      if (GNUNET_OK !=
+          GNUNET_DNSPARSER_check_label (tok))
+      {
+        GNUNET_free (ldup);
+        return GNUNET_SYSERR;
+      }
     }
-  GNUNET_free (ldup);
-  if (IDNA_SUCCESS != idna_to_ascii_8z (name, &output, IDNA_ALLOW_UNASSIGNED))
-    return GNUNET_SYSERR;
-  slen = strlen (output);
-  free (output);
-  return (slen > 253) ? GNUNET_SYSERR : GNUNET_OK;
+    GNUNET_free (ldup);
+  }
+  {
+    char *output;
+    size_t slen;
+
+    if (IDNA_SUCCESS !=
+        idna_to_ascii_8z (name,
+                          &output,
+                          IDNA_ALLOW_UNASSIGNED))
+      return GNUNET_SYSERR;
+    slen = strlen (output);
+    free (output);
+    return (slen > 253) ? GNUNET_SYSERR : GNUNET_OK;
+  }
 }
 
 

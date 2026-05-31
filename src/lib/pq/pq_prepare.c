@@ -47,11 +47,12 @@ GNUNET_PQ_prepare_once (struct GNUNET_PQ_Context *db,
   {
     PGresult *ret;
 
-    GNUNET_log_from (GNUNET_ERROR_TYPE_DEBUG,
+    GNUNET_log_from (GNUNET_ERROR_TYPE_INFO,
                      "pq",
-                     "Preparing SQL statement `%s' as `%s'\n",
+                     "Preparing SQL statement `%s' as `%s' on %p\n",
                      ps[i].sql,
-                     ps[i].name);
+                     ps[i].name,
+                     db);
     ret = PQprepare (db->conn,
                      ps[i].name,
                      ps[i].sql,
@@ -59,7 +60,7 @@ GNUNET_PQ_prepare_once (struct GNUNET_PQ_Context *db,
                      NULL);
     if (PGRES_COMMAND_OK != PQresultStatus (ret))
     {
-      GNUNET_log_from (GNUNET_ERROR_TYPE_ERROR | GNUNET_ERROR_TYPE_BULK,
+      GNUNET_log_from (GNUNET_ERROR_TYPE_ERROR,
                        "pq",
                        "PQprepare (`%s' as `%s') failed with error: %s\n",
                        ps[i].sql,
@@ -73,7 +74,7 @@ GNUNET_PQ_prepare_once (struct GNUNET_PQ_Context *db,
         PQclear (ret);
         return GNUNET_SYSERR;
       }
-      GNUNET_log_from (GNUNET_ERROR_TYPE_ERROR,
+      GNUNET_log_from (GNUNET_ERROR_TYPE_WARNING,
                        "pq",
                        "Statement `%s' already known. Ignoring the issue in the hope that you are using connection pooling...\n",
                        ps[i].name);

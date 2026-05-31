@@ -18,7 +18,7 @@
      SPDX-License-Identifier: AGPL3.0-or-later
  */
 
-#if !defined (__GNUNET_UTIL_LIB_H_INSIDE__)
+#if ! defined (__GNUNET_UTIL_LIB_H_INSIDE__)
 #error "Only <gnunet_util_lib.h> can be included directly."
 #endif
 
@@ -600,7 +600,7 @@ struct GNUNET_DNSPARSER_Packet
  * @return #GNUNET_OK if the label can be converted to IDNA,
  *         #GNUNET_SYSERR if the label is not valid for DNS names
  */
-int
+enum GNUNET_GenericReturnValue
 GNUNET_DNSPARSER_check_label (const char *label);
 
 
@@ -613,7 +613,7 @@ GNUNET_DNSPARSER_check_label (const char *label);
  * @return #GNUNET_OK if the label can be converted to IDNA,
  *         #GNUNET_SYSERR if the label is not valid for DNS names
  */
-int
+enum GNUNET_GenericReturnValue
 GNUNET_DNSPARSER_check_name (const char *name);
 
 

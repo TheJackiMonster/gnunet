@@ -36,7 +36,7 @@ GNUNET_PQ_exec_prepared (struct GNUNET_PQ_Context *db,
 {
   unsigned int len;
 
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+  GNUNET_log (GNUNET_ERROR_TYPE_INFO,
               "Running prepared statement `%s' on %p\n",
               name,
               db);

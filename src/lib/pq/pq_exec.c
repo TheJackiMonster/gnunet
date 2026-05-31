@@ -58,7 +58,7 @@ GNUNET_PQ_exec_statements (struct GNUNET_PQ_Context *db,
   {
     PGresult *result;
 
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
                 "Running statement `%s' on %p\n",
                 es[i].sql,
                 db);

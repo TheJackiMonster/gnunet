@@ -322,7 +322,7 @@ GNUNET_STRINGS_fancy_time_to_absolute (const char *fancy_time,
        (l > 9999) )
   {
     /* Time given in seconds after epoch, and not a year */
-    atime->abs_value_us = (uint64_t) ((uint64_t) l * 1000LL * 1000LL);
+    *atime = GNUNET_TIME_absolute_from_s (l);
     return GNUNET_OK;
   }
   eos = &fancy_time[strlen (fancy_time)];
@@ -339,7 +339,13 @@ GNUNET_STRINGS_fancy_time_to_absolute (const char *fancy_time,
       (eos != strptime (fancy_time, "%Y", &tv)))
     return GNUNET_SYSERR;
   t = mktime (&tv);
-  atime->abs_value_us = (uint64_t) ((uint64_t) t * 1000LL * 1000LL);
+  if (((time_t) -1) == t)
+  {
+    GNUNET_log_strerror (GNUNET_ERROR_TYPE_ERROR,
+                         "mktime");
+    return GNUNET_SYSERR;
+  }
+  *atime = GNUNET_TIME_absolute_from_s (t);
   return GNUNET_OK;
 }
 
