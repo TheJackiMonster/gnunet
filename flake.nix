@@ -1,6 +1,6 @@
 {
   inputs = {
-    nixpkgs.url = "nixpkgs/release-25.11";
+    nixpkgs.url = "nixpkgs/release-26.05";
     systems.url = "github:nix-systems/default";
     self.submodules = true;
   };
@@ -90,6 +90,7 @@
                 pkgs.jose
                 pkgs.zbar
                 pkgs.uncrustify
+                pkgs.syft
               ];
 
               shellHook = ''
