@@ -1414,14 +1414,14 @@ do_open_listening_socket (void *cls,
   struct GNUNET_CORE_UNDERLAY_DUMMY_Handle *h = cls;
   char *sock_name;
   uint64_t sock_name_ctr = sock_name_ctr_start; // Append to the socket name to avoid collisions
-  uint8_t ret = GNUNET_NO;
+  enum GNUNET_GenericReturnValue ret = GNUNET_NO;
 
   /* Open a socket that's not occupied by another 'peer' yet:
    * Try opening sockets with an increasing counter in the socket name. */
   // TODO we might want to change this loop to schedule a new task
   do {
     GNUNET_asprintf (&sock_name,
-                     SOCK_NAME_BASE "%" PRIu64 "" SOCK_EXTENSION "\0",
+                     SOCK_NAME_BASE "%" PRIu64 "" SOCK_EXTENSION,
                      sock_name_ctr++);
     ret = try_open_listening_socket (h, sock_name);
     GNUNET_free (sock_name);
