@@ -1620,7 +1620,7 @@ GNUNET_CORE_UNDERLAY_DUMMY_receive_continue (
   struct GNUNET_CORE_UNDERLAY_DUMMY_Handle *h,
   struct GNUNET_MQ_Handle *mq)
 {
-  struct Connection *connection;
+  struct Connection *connection = NULL;
 
   LOG (GNUNET_ERROR_TYPE_DEBUG, "from _receive_continue()\n");
 
