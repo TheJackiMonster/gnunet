@@ -301,27 +301,15 @@ GNUNET_CRYPTO_eddsa_private_key_derive (
   struct GNUNET_CRYPTO_EddsaPrivateScalar *result)
 {
   struct GNUNET_CRYPTO_EddsaPublicKey pub;
-  struct GNUNET_HashCode hc;
-  uint8_t dc[32];
+  struct GNUNET_HashCode h;
+  unsigned char h_le[64];
   unsigned char sk[64];
-  gcry_mpi_t h;
-  gcry_mpi_t h_mod_L;
-  gcry_mpi_t a;
-  gcry_mpi_t d;
-  gcry_mpi_t L;
-  gcry_ctx_t ctx;
+  unsigned char *d;
+  unsigned char *nonce;
+  unsigned char h_mod_L[crypto_core_ed25519_SCALARBYTES];
 
-  /**
-   * Libsodium does not offer an API with arbitrary arithmetic.
-   * Hence we have to use libgcrypt here.
-   */
-  GNUNET_assert (0 == gcry_mpi_ec_new (&ctx, NULL, "Ed25519"));
-
-  /**
-   * Get our modulo L
-   */
-  L = gcry_mpi_ec_get_mpi ("n", ctx, 1);
-  GNUNET_CRYPTO_eddsa_key_get_public (priv, &pub);
+  d = result->s;
+  nonce = result->s + 32;
 
   /**
    * This is the standard private key expansion in Ed25519.
@@ -337,28 +325,27 @@ GNUNET_CRYPTO_eddsa_private_key_derive (
   /**
    * Get h mod L
    */
-  derive_h (&pub, sizeof (pub), label, context, &hc);
-  GNUNET_CRYPTO_mpi_scan_unsigned (&h, (unsigned char *) &hc, sizeof(hc));
-  h_mod_L = gcry_mpi_new (256);
-  gcry_mpi_mod (h_mod_L, h, L);
-  /* Convert scalar to big endian for libgcrypt */
-  for (size_t i = 0; i < 32; i++)
-    dc[i] = sk[31 - i];
+  GNUNET_CRYPTO_eddsa_key_get_public (priv, &pub);
+  derive_h (&pub, sizeof (pub), label, context, &h);
 
   /**
-   * dc now contains the private scalar "a".
+   * "The result of the HKDF must be clamped and interpreted in network byte order. " -- RFC 9498
+   * We need to convert for libsodium
+   */
+  for (size_t i = 0; i < 64; i++)
+    h_le[i] = ((unsigned char*) &h)[63 - i];
+
+
+  /**
+   * hc_le now contains the scalar h.
+   * The private scalar a is sk[0:31]
    * We calculate:
    * d' := h * a mod L
    */
-  GNUNET_CRYPTO_mpi_scan_unsigned (&a, dc, sizeof(dc)); // a
-  d = gcry_mpi_new (256);
-  gcry_mpi_mulm (d, h_mod_L, a, L); // d := h * a mod L
-  gcry_mpi_release (h);
-  gcry_mpi_release (a);
-  gcry_mpi_release (L);
-  gcry_mpi_release (h_mod_L);
-  gcry_ctx_release (ctx);
-  GNUNET_CRYPTO_mpi_print_unsigned (dc, sizeof(dc), d);
+  crypto_core_ed25519_scalar_reduce (h_mod_L,
+                                     (unsigned char*) &h_le);
+  crypto_core_ed25519_scalar_mul (d, h_mod_L, sk);
+
   {
     /**
      * We hash the derived "h" parameter with the
@@ -369,15 +356,10 @@ GNUNET_CRYPTO_eddsa_private_key_derive (
     crypto_hash_sha256_state hs;
     crypto_hash_sha256_init (&hs);
     crypto_hash_sha256_update (&hs, sk + 32, 32);
-    crypto_hash_sha256_update (&hs, (unsigned char*) &hc, sizeof (hc));
-    crypto_hash_sha256_final (&hs, result->s + 32);
+    crypto_hash_sha256_update (&hs, (unsigned char*) &h, sizeof (h));
+    crypto_hash_sha256_final (&hs, nonce);
   }
-  /* Convert to little endian for libsodium */
-  for (size_t i = 0; i < 32; i++)
-    result->s[i] = dc[31 - i];
 
-  sodium_memzero (dc, sizeof(dc));
-  gcry_mpi_release (d);
 }
 
 
@@ -388,52 +370,33 @@ GNUNET_CRYPTO_eddsa_public_key_derive (
   const char *context,
   struct GNUNET_CRYPTO_EddsaPublicKey *result)
 {
-  struct GNUNET_HashCode hc;
-  gcry_ctx_t ctx;
-  gcry_mpi_t q_y;
-  gcry_mpi_t h;
-  gcry_mpi_t n;
-  gcry_mpi_t h_mod_n;
-  gcry_mpi_point_t q;
-  gcry_mpi_point_t v;
-
-  GNUNET_assert (0 == gcry_mpi_ec_new (&ctx, NULL, "Ed25519"));
-
-  /* obtain point 'q' from original public key.  The provided 'q' is
-     compressed thus we first store it in the context and then get it
-     back as a (decompresssed) point.  */
-  q_y = gcry_mpi_set_opaque_copy (NULL, pub->q_y, 8 * sizeof(pub->q_y));
-  GNUNET_assert (NULL != q_y);
-  GNUNET_assert (0 == gcry_mpi_ec_set_mpi ("q", q_y, ctx));
-  gcry_mpi_release (q_y);
-  q = gcry_mpi_ec_get_point ("q", ctx, 0);
-  GNUNET_assert (q);
+  struct GNUNET_HashCode h;
+  unsigned char h_le[64];
+  unsigned char h_mod_L_sod[crypto_core_ed25519_SCALARBYTES];
 
   /* calculate h_mod_n = h % n */
-  derive_h (pub, sizeof (*pub), label, context, &hc);
-  GNUNET_CRYPTO_mpi_scan_unsigned (&h, (unsigned char *) &hc, sizeof(hc));
+  derive_h (pub, sizeof (*pub), label, context, &h);
 
-  n = gcry_mpi_ec_get_mpi ("n", ctx, 1);
-  h_mod_n = gcry_mpi_new (256);
-  gcry_mpi_mod (h_mod_n, h, n);
+  /**
+   * "The result of the HKDF must be clamped and interpreted in network byte order. " -- RFC 9498
+   * We need to convert for libsodium
+   */
+  for (size_t i = 0; i < 64; i++)
+    h_le[i] = ((unsigned char*) &h)[63 - i];
 
-  /* calculate v = h_mod_n * q */
-  v = gcry_mpi_point_new (0);
-  gcry_mpi_ec_mul (v, h_mod_n, q, ctx);
-  gcry_mpi_release (h_mod_n);
-  gcry_mpi_release (h);
-  gcry_mpi_release (n);
-  gcry_mpi_point_release (q);
+  /**
+   * hc_le now contains the scalar h.
+   * The private scalar a is sk[0:31]
+   * We calculate:
+   * d' := h * a mod L
+   * calculate result = h_mod_n * q
+   */
+  crypto_core_ed25519_scalar_reduce (h_mod_L_sod,
+                                     (unsigned char*) &h_le);
 
-  /* convert point 'v' to public key that we return */
-  GNUNET_assert (0 == gcry_mpi_ec_set_point ("q", v, ctx));
-  gcry_mpi_point_release (v);
-  q_y = gcry_mpi_ec_get_mpi ("q@eddsa", ctx, 0);
-  GNUNET_assert (q_y);
-  GNUNET_CRYPTO_mpi_print_unsigned (result->q_y, sizeof(result->q_y), q_y);
-  gcry_mpi_release (q_y);
-  gcry_ctx_release (ctx);
-
+  GNUNET_assert (0 == crypto_scalarmult_ed25519_noclamp (result->q_y,
+                                                         h_mod_L_sod,
+                                                         pub->q_y));
 }
 
 
