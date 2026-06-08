@@ -2552,7 +2552,7 @@ GNUNET_CONFIGURATION_load_from (
     .files = NULL,
     .files_length = 0,
   };
-  enum GNUNET_GenericReturnValue fun_ret;
+  enum GNUNET_GenericReturnValue fun_ret = GNUNET_NO;
 
   if (GNUNET_SYSERR ==
       GNUNET_DISK_directory_scan (defaults_d,
