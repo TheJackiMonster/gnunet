@@ -1601,27 +1601,13 @@ enum GNUNET_PQ_Options
  *            array of statements to execute upon EACH connection, can be NULL
  * @param ps array of prepared statements to prepare, can be NULL
  * @return NULL on error
+ * @deprecated
  */
 struct GNUNET_PQ_Context *
 GNUNET_PQ_connect (const char *config_str,
                    const char *load_path,
                    const struct GNUNET_PQ_ExecuteStatement *es,
                    const struct GNUNET_PQ_PreparedStatement *ps);
-
-
-/**
- * Execute SQL statements from @a buf against @a db.
- * The given filename infix in @a buf is prefixed with
- * the "load_path" and ".sql" is appended to construct
- * the full filename.
- *
- * @param db database context to use
- * @param buf filename infix (!) with the SQL code to run
- * @return #GNUNET_OK on success, #GNUNET_NO if patch @a buf does not exist, #GNUNET_SYSERR on error
- */
-enum GNUNET_GenericReturnValue
-GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
-                    const char *buf);
 
 
 /**
@@ -1647,6 +1633,7 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
  * @param ps array of prepared statements to prepare, can be NULL
  * @param flags connection flags
  * @return NULL on error
+ * @deprecated
  */
 struct GNUNET_PQ_Context *
 GNUNET_PQ_connect2 (const char *config_str,
@@ -1673,6 +1660,7 @@ GNUNET_PQ_connect2 (const char *config_str,
  *            array of statements to execute upon EACH connection, can be NULL
  * @param ps array of prepared statements to prepare, can be NULL
  * @return the postgres handle, NULL on error
+ * @deprecated
  */
 struct GNUNET_PQ_Context *
 GNUNET_PQ_connect_with_cfg (const struct GNUNET_CONFIGURATION_Handle *cfg,
@@ -1700,6 +1688,7 @@ GNUNET_PQ_connect_with_cfg (const struct GNUNET_CONFIGURATION_Handle *cfg,
  * @param ps array of prepared statements to prepare, can be NULL
  * @param flags connection flags
  * @return the postgres handle, NULL on error
+ * @deprecated
  */
 struct GNUNET_PQ_Context *
 GNUNET_PQ_connect_with_cfg2 (const struct GNUNET_CONFIGURATION_Handle *cfg,
@@ -1711,9 +1700,44 @@ GNUNET_PQ_connect_with_cfg2 (const struct GNUNET_CONFIGURATION_Handle *cfg,
 
 
 /**
+ * Function called each time we connect or reconnect to the
+ * database. Gives the application a chance to run some
+ * per-connection initialization logic.
+ *
+ * @param cls closure
+ * @param pq database connection handle
+ */
+typedef void
+(*GNUNET_PQ_ReconnectCallback) (void *cls,
+                                struct GNUNET_PQ_Context *pq);
+
+
+/**
+ * Connect to a postgres database using the configuration
+ * option "CONFIG" in @a section.
+ *
+ * The caller does not have to ensure that @a es and @a ps remain allocated
+ * and initialized in memory until #GNUNET_PQ_disconnect() is called, as a
+ * copy will be made.
+ *
+ * @param cfg configuration
+ * @param section configuration section to use to get Postgres configuration options
+ * @param rc function to call on each connect to the database
+ * @param rc_cls closure for @a rc
+ * @return the postgres handle, NULL on error
+ */
+struct GNUNET_PQ_Context *
+GNUNET_PQ_init (const struct GNUNET_CONFIGURATION_Handle *cfg,
+                const char *section,
+                GNUNET_PQ_ReconnectCallback rc,
+                void *rc_cls);
+
+
+/**
  * Reinitialize the database @a db if the connection is down.
  *
  * @param db database connection to reinitialize
+ * @deprecated
  */
 void
 GNUNET_PQ_reconnect_if_down (struct GNUNET_PQ_Context *db);
@@ -1723,9 +1747,58 @@ GNUNET_PQ_reconnect_if_down (struct GNUNET_PQ_Context *db);
  * Reinitialize the database @a db.
  *
  * @param db database connection to reinitialize
+ * @deprecated
  */
 void
 GNUNET_PQ_reconnect (struct GNUNET_PQ_Context *db);
+
+
+/**
+ * Execute SQL statements from @a buf against @a db.
+ * The given filename infix in @a buf is prefixed with
+ * the "load_path" and ".sql" is appended to construct
+ * the full filename.
+ *
+ * @param db database context to use
+ * @param buf filename infix (!) with the SQL code to run
+ * @return #GNUNET_OK on success
+ *         #GNUNET_NO if patch @a buf does not exist
+ *         #GNUNET_SYSERR on error
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
+                    const char *buf);
+
+
+/**
+ * Within the @a db context, run all the SQL files in the load path
+ * where the name starts with the @a load_suffix and ends with
+ * consecutive numbers from "[0000-9999].sql".
+ *
+ * @param db database context to use
+ * @param load_suffix suffix to append to the load path
+ *         to find the XXXX.sql files, usually "subsystem-".
+ *
+ * @return #GNUNET_OK on success
+ *         #GNUNET_NO if no upgrade was needed
+ *         #GNUNET_SYSERR if the upgrade failed
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_PQ_run_sql (struct GNUNET_PQ_Context *db,
+                   const char *load_suffix);
+
+
+/**
+ * Disconnect from the database, destroying the prepared statements
+ * and releasing other associated resources.
+ *
+ * @param db database handle to disconnect (will be free'd)
+ */
+void
+GNUNET_PQ_disconnect (struct GNUNET_PQ_Context *db);
+
+
+/* ***************** Listen and notify ************* */
 
 
 /**
@@ -1809,33 +1882,8 @@ GNUNET_PQ_event_notify (struct GNUNET_PQ_Context *db,
  * @return channel to notify upon
  */
 char *
-GNUNET_PQ_get_event_notify_channel (const struct GNUNET_DB_EventHeaderP *es);
-
-
-/**
- * Within the @a db context, run all the SQL files in the load path
- * where the name starts with the @a load_suffix and ends with
- * consecutive numbers from "[0000-9999].sql".
- *
- * @param db database context to use
- * @param load_suffix suffix to append to the load path
- *         to find the XXXX.sql files, usually "subsystem-".
- *
- * @return #GNUNET_OK on success
- */
-enum GNUNET_GenericReturnValue
-GNUNET_PQ_run_sql (struct GNUNET_PQ_Context *db,
-                   const char *load_suffix);
-
-
-/**
- * Disconnect from the database, destroying the prepared statements
- * and releasing other associated resources.
- *
- * @param db database handle to disconnect (will be free'd)
- */
-void
-GNUNET_PQ_disconnect (struct GNUNET_PQ_Context *db);
+GNUNET_PQ_get_event_notify_channel (
+  const struct GNUNET_DB_EventHeaderP *es);
 
 
 #endif /* GNUNET_PQ_LIB_H_ */
