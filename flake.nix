@@ -91,6 +91,8 @@
                 pkgs.zbar
                 pkgs.uncrustify
                 pkgs.syft
+                pkgs.ngtcp2
+                pkgs.nghttp3
               ];
 
               shellHook = ''

@@ -102,7 +102,7 @@ test_with_type (struct GNUNET_CRYPTO_BlindablePrivateKey *privkey)
   struct GNUNET_HashCode query_priv;
   struct GNUNET_HashCode query_block;
   struct GNUNET_TIME_Absolute expire = GNUNET_TIME_UNIT_FOREVER_ABS;
-  char*tmp_data;
+  char *tmp_data;
 
   /* get public key */
   GNUNET_CRYPTO_blindable_key_get_public (privkey,
@@ -124,13 +124,21 @@ test_with_type (struct GNUNET_CRYPTO_BlindablePrivateKey *privkey)
   s_rd = create_record (RECORDS);
 
   /* Create block */
-  GNUNET_assert (GNUNET_OK == ec->seal (ec->cls,
-                                        s_name,
-                                        expire,
-                                        RECORDS,
-                                        s_rd,
-                                        &block));
+  {
+    size_t rdata_len = GNUNET_GNSRECORD_records_get_size (RECORDS, s_rd);
+    unsigned char rdata[rdata_len];
 
+    GNUNET_GNSRECORD_record_data_to_rdata (RECORDS,
+                                           s_rd,
+                                           rdata,
+                                           rdata_len);
+    GNUNET_assert (GNUNET_OK == ec->seal (ec->cls,
+                                          s_name,
+                                          expire,
+                                          rdata,
+                                          rdata_len,
+                                          &block));
+  }
   GNUNET_assert (GNUNET_OK ==
                  GNUNET_GNSRECORD_query_from_block (block,
                                                     &query_block));

@@ -730,8 +730,8 @@ struct GNUNET_GNSRECORD_EncryptionContext
    *            the struct #GNUNET_GNSRECORD_EncryptionContext here.
    * @param label the name for the records
    * @param expire block expiration
-   * @param rd_count number of records in @a rd
-   * @param rd record data
+   * @param rdata the serialized RDATA plaintext (RFC 9498 6.2)
+   * @param rdata_len the length of the RDATA in bytes.
    * @param result the block buffer. Will be allocated.
    * @return GNUNET_OK on success
    */
@@ -739,8 +739,8 @@ struct GNUNET_GNSRECORD_EncryptionContext
     (*seal)(void *cls,
             const char *label,
             struct GNUNET_TIME_Absolute expire,
-            unsigned int rd_count,
-            const struct GNUNET_GNSRECORD_Data rd[rd_count],
+            unsigned char *rdata,
+            size_t rdata_len,
             struct GNUNET_GNSRECORD_Block **result);
 
   /**
@@ -942,6 +942,24 @@ GNUNET_GNSRECORD_normalize_record_set (const char *label,
                                        struct GNUNET_TIME_Absolute *min_expiry,
                                        enum GNUNET_GNSRECORD_Filter filter,
                                        char **emsg);
+
+/**
+ * Serialize the record set into an RFC9498-compliant
+ * RDATA octet string.
+ * https://www.rfc-editor.org/rfc/rfc9498.html#name-plaintext-record-data-rdata
+ *
+ * @param rd_count number of records
+ * @param rd records to serialize
+ * @param rdata the target buffer (must be allocated)
+ * @param rdata_len the length of the target buffer
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_GNSRECORD_record_data_to_rdata (
+  unsigned int rd_count,
+  const struct GNUNET_GNSRECORD_Data rd[rd_count],
+  unsigned char *rdata,
+  size_t rdata_len);
+
 
 /**
  * Check label for invalid characters.

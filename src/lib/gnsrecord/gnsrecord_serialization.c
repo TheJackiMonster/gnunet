@@ -195,6 +195,7 @@ GNUNET_GNSRECORD_records_serialize (unsigned int rd_count,
   return dest_size;
 }
 
+
 unsigned int
 GNUNET_GNSRECORD_records_deserialize_get_size (size_t len,
                                                const char *src)
@@ -230,6 +231,7 @@ GNUNET_GNSRECORD_records_deserialize_get_size (size_t len,
   }
   return rd_count;
 }
+
 
 /**
  * Deserialize the given records to the given destination.
@@ -295,6 +297,57 @@ GNUNET_GNSRECORD_records_deserialize (size_t len,
          dest[i].flags,
          (unsigned long long) dest[i].expiration_time);
   }
+  return GNUNET_OK;
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_GNSRECORD_record_data_to_rdata (
+  unsigned int rd_count,
+  const struct GNUNET_GNSRECORD_Data rd[rd_count],
+  unsigned char *rdata,
+  size_t rdata_len)
+{
+  ssize_t rdata_len_expected = GNUNET_GNSRECORD_records_get_size (rd_count,
+                                                                  rd);
+  struct GNUNET_GNSRECORD_Data rdc[GNUNET_NZL (rd_count)];
+  struct GNUNET_TIME_Absolute now;
+
+  if (rdata_len < 0)
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
+  if (rdata_len > GNUNET_GNSRECORD_MAX_BLOCK_SIZE)
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
+  if (rdata_len_expected > rdata_len)
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
+  /* convert relative to absolute times */
+  now = GNUNET_TIME_absolute_get ();
+  for (unsigned int i = 0; i < rd_count; i++)
+  {
+    rdc[i] = rd[i];
+    if (0 != (rd[i].flags & GNUNET_GNSRECORD_RF_RELATIVE_EXPIRATION))
+    {
+      struct GNUNET_TIME_Relative t;
+
+      /* encrypted blocks must never have relative expiration times, convert! */
+      rdc[i].flags &= ~GNUNET_GNSRECORD_RF_RELATIVE_EXPIRATION;
+      t.rel_value_us = rdc[i].expiration_time;
+      rdc[i].expiration_time = GNUNET_TIME_absolute_add (now, t).abs_value_us;
+    }
+  }
+  GNUNET_assert (rdata_len ==
+                 GNUNET_GNSRECORD_records_serialize (rd_count,
+                                                     rdc,
+                                                     rdata_len,
+                                                     rdata));
   return GNUNET_OK;
 }
 

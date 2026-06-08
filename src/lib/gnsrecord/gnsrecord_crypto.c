@@ -216,55 +216,24 @@ block_create_ecdsa (const struct GNUNET_CRYPTO_EcdsaPrivateKey *key,
                     const struct GNUNET_CRYPTO_EcdsaPublicKey *pkey,
                     struct GNUNET_TIME_Absolute expire,
                     const char *label,
-                    const struct GNUNET_GNSRECORD_Data *rd,
-                    unsigned int rd_count,
+                    const unsigned char *rdata,
+                    size_t rdata_len,
                     struct GNUNET_GNSRECORD_Block **block,
                     int sign)
 {
-  ssize_t payload_len = GNUNET_GNSRECORD_records_get_size (rd_count,
-                                                           rd);
   struct GNUNET_GNSRECORD_EcdsaBlock *ecblock;
   unsigned char ctr[GNUNET_CRYPTO_AES_KEY_LENGTH / 2];
   unsigned char skey[GNUNET_CRYPTO_AES_KEY_LENGTH];
-  struct GNUNET_GNSRECORD_Data rdc[GNUNET_NZL (rd_count)];
-  struct GNUNET_TIME_Absolute now;
 
-  if (payload_len < 0)
+  if (rdata_len > GNUNET_GNSRECORD_MAX_BLOCK_SIZE)
   {
     GNUNET_break (0);
     return GNUNET_SYSERR;
-  }
-  if (payload_len > GNUNET_GNSRECORD_MAX_BLOCK_SIZE)
-  {
-    GNUNET_break (0);
-    return GNUNET_SYSERR;
-  }
-  /* convert relative to absolute times */
-  now = GNUNET_TIME_absolute_get ();
-  for (unsigned int i = 0; i < rd_count; i++)
-  {
-    rdc[i] = rd[i];
-    if (0 != (rd[i].flags & GNUNET_GNSRECORD_RF_RELATIVE_EXPIRATION))
-    {
-      struct GNUNET_TIME_Relative t;
-
-      /* encrypted blocks must never have relative expiration times, convert! */
-      rdc[i].flags &= ~GNUNET_GNSRECORD_RF_RELATIVE_EXPIRATION;
-      t.rel_value_us = rdc[i].expiration_time;
-      rdc[i].expiration_time = GNUNET_TIME_absolute_add (now, t).abs_value_us;
-    }
   }
   /* serialize */
-  *block = GNUNET_malloc (sizeof (struct GNUNET_GNSRECORD_Block) + payload_len);
-  (*block)->size = htonl (sizeof (struct GNUNET_GNSRECORD_Block) + payload_len);
+  *block = GNUNET_malloc (sizeof (struct GNUNET_GNSRECORD_Block) + rdata_len);
+  (*block)->size = htonl (sizeof (struct GNUNET_GNSRECORD_Block) + rdata_len);
   {
-    char payload[payload_len];
-
-    GNUNET_assert (payload_len ==
-                   GNUNET_GNSRECORD_records_serialize (rd_count,
-                                                       rdc,
-                                                       payload_len,
-                                                       payload));
     ecblock = &(*block)->ecdsa_block;
     (*block)->type = htonl (GNUNET_GNSRECORD_TYPE_PKEY);
     ecblock->expiration_time = GNUNET_TIME_absolute_hton (expire);
@@ -273,8 +242,8 @@ block_create_ecdsa (const struct GNUNET_CRYPTO_EcdsaPrivateKey *key,
                               label,
                               ecblock->expiration_time.abs_value_us__,
                               pkey);
-    GNUNET_CRYPTO_aes_ctr (payload,
-                           payload_len,
+    GNUNET_CRYPTO_aes_ctr (rdata,
+                           rdata_len,
                            skey,
                            ctr,
                            &ecblock[1]);
@@ -310,57 +279,26 @@ block_create_eddsa (const struct GNUNET_CRYPTO_EddsaPrivateKey *key,
                     const struct GNUNET_CRYPTO_EddsaPublicKey *pkey,
                     struct GNUNET_TIME_Absolute expire,
                     const char *label,
-                    const struct GNUNET_GNSRECORD_Data *rd,
-                    unsigned int rd_count,
+                    const unsigned char *rdata,
+                    size_t rdata_len,
                     struct GNUNET_GNSRECORD_Block **block,
                     int sign)
 {
-  ssize_t payload_len = GNUNET_GNSRECORD_records_get_size (rd_count,
-                                                           rd);
   struct GNUNET_GNSRECORD_EddsaBlock *edblock;
   unsigned char nonce[crypto_secretbox_NONCEBYTES];
   unsigned char skey[crypto_secretbox_KEYBYTES];
-  struct GNUNET_GNSRECORD_Data rdc[GNUNET_NZL (rd_count)];
-  struct GNUNET_TIME_Absolute now;
 
-  if (payload_len < 0)
+  if (rdata_len > GNUNET_GNSRECORD_MAX_BLOCK_SIZE)
   {
     GNUNET_break (0);
     return GNUNET_SYSERR;
-  }
-  if (payload_len > GNUNET_GNSRECORD_MAX_BLOCK_SIZE)
-  {
-    GNUNET_break (0);
-    return GNUNET_SYSERR;
-  }
-  /* convert relative to absolute times */
-  now = GNUNET_TIME_absolute_get ();
-  for (unsigned int i = 0; i < rd_count; i++)
-  {
-    rdc[i] = rd[i];
-    if (0 != (rd[i].flags & GNUNET_GNSRECORD_RF_RELATIVE_EXPIRATION))
-    {
-      struct GNUNET_TIME_Relative t;
-
-      /* encrypted blocks must never have relative expiration times, convert! */
-      rdc[i].flags &= ~GNUNET_GNSRECORD_RF_RELATIVE_EXPIRATION;
-      t.rel_value_us = rdc[i].expiration_time;
-      rdc[i].expiration_time = GNUNET_TIME_absolute_add (now, t).abs_value_us;
-    }
   }
   /* serialize */
   *block = GNUNET_malloc (sizeof (struct GNUNET_GNSRECORD_Block)
-                          + payload_len + crypto_secretbox_MACBYTES);
+                          + rdata_len + crypto_secretbox_MACBYTES);
   (*block)->size = htonl (sizeof (struct GNUNET_GNSRECORD_Block)
-                          + payload_len + crypto_secretbox_MACBYTES);
+                          + rdata_len + crypto_secretbox_MACBYTES);
   {
-    char payload[payload_len];
-
-    GNUNET_assert (payload_len ==
-                   GNUNET_GNSRECORD_records_serialize (rd_count,
-                                                       rdc,
-                                                       payload_len,
-                                                       payload));
     edblock = &(*block)->eddsa_block;
     (*block)->type = htonl (GNUNET_GNSRECORD_TYPE_EDKEY);
     edblock->expiration_time = GNUNET_TIME_absolute_hton (expire);
@@ -371,8 +309,8 @@ block_create_eddsa (const struct GNUNET_CRYPTO_EddsaPrivateKey *key,
                                  pkey);
     GNUNET_assert (GNUNET_OK ==
                    GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
-                     payload_len,
-                     (unsigned char*) payload,
+                     rdata_len,
+                     (unsigned char*) rdata,
                      skey,
                      nonce,
                      &edblock[1]));
@@ -381,53 +319,6 @@ block_create_eddsa (const struct GNUNET_CRYPTO_EddsaPrivateKey *key,
     block_sign_eddsa (key, pkey, label, *block);
   }
   return GNUNET_OK;
-}
-
-
-enum GNUNET_GenericReturnValue
-GNUNET_GNSRECORD_block_create (const struct GNUNET_CRYPTO_BlindablePrivateKey *
-                               key,
-                               struct GNUNET_TIME_Absolute expire,
-                               const char *label,
-                               const struct GNUNET_GNSRECORD_Data *rd,
-                               unsigned int rd_count,
-                               struct GNUNET_GNSRECORD_Block **result)
-{
-  struct GNUNET_CRYPTO_BlindablePublicKey pkey;
-  enum GNUNET_GenericReturnValue res = GNUNET_SYSERR;
-  char *norm_label;
-
-  GNUNET_CRYPTO_blindable_key_get_public (key,
-                                          &pkey);
-  norm_label = GNUNET_GNSRECORD_string_normalize (label);
-
-  switch (ntohl (key->type))
-  {
-  case GNUNET_GNSRECORD_TYPE_PKEY:
-    res = block_create_ecdsa (&key->ecdsa_key,
-                              &pkey.ecdsa_key,
-                              expire,
-                              norm_label,
-                              rd,
-                              rd_count,
-                              result,
-                              GNUNET_YES);
-    break;
-  case GNUNET_GNSRECORD_TYPE_EDKEY:
-    res = block_create_eddsa (&key->eddsa_key,
-                              &pkey.eddsa_key,
-                              expire,
-                              norm_label,
-                              rd,
-                              rd_count,
-                              result,
-                              GNUNET_YES);
-    break;
-  default:
-    GNUNET_assert (0);
-  }
-  GNUNET_free (norm_label);
-  return res;
 }
 
 
@@ -452,8 +343,8 @@ static enum GNUNET_GenericReturnValue
 block_create2 (const struct GNUNET_CRYPTO_BlindablePrivateKey *pkey,
                struct GNUNET_TIME_Absolute expire,
                const char *label,
-               const struct GNUNET_GNSRECORD_Data *rd,
-               unsigned int rd_count,
+               const unsigned char *rdata,
+               size_t rdata_len,
                struct GNUNET_GNSRECORD_Block **result,
                int sign)
 {
@@ -485,8 +376,8 @@ block_create2 (const struct GNUNET_CRYPTO_BlindablePrivateKey *pkey,
                               &line->pkey,
                               expire,
                               norm_label,
-                              rd,
-                              rd_count,
+                              rdata,
+                              rdata_len,
                               result,
                               sign);
   }
@@ -498,52 +389,14 @@ block_create2 (const struct GNUNET_CRYPTO_BlindablePrivateKey *pkey,
                               &edpubkey,
                               expire,
                               norm_label,
-                              rd,
-                              rd_count,
+                              rdata,
+                              rdata_len,
                               result,
                               sign);
   }
 #undef CSIZE
   GNUNET_free (norm_label);
   return res;
-}
-
-
-enum GNUNET_GenericReturnValue
-GNUNET_GNSRECORD_block_create_unsigned (
-  const struct GNUNET_CRYPTO_BlindablePrivateKey *pkey,
-  struct GNUNET_TIME_Absolute expire,
-  const char *label,
-  const struct GNUNET_GNSRECORD_Data *rd,
-  unsigned int rd_count,
-  struct GNUNET_GNSRECORD_Block **result)
-{
-  return block_create2 (pkey,
-                        expire,
-                        label,
-                        rd,
-                        rd_count,
-                        result,
-                        GNUNET_NO);
-}
-
-
-enum GNUNET_GenericReturnValue
-GNUNET_GNSRECORD_block_create2 (
-  const struct GNUNET_CRYPTO_BlindablePrivateKey *pkey,
-  struct GNUNET_TIME_Absolute expire,
-  const char *label,
-  const struct GNUNET_GNSRECORD_Data *rd,
-  unsigned int rd_count,
-  struct GNUNET_GNSRECORD_Block **result)
-{
-  return block_create2 (pkey,
-                        expire,
-                        label,
-                        rd,
-                        rd_count,
-                        result,
-                        GNUNET_YES);
 }
 
 
@@ -986,8 +839,8 @@ static enum GNUNET_GenericReturnValue
 block_seal_not_implemented (void *cls,
                             const char *label,
                             struct GNUNET_TIME_Absolute expire,
-                            unsigned int rd_count,
-                            const struct GNUNET_GNSRECORD_Data rd[rd_count],
+                            unsigned char *rdata,
+                            size_t rdata_len,
                             struct GNUNET_GNSRECORD_Block **result)
 {
   GNUNET_break (0);
@@ -999,8 +852,8 @@ static enum GNUNET_GenericReturnValue
 block_seal (void *cls,
             const char *label,
             struct GNUNET_TIME_Absolute expire,
-            unsigned int rd_count,
-            const struct GNUNET_GNSRECORD_Data rd[rd_count],
+            unsigned char *rdata,
+            size_t rdata_len,
             struct GNUNET_GNSRECORD_Block **result)
 {
   struct EncryptionContextData *ecd = cls;
@@ -1008,8 +861,8 @@ block_seal (void *cls,
   return block_create2 (ecd->sk,
                         expire,
                         label,
-                        rd,
-                        rd_count,
+                        rdata,
+                        rdata_len,
                         result,
                         GNUNET_YES);
 }

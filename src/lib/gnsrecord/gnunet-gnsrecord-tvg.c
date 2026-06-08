@@ -147,6 +147,7 @@ run_pkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char *label)
   struct GNUNET_CRYPTO_BlindablePublicKey id_pub;
   struct GNUNET_CRYPTO_BlindablePrivateKey pkey_data_p;
   struct GNUNET_CRYPTO_BlindablePublicKey pkey_data;
+  struct GNUNET_GNSRECORD_EncryptionContext *ec;
   struct GNUNET_HashCode query;
   char *rdata;
   char *conv_lbl;
@@ -161,6 +162,7 @@ run_pkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char *label)
             (char*) &id_priv.ecdsa_key,
             sizeof (id_priv.ecdsa_key), 1);
 
+  ec = GNUNET_GNSRECORD_encryption_context_setup_owner (&id_priv);
   GNUNET_CRYPTO_blindable_key_get_public (&id_priv,
                                           &id_pub);
   printf ("Zone private key (d, big-endian):\n");
@@ -230,12 +232,12 @@ run_pkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char *label)
   printf ("Storage key (q):\n");
   print_bytes (&query, sizeof (query), 8);
   printf ("\n");
-  GNUNET_assert (GNUNET_OK == GNUNET_GNSRECORD_block_create (&id_priv,
-                                                             expire,
-                                                             label,
-                                                             rd,
-                                                             rd_count,
-                                                             &rrblock));
+  GNUNET_assert (GNUNET_OK == ec->seal (ec->cls,
+                                        label,
+                                        expire,
+                                        (unsigned char*) rdata,
+                                        rdata_size,
+                                        &rrblock));
   {
     struct GNUNET_CRYPTO_EcdsaPublicKey derived_key;
     struct GNUNET_CRYPTO_EcdsaPrivateKey *derived_privkey;
@@ -269,6 +271,7 @@ run_pkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char *label)
     printf ("\n");
     GNUNET_free (rdata);
   }
+  GNUNET_GNSRECORD_encryption_context_destroy (ec);
 }
 
 
@@ -290,6 +293,7 @@ run_edkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char*label)
   struct GNUNET_CRYPTO_BlindablePublicKey id_pub;
   struct GNUNET_CRYPTO_BlindablePrivateKey pkey_data_p;
   struct GNUNET_CRYPTO_BlindablePublicKey pkey_data;
+  struct GNUNET_GNSRECORD_EncryptionContext *ec;
   struct GNUNET_HashCode query;
   char *rdata;
   char *conv_lbl;
@@ -299,16 +303,11 @@ run_edkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char*label)
   unsigned char nonce[crypto_secretbox_NONCEBYTES];
   unsigned char skey[crypto_secretbox_KEYBYTES];
 
-  id_priv.type = htonl (GNUNET_GNSRECORD_TYPE_PKEY);
-  GNUNET_CRYPTO_ecdsa_key_create (&id_priv.ecdsa_key);
-  GNUNET_CRYPTO_blindable_key_get_public (&id_priv,
-                                          &id_pub);
-
-  id_priv.type = htonl (GNUNET_PUBLIC_KEY_TYPE_EDDSA);
-  GNUNET_CRYPTO_eddsa_key_create (&id_priv.eddsa_key);
   parsehex (d_edkey,
             (char*) &id_priv.eddsa_key,
             sizeof (id_priv.eddsa_key), 0);
+  id_priv.type = htonl (GNUNET_PUBLIC_KEY_TYPE_EDDSA);
+  ec = GNUNET_GNSRECORD_encryption_context_setup_owner (&id_priv);
   GNUNET_CRYPTO_blindable_key_get_public (&id_priv,
                                           &id_pub);
   fprintf (stdout,
@@ -336,7 +335,6 @@ run_edkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char*label)
   conv_lbl = GNUNET_GNSRECORD_string_normalize (label);
   printf ("Label:\n");
   print_bytes (conv_lbl, strlen (conv_lbl), 8);
-  GNUNET_free (conv_lbl);
   fprintf (stdout,
            "\nNumber of records (integer): %d\n\n", rd_count);
 
@@ -365,7 +363,7 @@ run_edkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char*label)
   printf ("\n");
   GNR_derive_block_xsalsa_key (nonce,
                                skey,
-                               label,
+                               conv_lbl,
                                GNUNET_TIME_absolute_hton (
                                  expire).abs_value_us__,
                                &id_pub.eddsa_key);
@@ -376,29 +374,29 @@ run_edkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char*label)
   print_bytes (skey, sizeof (skey), 8);
   printf ("\n");
   GNUNET_GNSRECORD_query_from_public_key (&id_pub,
-                                          label,
+                                          conv_lbl,
                                           &query);
   printf ("Storage key (q):\n");
   print_bytes (&query, sizeof (query), 8);
   printf ("\n");
 
-  GNUNET_assert (GNUNET_OK ==  GNUNET_GNSRECORD_block_create (&id_priv,
-                                                              expire,
-                                                              label,
-                                                              rd,
-                                                              rd_count,
-                                                              &rrblock));
+  GNUNET_assert (GNUNET_OK == ec->seal (ec->cls,
+                                        conv_lbl,
+                                        expire,
+                                        (unsigned char*) rdata,
+                                        rdata_size,
+                                        &rrblock));
   {
     struct GNUNET_CRYPTO_EddsaPublicKey derived_key;
     struct GNUNET_CRYPTO_EddsaPrivateScalar derived_privkey;
     char derived_privkeyNBO[32];
     size_t bdata_size;
     GNUNET_CRYPTO_eddsa_public_key_derive (&id_pub.eddsa_key,
-                                           label,
+                                           conv_lbl,
                                            "gns",
                                            &derived_key);
     GNUNET_CRYPTO_eddsa_private_key_derive (&id_priv.eddsa_key,
-                                            label,
+                                            conv_lbl,
                                             "gns", &derived_privkey);
     printf ("ZKDF(zkey):\n");
     print_bytes (&derived_key, sizeof (derived_key), 8);
@@ -410,7 +408,7 @@ run_edkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char*label)
     for (size_t i = 0; i < 32; i++)
       derived_privkeyNBO[i] = derived_privkey.s[31 - i];
     printf ("Derived private key (d', big-endian):\n");
-    print_bytes (derived_privkeyNBO, sizeof (derived_privkeyNBO), 8);
+    print_bytes (derived_privkeyNBO, 32, 8);
     printf ("\n");
     bdata_size = ntohl (rrblock->size) - sizeof (struct
                                                  GNUNET_GNSRECORD_Block);
@@ -425,6 +423,8 @@ run_edkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char*label)
     printf ("\n");
     GNUNET_free (rdata);
   }
+  GNUNET_free (conv_lbl);
+  GNUNET_GNSRECORD_encryption_context_destroy (ec);
 }
 
 

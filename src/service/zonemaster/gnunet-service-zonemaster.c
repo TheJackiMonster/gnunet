@@ -149,25 +149,45 @@ struct RecordPublicationJob
   struct GNUNET_CRYPTO_BlindablePrivateKey zone;
 
   /**
-   * The block to sign
+   * The block to put into the DHT
    */
-  struct GNUNET_GNSRECORD_Block *block;
+  struct GNUNET_GNSRECORD_Block *block_pub;
 
   /**
-   * The private block to sign, may point to block in case
-   * the public and private blocks are the same.
+   * The block to refresh in the private namecache
    */
   struct GNUNET_GNSRECORD_Block *block_priv;
 
   /**
-   * The size of the public block for the DHT put.
+   * The public RDATA to sign
    */
-  size_t block_size;
+  unsigned char *rdata_pub;
 
   /**
-   * The expiration time of the public block for the DHT put.
+   * The private RDATA to sign, may point to block in case
+   * the public and private blocks are the same.
+   */
+  unsigned char *rdata_priv;
+
+  /**
+   * The size of the public RDATA.
+   */
+  size_t rdata_pub_len;
+
+  /**
+   * The size of the private RDATA.
+   */
+  size_t rdata_priv_len;
+
+  /**
+   * The expiration time of the public RDATA for the DHT put.
    */
   struct GNUNET_TIME_Absolute expire_pub;
+
+  /**
+   * The expiration time of the private RDATA for the DHT put.
+   */
+  struct GNUNET_TIME_Absolute expire_priv;
 
   /**
    * The label of the block needed for signing
@@ -183,6 +203,11 @@ struct RecordPublicationJob
    * When was this PUT initiated?
    */
   struct GNUNET_TIME_Absolute start_date;
+
+  /**
+   * Sign context
+   */
+  struct GNUNET_GNSRECORD_EncryptionContext *ec;
 
   /**
    * Do we have any public records at all?
@@ -386,11 +411,19 @@ static struct CacheOperation *cop_tail;
 static void
 free_job (struct RecordPublicationJob *job)
 {
-  if (job->block != job->block_priv)
+  if (job->rdata_pub != job->rdata_priv)
+    GNUNET_free (job->rdata_priv);
+  GNUNET_free (job->rdata_pub);
+  if (job->block_pub != job->block_priv)
     GNUNET_free (job->block_priv);
-  GNUNET_free (job->block);
+  GNUNET_free (job->block_pub);
   if (NULL != job->label)
     GNUNET_free (job->label);
+  if (NULL != job->ec)
+  {
+    GNUNET_GNSRECORD_encryption_context_destroy (job->ec);
+    job->ec = NULL;
+  }
   GNUNET_free (job);
 }
 
@@ -835,11 +868,12 @@ dispatch_job (const struct GNUNET_CRYPTO_BlindablePrivateKey *key,
               const struct GNUNET_TIME_Absolute expire)
 {
   struct GNUNET_GNSRECORD_Data rd_public[rd_count];
-  struct GNUNET_GNSRECORD_Block *block;
-  struct GNUNET_GNSRECORD_Block *block_priv;
   struct GNUNET_TIME_Absolute expire_pub;
   struct RecordPublicationJob *job;
-  size_t block_size;
+  unsigned char *rdata_public;
+  unsigned char *rdata_priv;
+  size_t rdata_public_len;
+  size_t rdata_private_len;
   unsigned int rd_public_count = 0;
   char *emsg;
 
@@ -858,39 +892,45 @@ dispatch_job (const struct GNUNET_CRYPTO_BlindablePrivateKey *key,
     GNUNET_free (emsg);
   }
 
-  GNUNET_assert (GNUNET_OK == GNUNET_GNSRECORD_block_create_unsigned (key,
-                                                                      expire_pub,
-                                                                      label,
-                                                                      rd_public,
-                                                                      rd_public_count,
-                                                                      &block));
-  if (NULL == block)
-  {
-    GNUNET_break (0);
-    return;   /* whoops */
-  }
+  rdata_public_len = GNUNET_GNSRECORD_records_get_size (rd_public_count,
+                                                        rd_public);
+
+  rdata_private_len = GNUNET_GNSRECORD_records_get_size (rd_count,
+                                                         rd);
+
+  rdata_public = GNUNET_malloc (rdata_public_len);
+  GNUNET_assert (GNUNET_OK == GNUNET_GNSRECORD_record_data_to_rdata (
+                   rd_public_count,
+                   rd_public,
+                   rdata_public,
+                   rdata_public_len));
   if (rd_count != rd_public_count)
-    GNUNET_assert (GNUNET_OK ==  GNUNET_GNSRECORD_block_create_unsigned (key,
-                                                                         expire,
-                                                                         label,
-                                                                         rd,
-                                                                         rd_count,
-                                                                         &
-                                                                         block_priv));
+  {
+    rdata_priv = GNUNET_malloc (rdata_private_len);
+    GNUNET_assert (GNUNET_OK == GNUNET_GNSRECORD_record_data_to_rdata (
+                     rd_count,
+                     rd,
+                     rdata_priv,
+                     rdata_private_len));
+  }
   else
-    block_priv = block;
-  block_size = GNUNET_GNSRECORD_block_get_size (block);
+  {
+    rdata_priv = rdata_public;
+  }
   GNUNET_assert (0 == pthread_mutex_lock (&sign_jobs_lock));
   job = GNUNET_new (struct RecordPublicationJob);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Public record count: %d\n",
               rd_public_count);
   job->have_public_records = (rd_public_count > 0);
-  job->block = block;
-  job->block_size = block_size;
-  job->block_priv = block_priv;
+  job->rdata_pub = rdata_public;
+  job->rdata_pub_len = rdata_public_len;
+  job->rdata_priv = rdata_priv;
+  job->rdata_priv_len = rdata_private_len;
   job->zone = *key;
   job->label = GNUNET_strdup (label);
   job->expire_pub = expire_pub;
+  job->expire_priv = expire;
+  job->ec = GNUNET_GNSRECORD_encryption_context_setup_owner (key);
   GNUNET_CONTAINER_DLL_insert (sign_jobs_head, sign_jobs_tail, job);
   GNUNET_assert (0 == pthread_cond_signal (&sign_jobs_cond));
   GNUNET_assert (0 == pthread_mutex_unlock (&sign_jobs_lock));
@@ -949,13 +989,14 @@ initiate_put_from_pipe_trigger (void *cls)
     // Do not bother with the DHT in that case
     if (job->have_public_records)
     {
+      size_t block_size = GNUNET_GNSRECORD_block_get_size (job->block_pub);
       job->ph = GNUNET_DHT_put (dht_handle,
                                 &query,
                                 DHT_GNS_REPLICATION_LEVEL,
                                 GNUNET_DHT_RO_DEMULTIPLEX_EVERYWHERE,
                                 GNUNET_BLOCK_TYPE_GNS_NAMERECORD,
-                                job->block_size,
-                                job->block,
+                                block_size,
+                                job->block_pub,
                                 job->expire_pub,
                                 &dht_put_continuation,
                                 job);
@@ -1164,66 +1205,7 @@ dispatch_job_monitor (const struct GNUNET_CRYPTO_BlindablePrivateKey *key,
                       unsigned int rd_count,
                       struct GNUNET_TIME_Absolute expire)
 {
-  struct GNUNET_GNSRECORD_Data rd_public[rd_count];
-  struct GNUNET_GNSRECORD_Block *block;
-  struct GNUNET_GNSRECORD_Block *block_priv;
-  struct GNUNET_TIME_Absolute expire_pub;
-  struct RecordPublicationJob *job;
-  size_t block_size;
-  unsigned int rd_public_count = 0;
-  char *emsg;
-
-  if (GNUNET_OK !=
-      GNUNET_GNSRECORD_normalize_record_set (label,
-                                             rd,
-                                             rd_count,
-                                             rd_public,
-                                             &rd_public_count,
-                                             &expire_pub,
-                                             GNUNET_GNSRECORD_FILTER_OMIT_PRIVATE,
-                                             &emsg))
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "%s\n", emsg);
-    GNUNET_free (emsg);
-  }
-
-  GNUNET_assert (GNUNET_OK == GNUNET_GNSRECORD_block_create_unsigned (key,
-                                                                      expire_pub,
-                                                                      label,
-                                                                      rd_public,
-                                                                      rd_public_count,
-                                                                      &block));
-  if (NULL == block)
-  {
-    GNUNET_break (0);
-    return;   /* whoops */
-  }
-  if (rd_count != rd_public_count)
-    GNUNET_assert (GNUNET_OK ==  GNUNET_GNSRECORD_block_create_unsigned (key,
-                                                                         expire,
-                                                                         label,
-                                                                         rd,
-                                                                         rd_count,
-                                                                         &
-                                                                         block_priv));
-  else
-    block_priv = block;
-  block_size = GNUNET_GNSRECORD_block_get_size (block);
-  GNUNET_assert (0 == pthread_mutex_lock (&sign_jobs_lock));
-  job = GNUNET_new (struct RecordPublicationJob);
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Public record count: %d\n",
-              rd_public_count);
-  job->have_public_records = (rd_public_count > 0);
-  job->block = block;
-  job->block_size = block_size;
-  job->block_priv = block_priv;
-  job->zone = *key;
-  job->label = GNUNET_strdup (label);
-  job->expire_pub = expire_pub;
-  GNUNET_CONTAINER_DLL_insert (sign_jobs_head, sign_jobs_tail, job);
-  GNUNET_assert (0 == pthread_cond_signal (&sign_jobs_cond));
-  GNUNET_assert (0 == pthread_mutex_unlock (&sign_jobs_lock));
+  dispatch_job (key, label, rd, rd_count, expire);
 }
 
 
@@ -1320,9 +1302,21 @@ sign_worker (void *cls)
     job = sign_jobs_head;
     GNUNET_CONTAINER_DLL_remove (sign_jobs_head, sign_jobs_tail, job);
     GNUNET_assert (0 == pthread_mutex_unlock (&sign_jobs_lock));
-    GNUNET_GNSRECORD_block_sign (&job->zone, job->label, job->block);
-    if (job->block != job->block_priv)
-      GNUNET_GNSRECORD_block_sign (&job->zone, job->label, job->block_priv);
+    job->ec->seal (job->ec->cls,
+                   job->label,
+                   job->expire_pub,
+                   job->rdata_pub,
+                   job->rdata_pub_len,
+                   &job->block_pub);
+    if (job->rdata_pub != job->rdata_priv)
+      job->ec->seal (job->ec->cls,
+                     job->label,
+                     job->expire_priv,
+                     job->rdata_priv,
+                     job->rdata_priv_len,
+                     &job->block_priv);
+    else
+      job->block_priv = job->block_pub;
     GNUNET_assert (0 == pthread_mutex_lock (&sign_results_lock));
     GNUNET_CONTAINER_DLL_insert (sign_results_head, sign_results_tail, job);
     GNUNET_assert (0 == pthread_mutex_unlock (&sign_results_lock));
