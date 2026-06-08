@@ -991,13 +991,13 @@ GNUNET_process_run_command (struct GNUNET_Process *p,
   if (i != start)
     p->argv[cnt] = GNUNET_strndup (&cmd[start],
                                    i - start);
-  GNUNET_free (cmd);
   if (quote_on)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Cmd `%s' has imbalanced quotes\n",
                 cmd);
   }
+  GNUNET_free (cmd);
   if (NULL == p->argv[0])
   {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
