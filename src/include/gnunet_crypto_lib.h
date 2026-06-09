@@ -1203,6 +1203,24 @@ GNUNET_CRYPTO_hash_context_abort (struct GNUNET_HashContext *hc);
 /**
  * @ingroup hash
  * Calculate HMAC of a message (RFC 2104)
+ * with arbitrary key length.
+ *
+ * @param key secret key
+ * @param keylen length of key in bytes
+ * @param plaintext input plaintext
+ * @param plaintext_len length of @a plaintext
+ * @param hmac where to store the hmac
+ */
+void
+GNUNET_CRYPTO_hmac_raw (const unsigned char *key,
+                        unsigned int keylen,
+                        const void *plaintext,
+                        size_t plaintext_len,
+                        struct GNUNET_HashCode *hmac);
+
+/**
+ * @ingroup hash
+ * Calculate HMAC of a message (RFC 2104)
  *
  * @param key secret key
  * @param plaintext input plaintext

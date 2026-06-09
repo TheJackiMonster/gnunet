@@ -263,14 +263,34 @@ GNUNET_CRYPTO_hash_xorcmp (const struct GNUNET_HashCode *h1,
 
 
 void
+GNUNET_CRYPTO_hmac_raw (const unsigned char *key,
+                        unsigned int keylen,
+                        const void *plaintext,
+                        size_t plaintext_len,
+                        struct GNUNET_HashCode *hmac)
+{
+  crypto_auth_hmacsha512_state state;
+  crypto_auth_hmacsha512_init (&state,
+                               key,
+                               keylen);
+  crypto_auth_hmacsha512_update (&state,
+                                 plaintext,
+                                 plaintext_len);
+  crypto_auth_hmacsha512_final (&state,
+                                (unsigned char*) hmac);
+}
+
+
+void
 GNUNET_CRYPTO_hmac (const struct GNUNET_CRYPTO_AuthKey *key,
                     const void *plaintext, size_t plaintext_len,
                     struct GNUNET_HashCode *hmac)
 {
-  crypto_auth_hmacsha512 ((unsigned char*) hmac,
+  GNUNET_CRYPTO_hmac_raw ((unsigned char*) key,
+                          sizeof *key,
                           plaintext,
                           plaintext_len,
-                          key->key);
+                          hmac);
 }
 
 

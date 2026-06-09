@@ -27,7 +27,6 @@
  */
 
 #include "platform.h"
-#include <gcrypt.h>
 #include "gnunet_util_lib.h"
 
 
@@ -54,10 +53,6 @@ struct GNUNET_CRYPTO_EccDlogContext
    */
   struct GNUNET_CONTAINER_MultiPeerMap *map;
 
-  /**
-   * Context to use for operations on the elliptic curve.
-   */
-  gcry_ctx_t ctx;
 };
 
 

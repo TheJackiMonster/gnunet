@@ -522,7 +522,7 @@ OIDC_generate_id_token_hmac (const char *rp_uri,
    * standards compliant, check.
    */
   GNUNET_asprintf (&signature_target, "%s.%s", header_base64, body_base64);
-  GNUNET_CRYPTO_hmac_raw (secret_key,
+  GNUNET_CRYPTO_hmac_raw ((unsigned char*) secret_key,
                           strlen (secret_key),
                           signature_target,
                           strlen (signature_target),
