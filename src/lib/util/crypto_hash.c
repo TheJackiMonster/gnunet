@@ -27,7 +27,6 @@
 #include "platform.h"
 #include "gnunet_util_lib.h"
 #include "benchmark.h"
-#include <gcrypt.h>
 
 #define LOG(kind, ...) GNUNET_log_from (kind, "util-crypto-hash", __VA_ARGS__)
 
@@ -43,7 +42,9 @@ GNUNET_CRYPTO_hash (const void *block,
                     struct GNUNET_HashCode *ret)
 {
   BENCHMARK_START (hash);
-  gcry_md_hash_buffer (GCRY_MD_SHA512, ret, block, size);
+  crypto_hash_sha512 ((unsigned char*) ret,
+                      block,
+                      size);
   BENCHMARK_END (hash);
 }
 
@@ -262,43 +263,14 @@ GNUNET_CRYPTO_hash_xorcmp (const struct GNUNET_HashCode *h1,
 
 
 void
-GNUNET_CRYPTO_hmac_raw (const void *key, size_t key_len,
-                        const void *plaintext, size_t plaintext_len,
-                        struct GNUNET_HashCode *hmac)
-{
-  static int once;
-  static gcry_md_hd_t md;
-  const unsigned char *mc;
-
-  if (! once)
-  {
-    once = 1;
-    GNUNET_assert (GPG_ERR_NO_ERROR ==
-                   gcry_md_open (&md,
-                                 GCRY_MD_SHA512,
-                                 GCRY_MD_FLAG_HMAC));
-  }
-  else
-  {
-    gcry_md_reset (md);
-  }
-  GNUNET_assert (GPG_ERR_NO_ERROR ==
-                 gcry_md_setkey (md, key, key_len));
-  gcry_md_write (md, plaintext, plaintext_len);
-  mc = gcry_md_read (md, GCRY_MD_SHA512);
-  GNUNET_assert (NULL != mc);
-  GNUNET_memcpy (hmac->bits, mc, sizeof(hmac->bits));
-}
-
-
-void
 GNUNET_CRYPTO_hmac (const struct GNUNET_CRYPTO_AuthKey *key,
                     const void *plaintext, size_t plaintext_len,
                     struct GNUNET_HashCode *hmac)
 {
-  GNUNET_CRYPTO_hmac_raw ((void *) key->key, sizeof(key->key),
-                          plaintext, plaintext_len,
-                          hmac);
+  crypto_auth_hmacsha512 ((unsigned char*) hmac,
+                          plaintext,
+                          plaintext_len,
+                          key->key);
 }
 
 
@@ -307,7 +279,7 @@ struct GNUNET_HashContext
   /**
    * Internal state of the hash function.
    */
-  gcry_md_hd_t hd;
+  crypto_hash_sha512_state hd;
 };
 
 
@@ -318,10 +290,7 @@ GNUNET_CRYPTO_hash_context_start ()
 
   BENCHMARK_START (hash_context_start);
   hc = GNUNET_new (struct GNUNET_HashContext);
-  GNUNET_assert (0 ==
-                 gcry_md_open (&hc->hd,
-                               GCRY_MD_SHA512,
-                               0));
+  crypto_hash_sha512_init (&hc->hd);
   BENCHMARK_END (hash_context_start);
   return hc;
 }
@@ -333,7 +302,9 @@ GNUNET_CRYPTO_hash_context_read (struct GNUNET_HashContext *hc,
                                  size_t size)
 {
   BENCHMARK_START (hash_context_read);
-  gcry_md_write (hc->hd, buf, size);
+  crypto_hash_sha512_update (&hc->hd,
+                             buf,
+                             size);
   BENCHMARK_END (hash_context_read);
 }
 
@@ -344,9 +315,7 @@ GNUNET_CRYPTO_hash_context_copy (const struct GNUNET_HashContext *hc)
   struct GNUNET_HashContext *cp;
 
   cp = GNUNET_new (struct GNUNET_HashContext);
-  GNUNET_assert (0 ==
-                 gcry_md_copy (&cp->hd,
-                               hc->hd));
+  GNUNET_memcpy (cp, hc, sizeof *hc);
   return cp;
 }
 
@@ -355,15 +324,10 @@ void
 GNUNET_CRYPTO_hash_context_finish (struct GNUNET_HashContext *hc,
                                    struct GNUNET_HashCode *r_hash)
 {
-  const void *res = gcry_md_read (hc->hd, 0);
-
   BENCHMARK_START (hash_context_finish);
 
-  GNUNET_assert (NULL != res);
-  if (NULL != r_hash)
-    GNUNET_memcpy (r_hash,
-                   res,
-                   sizeof(struct GNUNET_HashCode));
+  crypto_hash_sha512_final (&hc->hd,
+                            (unsigned char*) r_hash);
   GNUNET_CRYPTO_hash_context_abort (hc);
   BENCHMARK_END (hash_context_finish);
 }
@@ -372,7 +336,6 @@ GNUNET_CRYPTO_hash_context_finish (struct GNUNET_HashContext *hc,
 void
 GNUNET_CRYPTO_hash_context_abort (struct GNUNET_HashContext *hc)
 {
-  gcry_md_close (hc->hd);
   GNUNET_free (hc);
 }
 

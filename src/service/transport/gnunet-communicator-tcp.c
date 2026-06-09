@@ -474,13 +474,13 @@ struct Queue
   /**
    * Shared secret for HMAC verification on incoming data.
    */
-  struct GNUNET_HashCode in_hmac;
+  struct GNUNET_CRYPTO_AuthKey in_hmac;
 
   /**
    * Shared secret for HMAC generation on outgoing data, ratcheted after
    * each operation.
    */
-  struct GNUNET_HashCode out_hmac;
+  struct GNUNET_CRYPTO_AuthKey out_hmac;
 
   /**
    * ID of read task for this connection.
@@ -1084,24 +1084,23 @@ queue_destroy (struct Queue *queue)
  * @param[out] smac where to write the HMAC
  */
 static void
-calculate_hmac (struct GNUNET_HashCode *hmac_secret,
+calculate_hmac (struct GNUNET_CRYPTO_AuthKey *hmac_secret,
                 const void *buf,
                 size_t buf_size,
                 struct GNUNET_ShortHashCode *smac)
 {
   struct GNUNET_HashCode mac;
 
-  GNUNET_CRYPTO_hmac_raw (hmac_secret,
-                          sizeof(struct GNUNET_HashCode),
-                          buf,
-                          buf_size,
-                          &mac);
+  GNUNET_CRYPTO_hmac (hmac_secret,
+                      buf,
+                      buf_size,
+                      &mac);
   /* truncate to `struct GNUNET_ShortHashCode` */
   memcpy (smac, &mac, sizeof(struct GNUNET_ShortHashCode));
   /* ratchet hmac key */
   GNUNET_CRYPTO_hash (hmac_secret,
                       sizeof(struct GNUNET_HashCode),
-                      hmac_secret);
+                      (struct GNUNET_HashCode*) hmac_secret);
 }
 
 
@@ -1249,7 +1248,7 @@ static void
 setup_cipher (const struct GNUNET_ShortHashCode *prk,
               const struct GNUNET_PeerIdentity *pid,
               gcry_cipher_hd_t *cipher,
-              struct GNUNET_HashCode *hmac_key)
+              struct GNUNET_CRYPTO_AuthKey *hmac_key)
 {
   char key[256 / 8];
   char ctr[128 / 8];
