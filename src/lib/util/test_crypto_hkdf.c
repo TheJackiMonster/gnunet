@@ -27,7 +27,6 @@
  * @author Nils Durner
  */
 #include "platform.h"
-#include <gcrypt.h>
 #include "gnunet_util_lib.h"
 
 

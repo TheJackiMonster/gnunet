@@ -28,7 +28,6 @@
  */
 
 #include "platform.h"
-#include <gcrypt.h>
 #include <sodium.h>
 #include "gnunet_util_lib.h"
 

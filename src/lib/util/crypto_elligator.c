@@ -28,7 +28,6 @@
 
 #include "platform.h"
 #include "gnunet_common.h"
-#include <gcrypt.h>
 #include <sodium.h>
 #include "gnunet_util_lib.h"
 #include "benchmark.h"
@@ -229,6 +228,7 @@ encode_bytes (uint8_t *bytes, mp_limb_t *number)
     bytes[P_BYTES - i - 1] = mpn_lshift (number, number, P_LIMBS, 8);
   }
 }
+
 
 void
 GNUNET_CRYPTO_ecdhe_elligator_initialize (void);

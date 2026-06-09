@@ -26,7 +26,6 @@
  */
 
 #include "platform.h"
-#include <gcrypt.h>
 #include "gnunet_util_lib.h"
 
 #define KEY_SIZE 1024

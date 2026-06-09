@@ -27,7 +27,6 @@
 #include "platform.h"
 #include "gnunet_util_lib.h"
 #include "gnunet_signatures.h"
-#include <gcrypt.h>
 
 #define ITER 25
 
@@ -275,15 +274,6 @@ main (int argc, char *argv[])
 {
   int failure_count = 0;
 
-  if (! gcry_check_version ("1.6.0"))
-  {
-    fprintf (stderr,
-             "libgcrypt has not the expected version (version %s is required).\n",
-             "1.6.0");
-    return 0;
-  }
-  if (getenv ("GNUNET_GCRYPT_DEBUG"))
-    gcry_control (GCRYCTL_SET_DEBUG_FLAGS, 1u, 0);
   GNUNET_log_setup ("test-crypto-eddsa",
                     "WARNING",
                     NULL);

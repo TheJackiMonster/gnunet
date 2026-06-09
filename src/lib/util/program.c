@@ -30,7 +30,6 @@
 #include "gnunet_resolver_service.h"
 #include "gnunet_constants.h"
 #include "speedup.h"
-#include <gcrypt.h>
 
 #define LOG(kind, ...) GNUNET_log_from (kind, "util-program", __VA_ARGS__)
 

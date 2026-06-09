@@ -25,7 +25,6 @@
  */
 #include "gnunet_common.h"
 #include "gnunet_util_lib.h"
-#include <gcrypt.h>
 #include <stdio.h>
 #include <sodium.h>
 
