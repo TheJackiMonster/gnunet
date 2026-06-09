@@ -545,7 +545,8 @@ check_derivations_edkey (const char*label,
                                &pub->eddsa_key);
   /* Ignore random 128-bit nonce, can't check this here. Will be checked on
    * decryption. */
-  if (0 != memcmp (&nonce.nonce[16], &nonce_expected.nonce[16], sizeof (nonce) - 16))
+  if (0 != memcmp (&nonce.nonce[16], &nonce_expected.nonce[16], sizeof (nonce)
+                   - 16))
   {
     printf ("FAIL: Failed to derive nonce:\n");
     print_bytes (&nonce, sizeof (nonce), 8);

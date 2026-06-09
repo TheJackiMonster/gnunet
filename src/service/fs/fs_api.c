@@ -3337,6 +3337,7 @@ GNUNET_FS_stop (struct GNUNET_FS_Handle *h)
   GNUNET_free (h);
 }
 
+
 void
 GNUNET_FS_hash_to_symmetric_key (
   const struct GNUNET_HashCode *hc,

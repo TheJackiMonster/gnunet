@@ -373,7 +373,8 @@ GNUNET_FS_tree_encoder_next (struct GNUNET_FS_TreeEncoder *te)
   GNUNET_CRYPTO_hash (pt_block, pt_size, &mychk->key);
   GNUNET_FS_hash_to_symmetric_key (&mychk->key, &sk, &iv);
   ct_size = pt_size + sizeof (struct GNUNET_CRYPTO_XSalsa20Tag);
-  GNUNET_assert (pt_size <= sizeof (enc) - sizeof (struct GNUNET_CRYPTO_XSalsa20Tag));
+  GNUNET_assert (pt_size <= sizeof (enc) - sizeof (struct
+                                                   GNUNET_CRYPTO_XSalsa20Tag));
   GNUNET_CRYPTO_xsalsa20poly1305_encrypt (pt_size,
                                           pt_block,
                                           &sk,

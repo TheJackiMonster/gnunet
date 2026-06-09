@@ -1379,7 +1379,6 @@ unsigned int
 GNUNET_CRYPTO_hash_count_tailing_zeros (const struct GNUNET_HashCode *h);
 
 
-
 /**
  * @ingroup hash
  * Compare function for HashCodes, producing a total ordering

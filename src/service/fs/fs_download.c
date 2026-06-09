@@ -495,7 +495,8 @@ try_match_block (struct GNUNET_FS_DownloadContext *dc,
   GNUNET_FS_hash_to_symmetric_key (&in_chk.key, &sk, &iv);
   if (-1 ==
       GNUNET_CRYPTO_xsalsa20poly1305_encrypt (dlen,
-                                              (unsigned char*) &data[dr->offset],
+                                              (unsigned char*) &data[dr->offset]
+                                              ,
                                               &sk,
                                               &iv,
                                               enc))
@@ -968,7 +969,8 @@ trigger_recursive_download (void *cls,
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 _ (
-                  "Failed to create directory for recursive download of `%s'\n"),
+                  "Failed to create directory for recursive download of `%s'\n")
+                ,
                 full_name);
     GNUNET_free (full_name);
     GNUNET_free (fn);
