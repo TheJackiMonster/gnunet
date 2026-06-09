@@ -33,7 +33,7 @@ static struct GNUNET_FS_Handle *fs;
 
 static int err;
 
-static struct GNUNET_CRYPTO_EcdsaPrivateKey ns;
+static struct GNUNET_CRYPTO_EddsaPrivateKey ns;
 
 static struct GNUNET_FS_MetaData *meta;
 
@@ -125,7 +125,7 @@ sks_cont_this (void *cls, const struct GNUNET_FS_Uri *uri, const char *emsg)
 static void
 testNamespace (void)
 {
-  GNUNET_CRYPTO_ecdsa_key_create (&ns);
+  GNUNET_CRYPTO_eddsa_key_create (&ns);
   bo.content_priority = 1;
   bo.anonymity_level = 1;
   bo.replication_level = 0;

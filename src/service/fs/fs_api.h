@@ -196,7 +196,7 @@ struct GNUNET_FS_Uri
       /**
        * Identifier of the namespace.
        */
-      struct GNUNET_CRYPTO_EcdsaPublicKey ns;
+      struct GNUNET_CRYPTO_EddsaPublicKey ns;
 
       /**
        * Human-readable identifier chosen for this entry in the
@@ -1196,7 +1196,7 @@ struct GNUNET_FS_PublishContext
   /**
    * Namespace that we are publishing in, NULL if we have no namespace.
    */
-  struct GNUNET_CRYPTO_EcdsaPrivateKey *ns;
+  struct GNUNET_CRYPTO_EddsaPrivateKey *ns;
 
   /**
    * ID of the content in the namespace, NULL if we have no namespace.
@@ -1478,7 +1478,7 @@ struct SearchRequestEntry
   /**
    * Derived public key, hashes to 'uquery'.
    */
-  struct GNUNET_CRYPTO_EcdsaPublicKey dpub;
+  struct GNUNET_CRYPTO_EddsaPublicKey dpub;
 
   /**
    * The original keyword, used to derive the

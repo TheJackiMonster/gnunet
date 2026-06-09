@@ -186,7 +186,7 @@ typedef int (*EXTRACTOR_MetaDataProcessor) (void *cls,
  * search result is running? (used to visualize probes).
  */
 #define GNUNET_FS_PROBE_UPDATE_FREQUENCY GNUNET_TIME_relative_multiply ( \
-    GNUNET_TIME_UNIT_MILLISECONDS, 250)
+          GNUNET_TIME_UNIT_MILLISECONDS, 250)
 
 /**
  * A Universal Resource Identifier (URI), opaque.
@@ -466,7 +466,7 @@ GNUNET_FS_uri_test_sks (const struct GNUNET_FS_Uri *uri);
  * @return an FS URI for the given namespace and identifier
  */
 struct GNUNET_FS_Uri *
-GNUNET_FS_uri_sks_create (const struct GNUNET_CRYPTO_EcdsaPublicKey *ns,
+GNUNET_FS_uri_sks_create (const struct GNUNET_CRYPTO_EddsaPublicKey *ns,
                           const char *id);
 
 
@@ -480,7 +480,8 @@ GNUNET_FS_uri_sks_create (const struct GNUNET_CRYPTO_EcdsaPublicKey *ns,
  */
 int
 GNUNET_FS_uri_sks_get_namespace (const struct GNUNET_FS_Uri *uri,
-                                 struct GNUNET_CRYPTO_EcdsaPublicKey *pseudonym);
+                                 struct GNUNET_CRYPTO_EddsaPublicKey *pseudonym)
+;
 
 
 /**
@@ -1529,7 +1530,7 @@ struct GNUNET_FS_ProgressInfo
           /**
            * Public key of the namespace.
            */
-          struct GNUNET_CRYPTO_EcdsaPublicKey pseudonym;
+          struct GNUNET_CRYPTO_EddsaPublicKey pseudonym;
         } ns;
       } specifics;
     } search;
@@ -2107,7 +2108,7 @@ enum GNUNET_FS_PublishOptions
 struct GNUNET_FS_PublishContext *
 GNUNET_FS_publish_start (struct GNUNET_FS_Handle *h,
                          struct GNUNET_FS_FileInformation *fi,
-                         const struct GNUNET_CRYPTO_EcdsaPrivateKey *ns,
+                         const struct GNUNET_CRYPTO_EddsaPrivateKey *ns,
                          const char *nid,
                          const char *nuid,
                          enum GNUNET_FS_PublishOptions options);
@@ -2200,7 +2201,7 @@ struct GNUNET_FS_PublishSksContext;
  */
 struct GNUNET_FS_PublishSksContext *
 GNUNET_FS_publish_sks (struct GNUNET_FS_Handle *h,
-                       const struct GNUNET_CRYPTO_EcdsaPrivateKey *ns,
+                       const struct GNUNET_CRYPTO_EddsaPrivateKey *ns,
                        const char *identifier,
                        const char *update,
                        const struct GNUNET_FS_MetaData *meta,
@@ -2328,7 +2329,7 @@ typedef void (*GNUNET_FS_IdentifierProcessor) (void *cls,
 void
 GNUNET_FS_namespace_list_updateable (struct GNUNET_FS_Handle *h,
                                      const struct
-                                     GNUNET_CRYPTO_EcdsaPrivateKey *ns,
+                                     GNUNET_CRYPTO_EddsaPrivateKey *ns,
                                      const char *next_id,
                                      GNUNET_FS_IdentifierProcessor ip,
                                      void *ip_cls);
@@ -2979,12 +2980,12 @@ GNUNET_FS_meta_data_test_equal (
  */
 int
 GNUNET_FS_meta_data_insert (struct GNUNET_FS_MetaData *md,
-                                   const char *plugin_name,
-                                   enum EXTRACTOR_MetaType type,
-                                   enum EXTRACTOR_MetaFormat format,
-                                   const char *data_mime_type,
-                                   const char *data,
-                                   size_t data_size);
+                            const char *plugin_name,
+                            enum EXTRACTOR_MetaType type,
+                            enum EXTRACTOR_MetaFormat format,
+                            const char *data_mime_type,
+                            const char *data,
+                            size_t data_size);
 
 
 /**
@@ -2997,7 +2998,7 @@ GNUNET_FS_meta_data_insert (struct GNUNET_FS_MetaData *md,
  */
 void
 GNUNET_FS_meta_data_merge (struct GNUNET_FS_MetaData *md,
-                                  const struct GNUNET_FS_MetaData *in);
+                           const struct GNUNET_FS_MetaData *in);
 
 
 /**
@@ -3013,9 +3014,9 @@ GNUNET_FS_meta_data_merge (struct GNUNET_FS_MetaData *md,
  */
 int
 GNUNET_FS_meta_data_delete (struct GNUNET_FS_MetaData *md,
-                                   enum EXTRACTOR_MetaType type,
-                                   const char *data,
-                                   size_t data_size);
+                            enum EXTRACTOR_MetaType type,
+                            const char *data,
+                            size_t data_size);
 
 
 /**
@@ -3052,8 +3053,8 @@ GNUNET_FS_meta_data_add_publication_date (
  */
 int
 GNUNET_FS_meta_data_iterate (const struct GNUNET_FS_MetaData *md,
-                                    EXTRACTOR_MetaDataProcessor iter,
-                                    void *iter_cls);
+                             EXTRACTOR_MetaDataProcessor iter,
+                             void *iter_cls);
 
 
 /**
@@ -3190,8 +3191,8 @@ GNUNET_FS_meta_data_deserialize (const char *input, size_t size);
  */
 enum GNUNET_GenericReturnValue
 GNUNET_FS_write_meta_data (struct GNUNET_BIO_WriteHandle *h,
-                            const char *what,
-                            const struct GNUNET_FS_MetaData *m);
+                           const char *what,
+                           const struct GNUNET_FS_MetaData *m);
 
 /**
  * Create the specification to read a metadata container.
@@ -3202,8 +3203,7 @@ GNUNET_FS_write_meta_data (struct GNUNET_BIO_WriteHandle *h,
  */
 struct GNUNET_BIO_ReadSpec
 GNUNET_FS_read_spec_meta_data (const char *what,
-                                struct GNUNET_FS_MetaData **result);
-
+                               struct GNUNET_FS_MetaData **result);
 
 
 /**
@@ -3215,7 +3215,7 @@ GNUNET_FS_read_spec_meta_data (const char *what,
  */
 struct GNUNET_BIO_WriteSpec
 GNUNET_FS_write_spec_meta_data (const char *what,
-                                 const struct GNUNET_FS_MetaData *m);
+                                const struct GNUNET_FS_MetaData *m);
 
 /**
  * Read a metadata container.
@@ -3227,8 +3227,8 @@ GNUNET_FS_write_spec_meta_data (const char *what,
  */
 enum GNUNET_GenericReturnValue
 GNUNET_FS_read_meta_data (struct GNUNET_BIO_ReadHandle *h,
-                           const char *what,
-                           struct GNUNET_FS_MetaData **result);
+                          const char *what,
+                          struct GNUNET_FS_MetaData **result);
 
 
 #if 0                           /* keep Emacsens' auto-indent happy */

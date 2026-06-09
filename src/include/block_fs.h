@@ -55,7 +55,7 @@ struct UBlock
   /**
    * Signature using pseudonym and search keyword / identifier.
    */
-  struct GNUNET_CRYPTO_EcdsaSignature signature;
+  struct GNUNET_CRYPTO_EddsaSignature signature;
 
   /**
    * What is being signed and why?
@@ -65,7 +65,7 @@ struct UBlock
   /**
    * Public key used to sign this block.
    */
-  struct GNUNET_CRYPTO_EcdsaPublicKey verification_key;
+  struct GNUNET_CRYPTO_EddsaPublicKey verification_key;
 
   /* rest of the data is encrypted */
 

@@ -29,7 +29,7 @@
 #include "gnunet_fs_service.h"
 
 
-static struct GNUNET_CRYPTO_EcdsaPublicKey nsid;
+static struct GNUNET_CRYPTO_EddsaPublicKey nsid;
 
 static struct GNUNET_FS_Uri *sks_expect_uri;
 
@@ -239,7 +239,7 @@ static void
 adv_cont (void *cls, const struct GNUNET_FS_Uri *uri, const char *emsg)
 {
   struct GNUNET_FS_MetaData *meta;
-  struct GNUNET_CRYPTO_EcdsaPrivateKey ns;
+  struct GNUNET_CRYPTO_EddsaPrivateKey ns;
   struct GNUNET_FS_BlockOptions bo;
 
   if (NULL != emsg)
@@ -249,7 +249,7 @@ adv_cont (void *cls, const struct GNUNET_FS_Uri *uri, const char *emsg)
     GNUNET_FS_stop (fs);
     return;
   }
-  GNUNET_CRYPTO_ecdsa_key_create (&ns);
+  GNUNET_CRYPTO_eddsa_key_create (&ns);
   meta = GNUNET_FS_meta_data_create ();
   sks_expect_uri = GNUNET_FS_uri_dup (uri);
   bo.content_priority = 1;
@@ -257,7 +257,7 @@ adv_cont (void *cls, const struct GNUNET_FS_Uri *uri, const char *emsg)
   bo.replication_level = 0;
   bo.expiration_time =
     GNUNET_TIME_relative_to_absolute (GNUNET_TIME_UNIT_MINUTES);
-  GNUNET_CRYPTO_ecdsa_key_get_public (&ns,
+  GNUNET_CRYPTO_eddsa_key_get_public (&ns,
                                       &nsid);
   GNUNET_FS_publish_sks (fs,
                          &ns, "this", "next", meta, uri,

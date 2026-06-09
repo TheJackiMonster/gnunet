@@ -752,20 +752,20 @@ process_sks_result (struct GNUNET_FS_SearchContext *sc,
  */
 static int
 decrypt_block_with_keyword (const struct GNUNET_FS_SearchContext *sc,
-                            const struct GNUNET_CRYPTO_EcdsaPublicKey *dpub,
+                            const struct GNUNET_CRYPTO_EddsaPublicKey *dpub,
                             const void *edata,
                             size_t edata_size,
                             char *data)
 {
-  const struct GNUNET_CRYPTO_EcdsaPrivateKey *anon;
-  struct GNUNET_CRYPTO_EcdsaPublicKey anon_pub;
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *anon;
+  struct GNUNET_CRYPTO_EddsaPublicKey anon_pub;
   unsigned int i;
 
   /* find key */
   for (i = 0; i < sc->uri->data.ksk.keywordCount; i++)
     if (0 == memcmp (dpub,
                      &sc->requests[i].dpub,
-                     sizeof(struct GNUNET_CRYPTO_EcdsaPublicKey)))
+                     sizeof(struct GNUNET_CRYPTO_EddsaPublicKey)))
       break;
   if (i == sc->uri->data.ksk.keywordCount)
   {
@@ -774,8 +774,8 @@ decrypt_block_with_keyword (const struct GNUNET_FS_SearchContext *sc,
     return GNUNET_SYSERR;
   }
   /* decrypt */
-  anon = GNUNET_CRYPTO_ecdsa_key_get_anonymous ();
-  GNUNET_CRYPTO_ecdsa_key_get_public (anon, &anon_pub);
+  anon = GNUNET_CRYPTO_eddsa_key_get_anonymous ();
+  GNUNET_CRYPTO_eddsa_key_get_public (anon, &anon_pub);
   GNUNET_FS_ublock_decrypt_ (edata, edata_size,
                              &anon_pub,
                              sc->requests[i].keyword,
@@ -1116,7 +1116,7 @@ schedule_transmit_search_request (struct GNUNET_FS_SearchContext *sc)
   struct MessageBuilderContext mbc;
   struct GNUNET_MQ_Envelope *env;
   struct SearchMessage *sm;
-  struct GNUNET_CRYPTO_EcdsaPublicKey dpub;
+  struct GNUNET_CRYPTO_EddsaPublicKey dpub;
   unsigned int total_seen_results; /* total number of result hashes to send */
   uint32_t options;
   unsigned int left;
@@ -1210,7 +1210,7 @@ schedule_transmit_search_request (struct GNUNET_FS_SearchContext *sc)
     {
       GNUNET_assert (GNUNET_FS_uri_test_sks (sc->uri));
 
-      GNUNET_CRYPTO_ecdsa_public_key_derive (&sc->uri->data.sks.ns,
+      GNUNET_CRYPTO_eddsa_public_key_derive (&sc->uri->data.sks.ns,
                                              sc->uri->data.sks.identifier,
                                              "fs-ublock",
                                              &dpub);
@@ -1403,16 +1403,16 @@ GNUNET_FS_search_start_searching_ (struct GNUNET_FS_SearchContext *sc)
 {
   unsigned int i;
   const char *keyword;
-  const struct GNUNET_CRYPTO_EcdsaPrivateKey *anon;
-  struct GNUNET_CRYPTO_EcdsaPublicKey anon_pub;
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *anon;
+  struct GNUNET_CRYPTO_EddsaPublicKey anon_pub;
   struct SearchRequestEntry *sre;
 
   GNUNET_assert (NULL == sc->mq);
   if (GNUNET_FS_uri_test_ksk (sc->uri))
   {
     GNUNET_assert (0 != sc->uri->data.ksk.keywordCount);
-    anon = GNUNET_CRYPTO_ecdsa_key_get_anonymous ();
-    GNUNET_CRYPTO_ecdsa_key_get_public (anon, &anon_pub);
+    anon = GNUNET_CRYPTO_eddsa_key_get_anonymous ();
+    GNUNET_CRYPTO_eddsa_key_get_public (anon, &anon_pub);
     sc->requests
       = GNUNET_new_array (sc->uri->data.ksk.keywordCount,
                           struct SearchRequestEntry);
@@ -1422,12 +1422,12 @@ GNUNET_FS_search_start_searching_ (struct GNUNET_FS_SearchContext *sc)
       keyword = &sc->uri->data.ksk.keywords[i][1];
       sre = &sc->requests[i];
       sre->keyword = GNUNET_strdup (keyword);
-      GNUNET_CRYPTO_ecdsa_public_key_derive (&anon_pub,
+      GNUNET_CRYPTO_eddsa_public_key_derive (&anon_pub,
                                              keyword,
                                              "fs-ublock",
                                              &sre->dpub);
       GNUNET_CRYPTO_hash (&sre->dpub,
-                          sizeof(struct GNUNET_CRYPTO_EcdsaPublicKey),
+                          sizeof(struct GNUNET_CRYPTO_EddsaPublicKey),
                           &sre->uquery);
       sre->mandatory = (sc->uri->data.ksk.keywords[i][0] == '+');
       if (sre->mandatory)

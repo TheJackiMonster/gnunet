@@ -153,8 +153,8 @@ testNamespace (int i)
   char *uri;
   struct GNUNET_FS_Uri *ret;
   char *emsg;
-  struct GNUNET_CRYPTO_EcdsaPrivateKey ph;
-  struct GNUNET_CRYPTO_EcdsaPublicKey id;
+  struct GNUNET_CRYPTO_EddsaPrivateKey ph;
+  struct GNUNET_CRYPTO_EddsaPublicKey id;
   char buf[1024];
   char ubuf[1024];
   char *sret;
@@ -186,8 +186,8 @@ testNamespace (int i)
     GNUNET_assert (0);
   }
   GNUNET_free (emsg);
-  GNUNET_CRYPTO_ecdsa_key_create (&ph);
-  GNUNET_CRYPTO_ecdsa_key_get_public (&ph,
+  GNUNET_CRYPTO_eddsa_key_create (&ph);
+  GNUNET_CRYPTO_eddsa_key_get_public (&ph,
                                       &id);
   sret = GNUNET_STRINGS_data_to_string (&id, sizeof(id),
                                         ubuf, sizeof(ubuf) - 1);
@@ -328,8 +328,8 @@ main (int argc, char *argv[])
   }
   /* fprintf (stderr, "%s",  "\n"); */
   GNUNET_OS_purge_cfg_dir (GNUNET_OS_project_data_gnunet (),
-                             "test_fs_uri.conf",
-                             "GNUNET_TEST_HOME");
+                           "test_fs_uri.conf",
+                           "GNUNET_TEST_HOME");
 
   if (failureCount != 0)
     return 1;

@@ -520,6 +520,29 @@ GNUNET_CRYPTO_ecdsa_key_get_anonymous ()
 }
 
 
+const struct GNUNET_CRYPTO_EddsaPrivateKey *
+GNUNET_CRYPTO_eddsa_key_get_anonymous ()
+{
+  /**
+   * 'anonymous' pseudonym (global static, d=1, public key = G
+   * (generator).
+   */
+  static struct GNUNET_CRYPTO_EddsaPrivateKey anonymous;
+  static int once;
+
+  if (once)
+    return &anonymous;
+
+  memset (anonymous.d, 0, sizeof(anonymous.d));
+
+  // Set the first byte to 1 (Little-Endian representation of 1)
+  anonymous.d[0] = 1;
+
+  once = 1;
+  return &anonymous;
+}
+
+
 /**
  * Convert the data specified in the given purpose argument to an
  * S-expression suitable for signature operations.

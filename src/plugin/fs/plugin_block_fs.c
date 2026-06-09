@@ -222,13 +222,13 @@ block_plugin_fs_check_block (void *cls,
       ub = block;
       if (block_size !=
           ntohl (ub->purpose.size)
-          + sizeof (struct GNUNET_CRYPTO_EcdsaSignature))
+          + sizeof (struct GNUNET_CRYPTO_EddsaSignature))
       {
         GNUNET_break_op (0);
         return GNUNET_NO;
       }
       if (GNUNET_OK !=
-          GNUNET_CRYPTO_ecdsa_verify_ (GNUNET_SIGNATURE_PURPOSE_FS_UBLOCK,
+          GNUNET_CRYPTO_eddsa_verify_ (GNUNET_SIGNATURE_PURPOSE_FS_UBLOCK,
                                        &ub->purpose,
                                        &ub->signature,
                                        &ub->verification_key))
@@ -295,6 +295,7 @@ block_plugin_fs_check_reply (void *cls,
   }
 }
 
+
 void *
 libgnunet_plugin_block_fs_init (void *cls);
 
@@ -321,6 +322,7 @@ libgnunet_plugin_block_fs_init (void *cls)
   api->types = types;
   return api;
 }
+
 
 void *
 libgnunet_plugin_block_fs_done (void *cls);

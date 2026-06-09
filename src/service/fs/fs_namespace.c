@@ -91,7 +91,7 @@ struct GNUNET_FS_UpdateInformationGraph
   /**
    * Private key for the namespace.
    */
-  struct GNUNET_CRYPTO_EcdsaPrivateKey ns;
+  struct GNUNET_CRYPTO_EddsaPrivateKey ns;
 
   /**
    * Hash map mapping identifiers of update nodes
@@ -127,11 +127,11 @@ struct GNUNET_FS_UpdateInformationGraph
 static char *
 get_update_information_directory (
   struct GNUNET_FS_Handle *h,
-  const struct GNUNET_CRYPTO_EcdsaPrivateKey *ns)
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *ns)
 {
   char *dn;
   char *ret;
-  struct GNUNET_CRYPTO_EcdsaPublicKey pub;
+  struct GNUNET_CRYPTO_EddsaPublicKey pub;
   struct GNUNET_HashCode hc;
   struct GNUNET_CRYPTO_HashAsciiEncoded enc;
 
@@ -141,7 +141,7 @@ get_update_information_directory (
     GNUNET_log_config_missing (GNUNET_ERROR_TYPE_ERROR, "fs", "UPDATE_DIR");
     return NULL;
   }
-  GNUNET_CRYPTO_ecdsa_key_get_public (ns, &pub);
+  GNUNET_CRYPTO_eddsa_key_get_public (ns, &pub);
   GNUNET_CRYPTO_hash (&pub, sizeof(pub), &hc);
   GNUNET_CRYPTO_hash_to_enc (&hc, &enc);
   GNUNET_asprintf (&ret,
@@ -249,7 +249,7 @@ END:
  */
 static struct GNUNET_FS_UpdateInformationGraph *
 read_update_information_graph (struct GNUNET_FS_Handle *h,
-                               const struct GNUNET_CRYPTO_EcdsaPrivateKey *ns)
+                               const struct GNUNET_CRYPTO_EddsaPrivateKey *ns)
 {
   struct GNUNET_FS_UpdateInformationGraph *uig;
   char *fn;
@@ -361,7 +361,7 @@ struct GNUNET_FS_PublishSksContext
   /**
    * Namespace we're publishing to.
    */
-  struct GNUNET_CRYPTO_EcdsaPrivateKey ns;
+  struct GNUNET_CRYPTO_EddsaPrivateKey ns;
 
   /**
    * Handle to the datastore.
@@ -430,7 +430,7 @@ sks_publish_cont (void *cls, const char *msg)
 
 struct GNUNET_FS_PublishSksContext *
 GNUNET_FS_publish_sks (struct GNUNET_FS_Handle *h,
-                       const struct GNUNET_CRYPTO_EcdsaPrivateKey *ns,
+                       const struct GNUNET_CRYPTO_EddsaPrivateKey *ns,
                        const char *identifier,
                        const char *update,
                        const struct GNUNET_FS_MetaData *meta,
@@ -446,7 +446,7 @@ GNUNET_FS_publish_sks (struct GNUNET_FS_Handle *h,
   sks_uri = GNUNET_new (struct GNUNET_FS_Uri);
   sks_uri->type = GNUNET_FS_URI_SKS;
   sks_uri->data.sks.identifier = GNUNET_strdup (identifier);
-  GNUNET_CRYPTO_ecdsa_key_get_public (ns, &sks_uri->data.sks.ns);
+  GNUNET_CRYPTO_eddsa_key_get_public (ns, &sks_uri->data.sks.ns);
 
   psc = GNUNET_new (struct GNUNET_FS_PublishSksContext);
   psc->h = h;
@@ -670,7 +670,7 @@ find_trees (void *cls, const struct GNUNET_HashCode *key, void *value)
 void
 GNUNET_FS_namespace_list_updateable (
   struct GNUNET_FS_Handle *h,
-  const struct GNUNET_CRYPTO_EcdsaPrivateKey *ns,
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *ns,
   const char *next_id,
   GNUNET_FS_IdentifierProcessor ip,
   void *ip_cls)
