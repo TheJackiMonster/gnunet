@@ -43,8 +43,8 @@
  * @param pub public key to use for key derivation
  */
 static void
-derive_ublock_encryption_key (struct GNUNET_CRYPTO_SymmetricSessionKey *skey,
-                              struct GNUNET_CRYPTO_SymmetricInitializationVector
+derive_ublock_encryption_key (struct GNUNET_CRYPTO_XSalsa20SecretKey *skey,
+                              struct GNUNET_CRYPTO_XSalsa20Nonce
                               *iv,
                               const char *label,
                               const struct GNUNET_CRYPTO_EddsaPublicKey *pub)
@@ -58,7 +58,7 @@ derive_ublock_encryption_key (struct GNUNET_CRYPTO_SymmetricSessionKey *skey,
                    "UBLOCK-ENC", strlen ("UBLOCK-ENC"),
                    label, strlen (label),
                    GNUNET_CRYPTO_kdf_arg_auto (pub)));
-  GNUNET_CRYPTO_hash_to_aes_key (&key, skey, iv);
+  GNUNET_FS_hash_to_symmetric_key (&key, skey, iv);
 }
 
 
@@ -69,14 +69,16 @@ GNUNET_FS_ublock_decrypt_ (const void *input,
                            const char *label,
                            void *output)
 {
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
-  struct GNUNET_CRYPTO_SymmetricSessionKey skey;
+  struct GNUNET_CRYPTO_XSalsa20Nonce iv;
+  struct GNUNET_CRYPTO_XSalsa20SecretKey skey;
 
   derive_ublock_encryption_key (&skey, &iv,
                                 label, ns);
-  GNUNET_CRYPTO_symmetric_decrypt (input, input_len,
-                                   &skey, &iv,
-                                   output);
+  GNUNET_CRYPTO_xsalsa20poly1305_decrypt (input_len,
+                                          input,
+                                          &skey,
+                                          &iv,
+                                          output);
 }
 
 
@@ -163,9 +165,9 @@ GNUNET_FS_publish_ublock_ (struct GNUNET_FS_Handle *h,
 {
   struct GNUNET_FS_PublishUblockContext *uc;
   struct GNUNET_HashCode query;
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
-  struct GNUNET_CRYPTO_SymmetricSessionKey skey;
-  struct GNUNET_CRYPTO_EddsaPrivateKey nsd;
+  struct GNUNET_CRYPTO_XSalsa20Nonce iv;
+  struct GNUNET_CRYPTO_XSalsa20SecretKey skey;
+  struct GNUNET_CRYPTO_EddsaPrivateScalar nsd;
   struct GNUNET_CRYPTO_EddsaPublicKey pub;
   char *uris;
   size_t size;
@@ -215,7 +217,8 @@ GNUNET_FS_publish_ublock_ (struct GNUNET_FS_Handle *h,
     cont (cont_cls, _ ("Internal error."));
     return NULL;
   }
-  size = sizeof(struct UBlock) + slen + mdsize + ulen;
+  size = sizeof(struct UBlock) + slen + mdsize + ulen + sizeof (struct
+                                                                GNUNET_CRYPTO_XSalsa20Tag);
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Publishing under identifier `%s'\n",
@@ -228,24 +231,26 @@ GNUNET_FS_publish_ublock_ (struct GNUNET_FS_Handle *h,
 
   /* encrypt ublock */
   ub_enc = GNUNET_malloc (size);
-  GNUNET_CRYPTO_symmetric_encrypt (&ub_plain[1],
-                                   ulen + slen + mdsize,
-                                   &skey, &iv,
-                                   &ub_enc[1]);
+  GNUNET_CRYPTO_xsalsa20poly1305_encrypt (ulen + slen + mdsize,
+                                          (unsigned char*) &ub_plain[1],
+                                          &skey,
+                                          &iv,
+                                          &ub_enc[1]);
   GNUNET_free (ub_plain);
-  ub_enc->purpose.size = htonl (ulen + slen + mdsize
-                                + sizeof(struct UBlock)
+  ub_enc->purpose.size = htonl (size
                                 - sizeof(struct GNUNET_CRYPTO_EddsaSignature));
   ub_enc->purpose.purpose = htonl (GNUNET_SIGNATURE_PURPOSE_FS_UBLOCK);
 
   /* derive signing-key from 'label' and public key of the namespace */
   GNUNET_CRYPTO_eddsa_private_key_derive (ns, label, "fs-ublock", &nsd);
-  GNUNET_CRYPTO_eddsa_key_get_public (&nsd,
-                                      &ub_enc->verification_key);
+  GNUNET_CRYPTO_eddsa_key_get_public_from_scalar (&nsd,
+                                                  &ub_enc->verification_key);
   GNUNET_assert (GNUNET_OK ==
-                 GNUNET_CRYPTO_eddsa_sign_ (&nsd,
-                                            &ub_enc->purpose,
-                                            &ub_enc->signature));
+                 GNUNET_CRYPTO_eddsa_sign_derived (ns,
+                                                   label,
+                                                   "fs-ublock",
+                                                   &ub_enc->purpose,
+                                                   &ub_enc->signature));
   GNUNET_CRYPTO_hash (&ub_enc->verification_key,
                       sizeof(ub_enc->verification_key),
                       &query);
@@ -259,7 +264,7 @@ GNUNET_FS_publish_ublock_ (struct GNUNET_FS_Handle *h,
       GNUNET_DATASTORE_put (dsh,
                             0,
                             &query,
-                            ulen + slen + mdsize + sizeof(struct UBlock),
+                            size,
                             ub_enc,
                             GNUNET_BLOCK_TYPE_FS_UBLOCK,
                             bo->content_priority,

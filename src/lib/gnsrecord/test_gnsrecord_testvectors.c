@@ -530,30 +530,29 @@ check_derivations_edkey (const char*label,
                          struct GNUNET_CRYPTO_BlindablePublicKey *pub,
                          struct GnsTv *tv)
 {
-  unsigned char nonce[crypto_secretbox_NONCEBYTES];
-  unsigned char skey[crypto_secretbox_KEYBYTES];
-  unsigned char nonce_expected[crypto_secretbox_NONCEBYTES];
-  unsigned char skey_expected[crypto_secretbox_KEYBYTES];
+  struct GNUNET_CRYPTO_XSalsa20SecretKey skey;
+  struct GNUNET_CRYPTO_XSalsa20Nonce nonce;
+  struct GNUNET_CRYPTO_XSalsa20SecretKey skey_expected;
+  struct GNUNET_CRYPTO_XSalsa20Nonce nonce_expected;
 
-
-  parsehex (tv->nonce,(char*) nonce_expected, crypto_secretbox_NONCEBYTES, 0);
-  parsehex (tv->k,(char*) skey_expected, crypto_secretbox_KEYBYTES, 0);
-  GNR_derive_block_xsalsa_key (nonce,
-                               skey,
+  parsehex (tv->nonce,(char*) &nonce_expected, crypto_secretbox_NONCEBYTES, 0);
+  parsehex (tv->k,(char*) &skey_expected, crypto_secretbox_KEYBYTES, 0);
+  GNR_derive_block_xsalsa_key (&nonce,
+                               &skey,
                                label,
                                GNUNET_TIME_absolute_hton (
                                  expire).abs_value_us__,
                                &pub->eddsa_key);
   /* Ignore random 128-bit nonce, can't check this here. Will be checked on
    * decryption. */
-  if (0 != memcmp (nonce + 16, nonce_expected + 16, sizeof (nonce) - 16))
+  if (0 != memcmp (&nonce.nonce[16], &nonce_expected.nonce[16], sizeof (nonce) - 16))
   {
     printf ("FAIL: Failed to derive nonce:\n");
-    print_bytes (nonce, sizeof (nonce), 8);
-    print_bytes (nonce_expected, sizeof (nonce), 8);
+    print_bytes (&nonce, sizeof (nonce), 8);
+    print_bytes (&nonce_expected, sizeof (nonce), 8);
     return GNUNET_NO;
   }
-  if (0 != memcmp (skey, skey_expected, sizeof (skey)))
+  if (0 != memcmp (&skey, &skey_expected, sizeof (skey)))
   {
     printf ("FAIL: Failed to derive secret key\n");
     return GNUNET_NO;

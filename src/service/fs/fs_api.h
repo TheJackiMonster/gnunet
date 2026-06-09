@@ -1051,6 +1051,19 @@ GNUNET_FS_make_top (struct GNUNET_FS_Handle *h,
                     SuspendSignalFunction ssf,
                     void *ssf_cls);
 
+/**
+ * Convert a hashcode into a key.
+ *
+ * @param hc hash code that serves to generate the key
+ * @param skey set to a valid session key
+ * @param nonce set to a valid initialization vector
+ */
+void
+GNUNET_FS_hash_to_symmetric_key (
+  const struct GNUNET_HashCode *hc,
+  struct GNUNET_CRYPTO_XSalsa20SecretKey *skey,
+  struct GNUNET_CRYPTO_XSalsa20Nonce *nonce);
+
 
 /**
  * Destroy a top-level activity entry.

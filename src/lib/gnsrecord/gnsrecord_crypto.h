@@ -77,8 +77,8 @@ GNR_derive_block_aes_key (unsigned char *ctr,
  * @param pub public key to use for KDF
  */
 void
-GNR_derive_block_xsalsa_key (unsigned char *nonce,
-                             unsigned char *key,
+GNR_derive_block_xsalsa_key (struct GNUNET_CRYPTO_XSalsa20Nonce *nonce,
+                             struct GNUNET_CRYPTO_XSalsa20SecretKey *key,
                              const char *label,
                              uint64_t exp,
                              const struct GNUNET_CRYPTO_EddsaPublicKey *pub);

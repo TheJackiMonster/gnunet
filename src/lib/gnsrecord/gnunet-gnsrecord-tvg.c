@@ -300,8 +300,8 @@ run_edkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char*label)
   size_t rdata_size;
 
   char ztld[128];
-  unsigned char nonce[crypto_secretbox_NONCEBYTES];
-  unsigned char skey[crypto_secretbox_KEYBYTES];
+  struct GNUNET_CRYPTO_XSalsa20SecretKey skey;
+  struct GNUNET_CRYPTO_XSalsa20Nonce nonce;
 
   parsehex (d_edkey,
             (char*) &id_priv.eddsa_key,
@@ -361,17 +361,17 @@ run_edkey (struct GNUNET_GNSRECORD_Data *rd, int rd_count, const char*label)
                (size_t) rdata_size,
                8);
   printf ("\n");
-  GNR_derive_block_xsalsa_key (nonce,
-                               skey,
+  GNR_derive_block_xsalsa_key (&nonce,
+                               &skey,
                                conv_lbl,
                                GNUNET_TIME_absolute_hton (
                                  expire).abs_value_us__,
                                &id_pub.eddsa_key);
   printf ("Encryption NONCE|EXPIRATION:\n");
-  print_bytes (nonce, sizeof (nonce), 8);
+  print_bytes (&nonce, sizeof (nonce), 8);
   printf ("\n");
   printf ("Encryption key (K):\n");
-  print_bytes (skey, sizeof (skey), 8);
+  print_bytes (&skey, sizeof (skey), 8);
   printf ("\n");
   GNUNET_GNSRECORD_query_from_public_key (&id_pub,
                                           conv_lbl,

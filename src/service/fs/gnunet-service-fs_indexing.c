@@ -260,8 +260,8 @@ GNUNET_FS_handle_on_demand_block (const struct GNUNET_HashCode *key,
 {
   const struct OnDemandBlock *odb;
   struct GNUNET_HashCode nkey;
-  struct GNUNET_CRYPTO_SymmetricSessionKey skey;
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
+  struct GNUNET_CRYPTO_XSalsa20SecretKey skey;
+  struct GNUNET_CRYPTO_XSalsa20Nonce iv;
   struct GNUNET_HashCode query;
   ssize_t nsize;
   char ndata[DBLOCK_SIZE];
@@ -319,9 +319,15 @@ GNUNET_FS_handle_on_demand_block (const struct GNUNET_HashCode *key,
   }
   GNUNET_DISK_file_close (fh);
   GNUNET_CRYPTO_hash (ndata, nsize, &nkey);
-  GNUNET_CRYPTO_hash_to_aes_key (&nkey, &skey, &iv);
-  GNUNET_CRYPTO_symmetric_encrypt (ndata, nsize, &skey, &iv, edata);
-  GNUNET_CRYPTO_hash (edata, nsize, &query);
+  GNUNET_FS_hash_to_symmetric_key (&nkey, &skey, &iv);
+  GNUNET_CRYPTO_xsalsa20poly1305_encrypt (nsize,
+                                          (unsigned char*) ndata,
+                                          &skey,
+                                          &iv,
+                                          edata);
+  GNUNET_CRYPTO_hash (edata,
+                      nsize + sizeof (struct GNUNET_CRYPTO_XSalsa20Tag),
+                      &query);
   if (0 != memcmp (&query, key, sizeof(struct GNUNET_HashCode)))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
@@ -336,7 +342,7 @@ GNUNET_FS_handle_on_demand_block (const struct GNUNET_HashCode *key,
               GNUNET_h2s (key));
   cont (cont_cls,
         key,
-        nsize,
+        nsize + sizeof (struct GNUNET_CRYPTO_XSalsa20Tag),
         edata,
         GNUNET_BLOCK_TYPE_FS_DBLOCK,
         priority,

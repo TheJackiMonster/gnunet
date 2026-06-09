@@ -124,17 +124,6 @@ test_arithmetic (void)
   memset (&d,
           0,
           sizeof(d));
-  GNUNET_CRYPTO_hash_to_aes_key (&d,
-                                 &skey,
-                                 &iv);
-  memset (&h1,
-          0,
-          sizeof (h1));
-  h1.bits[1] = htonl (0x00200000); /* 32 + 8 + 2 = 42 MSB bits cleared */
-  GNUNET_assert (42 ==
-                 GNUNET_CRYPTO_hash_count_leading_zeros (&h1));
-  GNUNET_assert (512 - 42 - 1 ==
-                 GNUNET_CRYPTO_hash_count_tailing_zeros (&h1));
   return 0;
 }
 

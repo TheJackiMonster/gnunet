@@ -3337,5 +3337,27 @@ GNUNET_FS_stop (struct GNUNET_FS_Handle *h)
   GNUNET_free (h);
 }
 
+void
+GNUNET_FS_hash_to_symmetric_key (
+  const struct GNUNET_HashCode *hc,
+  struct GNUNET_CRYPTO_XSalsa20SecretKey *skey,
+  struct GNUNET_CRYPTO_XSalsa20Nonce *nonce)
+{
+  GNUNET_assert (GNUNET_YES ==
+                 GNUNET_CRYPTO_hkdf_gnunet (
+                   skey,
+                   sizeof(*skey),
+                   "Hash key derivation",
+                   strlen ("Hash key derivation"),
+                   hc, sizeof(*hc)));
+  GNUNET_assert (GNUNET_YES ==
+                 GNUNET_CRYPTO_hkdf_gnunet (
+                   nonce,
+                   sizeof(*nonce),
+                   "Initialization vector derivation",
+                   strlen ("Initialization vector derivation"),
+                   hc, sizeof(*hc)));
+}
+
 
 /* end of fs_api.c */

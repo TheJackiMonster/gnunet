@@ -197,8 +197,8 @@ enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
   size_t in_buf_len,
   const unsigned char in_buf[in_buf_len],
-  const unsigned char key[GNUNET_CRYPTO_XSALSA20_KEY_LENGTH],
-  const unsigned char nonce[GNUNET_CRYPTO_XSALSA20_IV_LENGTH],
+  const struct GNUNET_CRYPTO_XSalsa20SecretKey *key,
+  const struct GNUNET_CRYPTO_XSalsa20Nonce *nonce,
   void *out_buf)
 {
   ssize_t ctlen = in_buf_len - crypto_secretbox_xsalsa20poly1305_MACBYTES;
@@ -210,7 +210,8 @@ GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
         + crypto_secretbox_xsalsa20poly1305_MACBYTES,                                                             // Ciphertext
         in_buf,                                    // Tag
         ctlen,
-        nonce, key))
+        nonce->nonce,
+        key->key))
   {
     return GNUNET_SYSERR;
   }
@@ -223,8 +224,8 @@ enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
   size_t in_buf_len,
   const unsigned char in_buf[in_buf_len],
-  const unsigned char key[GNUNET_CRYPTO_XSALSA20_KEY_LENGTH],
-  const unsigned char nonce[GNUNET_CRYPTO_XSALSA20_IV_LENGTH],
+  const struct GNUNET_CRYPTO_XSalsa20SecretKey *key,
+  const struct GNUNET_CRYPTO_XSalsa20Nonce *nonce,
   void *out_buf)
 {
   if (in_buf_len > crypto_secretbox_xsalsa20poly1305_MESSAGEBYTES_MAX)
@@ -234,8 +235,8 @@ GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
                              out_buf, // TAG
                              in_buf,
                              in_buf_len,
-                             nonce,
-                             key);
+                             nonce->nonce,
+                             key->key);
   return GNUNET_OK;
 }
 

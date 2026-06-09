@@ -476,7 +476,7 @@ uri_ksk_continuation (void *cls,
                       const struct GNUNET_FS_Uri *ksk_uri,
                       const char *emsg)
 {
-  const struct GNUNET_CRYPTO_EcdsaPrivateKey *priv;
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *priv;
   const struct GNUNET_CRYPTO_BlindablePrivateKey *pk;
 
   if (NULL != emsg)
@@ -490,9 +490,9 @@ uri_ksk_continuation (void *cls,
     return;
   }
   pk = GNUNET_IDENTITY_ego_get_private_key (namespace);
-  if (GNUNET_PUBLIC_KEY_TYPE_ECDSA != ntohl (pk->type))
+  if (GNUNET_PUBLIC_KEY_TYPE_EDDSA != ntohl (pk->type))
     return;
-  priv = &pk->ecdsa_key;
+  priv = &pk->eddsa_key;
   GNUNET_FS_publish_sks (fs_handle,
                          priv,
                          this_id,
@@ -574,7 +574,7 @@ static void
 directory_trim_complete (struct GNUNET_FS_ShareTreeItem *directory_scan_result)
 {
   struct GNUNET_FS_FileInformation *fi;
-  const struct GNUNET_CRYPTO_EcdsaPrivateKey *priv;
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *priv;
   const struct GNUNET_CRYPTO_BlindablePrivateKey *pk;
 
   fi = get_file_information (directory_scan_result);
@@ -597,8 +597,8 @@ directory_trim_complete (struct GNUNET_FS_ShareTreeItem *directory_scan_result)
   if (NULL != namespace)
   {
     pk = GNUNET_IDENTITY_ego_get_private_key (namespace);
-    GNUNET_assert (GNUNET_PUBLIC_KEY_TYPE_ECDSA == ntohl (pk->type));
-    priv = &pk->ecdsa_key;
+    GNUNET_assert (GNUNET_PUBLIC_KEY_TYPE_EDDSA == ntohl (pk->type));
+    priv = &pk->eddsa_key;
   }
   pc = GNUNET_FS_publish_start (fs_handle,
                                 fi,

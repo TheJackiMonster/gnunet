@@ -149,29 +149,6 @@ GNUNET_CRYPTO_hash_xor (const struct GNUNET_HashCode *a,
 }
 
 
-void
-GNUNET_CRYPTO_hash_to_aes_key (
-  const struct GNUNET_HashCode *hc,
-  struct GNUNET_CRYPTO_SymmetricSessionKey *skey,
-  struct GNUNET_CRYPTO_SymmetricInitializationVector *iv)
-{
-  GNUNET_assert (GNUNET_YES ==
-                 GNUNET_CRYPTO_hkdf_gnunet (
-                   skey,
-                   sizeof(*skey),
-                   "Hash key derivation",
-                   strlen ("Hash key derivation"),
-                   hc, sizeof(*hc)));
-  GNUNET_assert (GNUNET_YES ==
-                 GNUNET_CRYPTO_hkdf_gnunet (
-                   iv,
-                   sizeof(*iv),
-                   "Initialization vector derivation",
-                   strlen ("Initialization vector derivation"),
-                   hc, sizeof(*hc)));
-}
-
-
 unsigned int
 GNUNET_CRYPTO_hash_count_leading_zeros (const struct GNUNET_HashCode *h)
 {

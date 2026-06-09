@@ -3230,6 +3230,11 @@ GNUNET_FS_read_meta_data (struct GNUNET_BIO_ReadHandle *h,
                           const char *what,
                           struct GNUNET_FS_MetaData **result);
 
+void
+GNUNET_FS_hash_to_symmetric_key (
+  const struct GNUNET_HashCode *hc,
+  struct GNUNET_CRYPTO_XSalsa20SecretKey *skey,
+  struct GNUNET_CRYPTO_XSalsa20Nonce *nonce);
 
 #if 0                           /* keep Emacsens' auto-indent happy */
 {

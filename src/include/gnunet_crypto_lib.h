@@ -116,18 +116,6 @@ enum GNUNET_CRYPTO_Quality
 #define GNUNET_CRYPTO_AES_IV_LENGTH (128 / 8)
 
 /**
- * @brief length of an XSalsa20 key in bytes
- */
-#define GNUNET_CRYPTO_XSALSA20_KEY_LENGTH \
-        crypto_secretbox_xsalsa20poly1305_KEYBYTES
-
-/**
- * @brief length of an XSALSA20 IV in bytes
- */
-#define GNUNET_CRYPTO_XSALSA20_IV_LENGTH \
-        crypto_secretbox_xsalsa20poly1305_NONCEBYTES
-
-/**
  * Length of a hash value
  */
 #define GNUNET_CRYPTO_HASH_LENGTH (512 / 8)
@@ -1008,6 +996,42 @@ GNUNET_CRYPTO_aes_ctr (
   const unsigned char iv[GNUNET_CRYPTO_AES_IV_LENGTH],
   void *out_buf);
 
+/**
+ * @brief type for session keys
+ */
+struct GNUNET_CRYPTO_XSalsa20SecretKey
+{
+  /**
+   * 256-bit key.
+   */
+  unsigned char key[32];
+
+};
+
+/**
+ * @brief type for session keys
+ */
+struct GNUNET_CRYPTO_XSalsa20Nonce
+{
+  /**
+   * Initialization vector
+   */
+  unsigned char nonce[24];
+
+};
+
+/**
+ * @brief type for session keys
+ */
+struct GNUNET_CRYPTO_XSalsa20Tag
+{
+  /**
+   * Initialization vector
+   */
+  unsigned char tag[16];
+
+};
+
 
 /**
  * @ingroup crypto
@@ -1016,7 +1040,7 @@ GNUNET_CRYPTO_aes_ctr (
  * @param in_buf the data to encrypt
  * @param in_buf_len the size if the data in bytes
  * @param key the key to use
- * @param iv the initialization vector to use
+ * @param nonce the initialization vector to use
  * @param out_buf buffer to store the result at
  * @return GNUNET_OK on success
  */
@@ -1024,8 +1048,8 @@ enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
   size_t in_buf_len,
   const unsigned char in_buf[in_buf_len],
-  const unsigned char key[GNUNET_CRYPTO_XSALSA20_KEY_LENGTH],
-  const unsigned char nonce[GNUNET_CRYPTO_XSALSA20_IV_LENGTH],
+  const struct GNUNET_CRYPTO_XSalsa20SecretKey *key,
+  const struct GNUNET_CRYPTO_XSalsa20Nonce *nonce,
   void *out_buf);
 
 
@@ -1036,7 +1060,7 @@ GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
  * @param in_buf the data to encrypt
  * @param in_buf_len the size if the data in bytes
  * @param key the key to use
- * @param iv the initialization vector to use
+ * @param nonce the initialization vector to use
  * @param out_buf buffer to store the result at
  * @return GNUNET_OK on success
  */
@@ -1044,8 +1068,8 @@ enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
   size_t in_buf_len,
   const unsigned char in_buf[in_buf_len],
-  const unsigned char key[GNUNET_CRYPTO_XSALSA20_KEY_LENGTH],
-  const unsigned char nonce[GNUNET_CRYPTO_XSALSA20_IV_LENGTH],
+  const struct GNUNET_CRYPTO_XSalsa20SecretKey *key,
+  const struct GNUNET_CRYPTO_XSalsa20Nonce *nonce,
   void *out_buf);
 
 /**
@@ -1354,20 +1378,6 @@ GNUNET_CRYPTO_hash_count_leading_zeros (const struct GNUNET_HashCode *h);
 unsigned int
 GNUNET_CRYPTO_hash_count_tailing_zeros (const struct GNUNET_HashCode *h);
 
-
-/**
- * @ingroup hash
- * Convert a hashcode into a key.
- *
- * @param hc hash code that serves to generate the key
- * @param skey set to a valid session key
- * @param iv set to a valid initialization vector
- */
-void
-GNUNET_CRYPTO_hash_to_aes_key (
-  const struct GNUNET_HashCode *hc,
-  struct GNUNET_CRYPTO_SymmetricSessionKey *skey,
-  struct GNUNET_CRYPTO_SymmetricInitializationVector *iv);
 
 
 /**

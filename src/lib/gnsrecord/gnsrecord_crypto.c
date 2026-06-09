@@ -60,8 +60,8 @@ GNR_derive_block_aes_key (unsigned char *ctr,
 
 
 void
-GNR_derive_block_xsalsa_key (unsigned char *nonce,
-                             unsigned char *key,
+GNR_derive_block_xsalsa_key (struct GNUNET_CRYPTO_XSalsa20Nonce *nonce,
+                             struct GNUNET_CRYPTO_XSalsa20SecretKey *key,
                              const char *label,
                              uint64_t exp,
                              const struct GNUNET_CRYPTO_EddsaPublicKey *pub)
@@ -82,8 +82,9 @@ GNR_derive_block_xsalsa_key (unsigned char *nonce,
     pub, sizeof(struct GNUNET_CRYPTO_EddsaPublicKey),
     GNUNET_CRYPTO_kdf_arg_string (label));
   /** Expiration time 64 bit. **/
-  memcpy (nonce + (crypto_secretbox_NONCEBYTES - sizeof (exp)),
-          &exp, sizeof (exp));
+  memcpy (&nonce->nonce[crypto_secretbox_NONCEBYTES - sizeof (exp)],
+          &exp,
+          sizeof (exp));
 }
 
 
@@ -285,8 +286,8 @@ block_create_eddsa (const struct GNUNET_CRYPTO_EddsaPrivateKey *key,
                     int sign)
 {
   struct GNUNET_GNSRECORD_EddsaBlock *edblock;
-  unsigned char nonce[crypto_secretbox_NONCEBYTES];
-  unsigned char skey[crypto_secretbox_KEYBYTES];
+  struct GNUNET_CRYPTO_XSalsa20SecretKey skey;
+  struct GNUNET_CRYPTO_XSalsa20Nonce nonce;
 
   if (rdata_len > GNUNET_GNSRECORD_MAX_BLOCK_SIZE)
   {
@@ -302,8 +303,8 @@ block_create_eddsa (const struct GNUNET_CRYPTO_EddsaPrivateKey *key,
     edblock = &(*block)->eddsa_block;
     (*block)->type = htonl (GNUNET_GNSRECORD_TYPE_EDKEY);
     edblock->expiration_time = GNUNET_TIME_absolute_hton (expire);
-    GNR_derive_block_xsalsa_key (nonce,
-                                 skey,
+    GNR_derive_block_xsalsa_key (&nonce,
+                                 &skey,
                                  label,
                                  edblock->expiration_time.abs_value_us__,
                                  pkey);
@@ -311,8 +312,8 @@ block_create_eddsa (const struct GNUNET_CRYPTO_EddsaPrivateKey *key,
                    GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
                      rdata_len,
                      (unsigned char*) rdata,
-                     skey,
-                     nonce,
+                     &skey,
+                     &nonce,
                      &edblock[1]));
     if (GNUNET_YES != sign)
       return GNUNET_OK;
@@ -590,8 +591,9 @@ block_decrypt_eddsa (const struct GNUNET_GNSRECORD_Block *block,
 {
   size_t payload_len = ntohl (block->size)
                        - sizeof (struct GNUNET_GNSRECORD_Block);
-  unsigned char nonce[crypto_secretbox_NONCEBYTES];
-  unsigned char key[crypto_secretbox_KEYBYTES];
+  struct GNUNET_CRYPTO_XSalsa20SecretKey skey;
+  struct GNUNET_CRYPTO_XSalsa20Nonce nonce;
+
 
   if (ntohl (block->size) <
       sizeof(struct GNUNET_GNSRECORD_Block))
@@ -599,8 +601,8 @@ block_decrypt_eddsa (const struct GNUNET_GNSRECORD_Block *block,
     GNUNET_break_op (0);
     return GNUNET_SYSERR;
   }
-  GNR_derive_block_xsalsa_key (nonce,
-                               key,
+  GNR_derive_block_xsalsa_key (&nonce,
+                               &skey,
                                label,
                                block->eddsa_block.expiration_time.abs_value_us__
                                ,
@@ -613,8 +615,8 @@ block_decrypt_eddsa (const struct GNUNET_GNSRECORD_Block *block,
                    GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
                      payload_len,
                      (unsigned char*) &block[1],
-                     key,
-                     nonce,
+                     &skey,
+                     &nonce,
                      payload));
     payload_len -= crypto_secretbox_MACBYTES;
     rd_count = GNUNET_GNSRECORD_records_deserialize_get_size (payload_len,

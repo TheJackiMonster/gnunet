@@ -322,10 +322,11 @@ GNUNET_FS_tree_encoder_next (struct GNUNET_FS_TreeEncoder *te)
   struct ContentHashKey *mychk;
   const void *pt_block;
   uint16_t pt_size;
+  uint16_t ct_size;
   char iob[DBLOCK_SIZE];
   char enc[DBLOCK_SIZE];
-  struct GNUNET_CRYPTO_SymmetricSessionKey sk;
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
+  struct GNUNET_CRYPTO_XSalsa20SecretKey sk;
+  struct GNUNET_CRYPTO_XSalsa20Nonce iv;
   unsigned int off;
 
   GNUNET_assert (GNUNET_NO == te->in_next);
@@ -370,9 +371,17 @@ GNUNET_FS_tree_encoder_next (struct GNUNET_FS_TreeEncoder *te)
               (unsigned int) pt_size, (unsigned int) off);
   mychk = &te->chk_tree[te->current_depth * CHK_PER_INODE + off];
   GNUNET_CRYPTO_hash (pt_block, pt_size, &mychk->key);
-  GNUNET_CRYPTO_hash_to_aes_key (&mychk->key, &sk, &iv);
-  GNUNET_CRYPTO_symmetric_encrypt (pt_block, pt_size, &sk, &iv, enc);
-  GNUNET_CRYPTO_hash (enc, pt_size, &mychk->query);
+  GNUNET_FS_hash_to_symmetric_key (&mychk->key, &sk, &iv);
+  ct_size = pt_size + sizeof (struct GNUNET_CRYPTO_XSalsa20Tag);
+  GNUNET_assert (pt_size <= sizeof (enc) - sizeof (struct GNUNET_CRYPTO_XSalsa20Tag));
+  GNUNET_CRYPTO_xsalsa20poly1305_encrypt (pt_size,
+                                          pt_block,
+                                          &sk,
+                                          &iv,
+                                          enc);
+  GNUNET_CRYPTO_hash (enc,
+                      ct_size,
+                      &mychk->query);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "TE calculates query to be `%s', stored at %u\n",
               GNUNET_h2s (&mychk->query),
@@ -381,7 +390,7 @@ GNUNET_FS_tree_encoder_next (struct GNUNET_FS_TreeEncoder *te)
     te->proc (te->cls, mychk, te->publish_offset, te->current_depth,
               (0 ==
                te->current_depth) ? GNUNET_BLOCK_TYPE_FS_DBLOCK :
-              GNUNET_BLOCK_TYPE_FS_IBLOCK, enc, pt_size);
+              GNUNET_BLOCK_TYPE_FS_IBLOCK, enc, ct_size);
   if (NULL != te->progress)
     te->progress (te->cls, te->publish_offset, pt_block, pt_size,
                   te->current_depth);
