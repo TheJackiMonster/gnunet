@@ -1635,7 +1635,7 @@ sched_tests (void *cls)
                                GNUNET_TIME_UNIT_FOREVER_REL,
                                &event_sched_cb,
                                NULL);
-  GNUNET_PQ_reconnect (db);
+  GNUNET_PQ_reconnect_ (db);
   GNUNET_SCHEDULER_add_shutdown (&event_end,
                                  NULL);
   GNUNET_PQ_event_notify (db,

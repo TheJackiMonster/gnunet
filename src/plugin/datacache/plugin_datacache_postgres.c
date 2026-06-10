@@ -54,18 +54,27 @@ struct Plugin
    * Number of key-value pairs in the database.
    */
   unsigned int num_items;
+
+  /**
+   * Set to true if the DB is ready for action.
+   */
+  bool ready;
+
 };
 
 
 /**
- * @brief Get a database handle
+ * Function called whenever we reconnect to the DB. Sets up the
+ * options, possibly the tables and the prepared statements.
  *
- * @param plugin global context
- * @return #GNUNET_OK on success, #GNUNET_SYSERR on error
+ * @param cls the `struct Plugin`
+ * @param pq database handle
  */
-static enum GNUNET_GenericReturnValue
-init_connection (struct Plugin *plugin)
+static void
+reconnect_setup (void *cls,
+                 struct GNUNET_PQ_Context *pq)
 {
+  struct Plugin *plugin = cls;
   struct GNUNET_PQ_PreparedStatement ps[] = {
     GNUNET_PQ_make_prepare ("getkt",
                             "SELECT expiration_time,type,ro,value,trunc,path"
@@ -110,13 +119,41 @@ init_connection (struct Plugin *plugin)
     GNUNET_PQ_PREPARED_STATEMENT_END
   };
 
-  plugin->dbh = GNUNET_PQ_connect_with_cfg (plugin->env->cfg,
-                                            "datacache-postgres",
-                                            "datacache-",
-                                            NULL,
-                                            ps);
+  if (GNUNET_OK !=
+      GNUNET_PQ_run_sql (pq,
+                         "datacache-"))
+  {
+    plugin->ready = false;
+    return;
+  }
+  if (GNUNET_OK !=
+      GNUNET_PQ_prepare_statements (pq,
+                                    ps))
+  {
+    plugin->ready = false;
+    return;
+  }
+  plugin->ready = true;
+}
+
+
+/**
+ * @brief Get a database handle
+ *
+ * @param plugin global context
+ * @return #GNUNET_OK on success, #GNUNET_SYSERR on error
+ */
+static enum GNUNET_GenericReturnValue
+init_connection (struct Plugin *plugin)
+{
+  plugin->dbh = GNUNET_PQ_init (plugin->env->cfg,
+                                "datacache-postgres",
+                                &reconnect_setup,
+                                plugin);
   if (NULL == plugin->dbh)
     return GNUNET_SYSERR;
+  if (! plugin->ready)
+    return GNUNET_NO;
   return GNUNET_OK;
 }
 

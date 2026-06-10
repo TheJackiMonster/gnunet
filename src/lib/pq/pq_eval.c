@@ -65,7 +65,7 @@ GNUNET_PQ_eval_result (struct GNUNET_PQ_Context *db,
                        "Database connection failed during query `%s': %d (reconnecting)\n",
                        statement_name,
                        status);
-      GNUNET_PQ_reconnect (db);
+      GNUNET_PQ_reconnect_ (db);
       return GNUNET_DB_STATUS_SOFT_ERROR;
     }
 

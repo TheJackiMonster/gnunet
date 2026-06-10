@@ -43,20 +43,26 @@ struct Plugin
    * Postgres database handle.
    */
   struct GNUNET_PQ_Context *dbh;
+
+  /**
+   * Set to true if the DB is ready for action.
+   */
+  bool ready;
 };
 
 
 /**
- * Initialize the database connections and associated
- * data structures (create tables and indices
- * as needed as well).
+ * Function called whenever we reconnect to the DB. Sets up the
+ * options, possibly the tables and the prepared statements.
  *
- * @param plugin the plugin context (state for this module)
- * @return #GNUNET_OK on success
+ * @param cls the `struct Plugin`
+ * @param pq database handle
  */
-static enum GNUNET_GenericReturnValue
-database_setup (struct Plugin *plugin)
+static void
+reconnect_setup (void *cls,
+                 struct GNUNET_PQ_Context *pq)
 {
+  struct Plugin *plugin = cls;
   struct GNUNET_PQ_PreparedStatement ps[] = {
     GNUNET_PQ_make_prepare ("cache_block",
                             "INSERT INTO namecache.ns096blocks"
@@ -77,13 +83,43 @@ database_setup (struct Plugin *plugin)
     GNUNET_PQ_PREPARED_STATEMENT_END
   };
 
-  plugin->dbh = GNUNET_PQ_connect_with_cfg (plugin->cfg,
-                                            "namecache-postgres",
-                                            "namecache-",
-                                            NULL,
-                                            ps);
+  if (GNUNET_OK !=
+      GNUNET_PQ_run_sql (pq,
+                         "namecache-"))
+  {
+    plugin->ready = false;
+    return;
+  }
+  if (GNUNET_OK !=
+      GNUNET_PQ_prepare_statements (pq,
+                                    ps))
+  {
+    plugin->ready = false;
+    return;
+  }
+  plugin->ready = true;
+}
+
+
+/**
+ * Initialize the database connections and associated
+ * data structures (create tables and indices
+ * as needed as well).
+ *
+ * @param plugin the plugin context (state for this module)
+ * @return #GNUNET_OK on success
+ */
+static enum GNUNET_GenericReturnValue
+database_setup (struct Plugin *plugin)
+{
+  plugin->dbh = GNUNET_PQ_init (plugin->cfg,
+                                "namecache-postgres",
+                                &reconnect_setup,
+                                plugin);
   if (NULL == plugin->dbh)
     return GNUNET_SYSERR;
+  if (! plugin->ready)
+    return GNUNET_NO;
   return GNUNET_OK;
 }
 
@@ -278,9 +314,12 @@ libgnunet_plugin_namecache_postgres_init (void *cls)
 
   if (NULL != plugin.cfg)
     return NULL;                /* can only initialize once! */
-  memset (&plugin, 0, sizeof(struct Plugin));
+  memset (&plugin,
+          0,
+          sizeof(struct Plugin));
   plugin.cfg = cfg;
-  if (GNUNET_OK != database_setup (&plugin))
+  if (GNUNET_OK !=
+      database_setup (&plugin))
   {
     database_shutdown (&plugin);
     return NULL;

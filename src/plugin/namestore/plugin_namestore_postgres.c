@@ -55,6 +55,23 @@ struct Plugin
 
 
 /**
+ * Function called whenever we (re) connect to @a db.
+ * Initializes the schema.
+ *
+ * @param cls NULL
+ * @param db database handle
+ */
+static void
+reconnect_cb (void *cls,
+              struct GNUNET_PQ_Context *db)
+{
+  GNUNET_break (GNUNET_OK !=
+                GNUNET_PQ_run_sql (db,
+                                   "namestore-"));
+}
+
+
+/**
  * Initialize the database connections and associated data structures (create
  * tables and indices as needed as well).
  *
@@ -67,11 +84,10 @@ namestore_postgres_create_tables (void *cls)
   struct Plugin *plugin = cls;
   struct GNUNET_PQ_Context *dbh;
 
-  dbh = GNUNET_PQ_connect_with_cfg (plugin->cfg,
-                                    "namestore-postgres",
-                                    "namestore-",
-                                    NULL,
-                                    NULL);
+  dbh = GNUNET_PQ_init (plugin->cfg,
+                        "namestore-postgres",
+                        &reconnect_cb,
+                        NULL);
   if (NULL == dbh)
     return GNUNET_SYSERR;
   GNUNET_PQ_disconnect (dbh);
@@ -92,11 +108,10 @@ namestore_postgres_drop_tables (void *cls)
   struct GNUNET_PQ_Context *dbh;
   enum GNUNET_GenericReturnValue ret;
 
-  dbh = GNUNET_PQ_connect_with_cfg (plugin->cfg,
-                                    "namestore-postgres",
-                                    NULL,
-                                    NULL,
-                                    NULL);
+  dbh = GNUNET_PQ_init (plugin->cfg,
+                        "namestore-postgres",
+                        NULL,
+                        NULL);
   if (NULL == dbh)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
@@ -113,59 +128,100 @@ namestore_postgres_drop_tables (void *cls)
 static enum GNUNET_GenericReturnValue
 database_prepare (struct Plugin *plugin)
 {
-  enum GNUNET_GenericReturnValue ret;
+  return (plugin->ready) ? GNUNET_OK : GNUNET_SYSERR;
+}
 
-  if (plugin->ready)
-    return GNUNET_OK;
+
+/**
+ * Function called whenever we reconnect to the DB. Sets up the
+ * options, possibly the tables and the prepared statements.
+ *
+ * @param cls the `struct Plugin`
+ * @param pq database handle
+ */
+static void
+reconnect_setup (void *cls,
+                 struct GNUNET_PQ_Context *pq)
+{
+  struct Plugin *plugin = cls;
+  struct GNUNET_PQ_ExecuteStatement ess[] = {
+    GNUNET_PQ_make_try_execute ("SET synchronous_commit TO off"),
+    GNUNET_PQ_EXECUTE_STATEMENT_END
+  };
+  struct GNUNET_PQ_PreparedStatement ps[] = {
+    GNUNET_PQ_make_prepare ("store_records",
+                            "INSERT INTO namestore.ns098records"
+                            " (zone_private_key, pkey, rvalue, record_count, record_data, label, editor_hint)"
+                            " VALUES ($1, $2, $3, $4, $5, $6, '')"
+                            " ON CONFLICT ON CONSTRAINT zl"
+                            " DO UPDATE"
+                            "    SET pkey=$2,rvalue=$3,record_count=$4,record_data=$5"
+                            "    WHERE ns098records.zone_private_key = $1"
+                            "          AND ns098records.label = $6"),
+    GNUNET_PQ_make_prepare ("delete_records",
+                            "DELETE FROM namestore.ns098records "
+                            "WHERE zone_private_key=$1 AND label=$2"),
+    GNUNET_PQ_make_prepare ("zone_to_name",
+                            "SELECT seq,record_count,record_data,label,editor_hint FROM namestore.ns098records"
+                            " WHERE zone_private_key=$1 AND pkey=$2"),
+    GNUNET_PQ_make_prepare ("iterate_zone",
+                            "SELECT seq,record_count,record_data,label,editor_hint FROM namestore.ns098records "
+                            "WHERE zone_private_key=$1 AND seq > $2 ORDER BY seq ASC LIMIT $3"),
+    GNUNET_PQ_make_prepare ("iterate_all_zones",
+                            "SELECT seq,record_count,record_data,label,editor_hint,zone_private_key"
+                            " FROM namestore.ns098records WHERE seq > $1 ORDER BY seq ASC LIMIT $2")
+    ,
+    GNUNET_PQ_make_prepare ("lookup_label",
+                            "SELECT seq,record_count,record_data,label,editor_hint "
+                            "FROM namestore.ns098records WHERE zone_private_key=$1 AND label=$2"),
+    GNUNET_PQ_make_prepare ("edit_set",
+                            "UPDATE namestore.ns098records x"
+                            " SET editor_hint=$3"
+                            " FROM ("
+                            " SELECT * FROM namestore.ns098records"
+                            " WHERE ns098records.zone_private_key=$1 AND ns098records.label=$2 FOR UPDATE) y"
+                            " WHERE x.zone_private_key = y.zone_private_key AND"
+                            " x.label = y.label"
+                            " RETURNING x.seq,x.record_count,x.record_data,x.label,y.editor_hint "),
+    GNUNET_PQ_make_prepare ("clear_editor_hint",
+                            "UPDATE namestore.ns098records"
+                            " SET editor_hint=$4"
+                            " WHERE zone_private_key=$1 AND label=$2 AND editor_hint=$3"),
+    GNUNET_PQ_PREPARED_STATEMENT_END
+  };
+
+  if (GNUNET_YES ==
+      GNUNET_CONFIGURATION_get_value_yesno (plugin->cfg,
+                                            "namestore-postgres",
+                                            "ASYNC_COMMIT"))
   {
-    struct GNUNET_PQ_PreparedStatement ps[] = {
-      GNUNET_PQ_make_prepare ("store_records",
-                              "INSERT INTO namestore.ns098records"
-                              " (zone_private_key, pkey, rvalue, record_count, record_data, label, editor_hint)"
-                              " VALUES ($1, $2, $3, $4, $5, $6, '')"
-                              " ON CONFLICT ON CONSTRAINT zl"
-                              " DO UPDATE"
-                              "    SET pkey=$2,rvalue=$3,record_count=$4,record_data=$5"
-                              "    WHERE ns098records.zone_private_key = $1"
-                              "          AND ns098records.label = $6"),
-      GNUNET_PQ_make_prepare ("delete_records",
-                              "DELETE FROM namestore.ns098records "
-                              "WHERE zone_private_key=$1 AND label=$2"),
-      GNUNET_PQ_make_prepare ("zone_to_name",
-                              "SELECT seq,record_count,record_data,label,editor_hint FROM namestore.ns098records"
-                              " WHERE zone_private_key=$1 AND pkey=$2"),
-      GNUNET_PQ_make_prepare ("iterate_zone",
-                              "SELECT seq,record_count,record_data,label,editor_hint FROM namestore.ns098records "
-                              "WHERE zone_private_key=$1 AND seq > $2 ORDER BY seq ASC LIMIT $3"),
-      GNUNET_PQ_make_prepare ("iterate_all_zones",
-                              "SELECT seq,record_count,record_data,label,editor_hint,zone_private_key"
-                              " FROM namestore.ns098records WHERE seq > $1 ORDER BY seq ASC LIMIT $2"),
-      GNUNET_PQ_make_prepare ("lookup_label",
-                              "SELECT seq,record_count,record_data,label,editor_hint "
-                              "FROM namestore.ns098records WHERE zone_private_key=$1 AND label=$2"),
-      GNUNET_PQ_make_prepare ("edit_set",
-                              "UPDATE namestore.ns098records x"
-                              " SET editor_hint=$3"
-                              " FROM ("
-                              " SELECT * FROM namestore.ns098records"
-                              " WHERE ns098records.zone_private_key=$1 AND ns098records.label=$2 FOR UPDATE) y"
-                              " WHERE x.zone_private_key = y.zone_private_key AND"
-                              " x.label = y.label"
-                              " RETURNING x.seq,x.record_count,x.record_data,x.label,y.editor_hint "),
-      GNUNET_PQ_make_prepare ("clear_editor_hint",
-                              "UPDATE namestore.ns098records"
-                              " SET editor_hint=$4"
-                              " WHERE zone_private_key=$1 AND label=$2 AND editor_hint=$3"),
-      GNUNET_PQ_PREPARED_STATEMENT_END
-    };
-
-    ret = GNUNET_PQ_prepare_statements (plugin->dbh,
-                                        ps);
+    GNUNET_break (GNUNET_OK ==
+                  GNUNET_PQ_exec_statements (pq,
+                                             ess));
   }
-  if (GNUNET_OK != ret)
-    return ret;
+
+  if (GNUNET_YES ==
+      GNUNET_CONFIGURATION_get_value_yesno (plugin->cfg,
+                                            "namestore-postgres",
+                                            "INIT_ON_CONNECT"))
+  {
+    if (GNUNET_OK !=
+        namestore_postgres_create_tables (plugin))
+    {
+      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                  "Failed to create tables\n");
+      plugin->ready = false;
+      return;
+    }
+  }
+  if (GNUNET_OK !=
+      GNUNET_PQ_prepare_statements (pq,
+                                    ps))
+  {
+    plugin->ready = false;
+    return;
+  }
   plugin->ready = true;
-  return GNUNET_OK;
 }
 
 
@@ -180,40 +236,14 @@ database_prepare (struct Plugin *plugin)
 static enum GNUNET_GenericReturnValue
 database_connect (struct Plugin *plugin)
 {
-  struct GNUNET_PQ_ExecuteStatement ess[] = {
-    GNUNET_PQ_make_try_execute ("SET synchronous_commit TO off"),
-    GNUNET_PQ_EXECUTE_STATEMENT_END
-  };
-  struct GNUNET_PQ_ExecuteStatement *es;
-
-  if (GNUNET_YES ==
-      GNUNET_CONFIGURATION_get_value_yesno (plugin->cfg,
-                                            "namestore-postgres",
-                                            "ASYNC_COMMIT"))
-    es = &ess[0];
-  else
-    es = &ess[1];
-
-  if (GNUNET_YES ==
-      GNUNET_CONFIGURATION_get_value_yesno (plugin->cfg,
-                                            "namestore-postgres",
-                                            "INIT_ON_CONNECT"))
-  {
-    if (GNUNET_OK !=
-        namestore_postgres_create_tables (plugin))
-    {
-      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                  "Failed to create tables\n");
-      return GNUNET_SYSERR;
-    }
-  }
-  plugin->dbh = GNUNET_PQ_connect_with_cfg (plugin->cfg,
-                                            "namestore-postgres",
-                                            NULL,
-                                            es,
-                                            NULL);
+  plugin->dbh = GNUNET_PQ_init (plugin->cfg,
+                                "namestore-postgres",
+                                &reconnect_setup,
+                                plugin);
   if (NULL == plugin->dbh)
     return GNUNET_SYSERR;
+  if (! plugin->ready)
+    return GNUNET_NO;
   return GNUNET_OK;
 }
 
@@ -230,12 +260,12 @@ database_connect (struct Plugin *plugin)
  * @return #GNUNET_OK on success, else #GNUNET_SYSERR
  */
 static enum GNUNET_GenericReturnValue
-namestore_postgres_store_records (void *cls,
-                                  const struct
-                                  GNUNET_CRYPTO_BlindablePrivateKey *zone_key,
-                                  const char *label,
-                                  unsigned int rd_count,
-                                  const struct GNUNET_GNSRECORD_Data *rd)
+namestore_postgres_store_records (
+  void *cls,
+  const struct GNUNET_CRYPTO_BlindablePrivateKey *zone_key,
+  const char *label,
+  unsigned int rd_count,
+  const struct GNUNET_GNSRECORD_Data *rd)
 {
   struct Plugin *plugin = cls;
   struct GNUNET_CRYPTO_BlindablePublicKey pkey;

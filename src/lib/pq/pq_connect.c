@@ -123,6 +123,51 @@ prepare_get_oid_by_name (struct GNUNET_PQ_Context *db)
 
 
 /**
+ * Check if the "_v" versioning schema exists (and cache
+ * the result in @e db).
+ *
+ * @param[in,out] db connection to check
+ * @return #GNUNET_OK if versioning is OK
+ *         #GNUNET_NO if it is not loaded
+ *         #GNUNET_SYSERR if we encountered an error
+ */
+static enum GNUNET_GenericReturnValue
+check_versioning_ok (struct GNUNET_PQ_Context *db)
+{
+  PGresult *res;
+  ExecStatusType est;
+
+  if (GNUNET_OK == db->versioning_ok)
+    return GNUNET_OK;
+  if (GNUNET_NO == db->versioning_ok)
+    return GNUNET_NO;
+  res = PQexec (db->conn,
+                "SELECT"
+                " schema_name"
+                " FROM information_schema.schemata"
+                " WHERE schema_name='_v';");
+  est = PQresultStatus (res);
+  if ( (PGRES_COMMAND_OK != est) &&
+       (PGRES_TUPLES_OK != est) )
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "Failed to run statement to check versioning schema. Bad!\n");
+    PQclear (res);
+    return GNUNET_SYSERR;
+  }
+  if (0 == PQntuples (res))
+  {
+    PQclear (res);
+    db->versioning_ok = GNUNET_NO;
+    return GNUNET_NO;
+  }
+  PQclear (res);
+  db->versioning_ok = GNUNET_OK;
+  return GNUNET_OK;
+}
+
+
+/**
  * Check if the patch with @a patch_number from the given
  * @a load_path was already applied on the @a db.
  *
@@ -142,6 +187,9 @@ check_patch_applied (struct GNUNET_PQ_Context *db,
   size_t slen = strlen (load_path) + 10;
   char patch_name[slen];
 
+  if (GNUNET_OK !=
+      check_versioning_ok (db))
+    return GNUNET_SYSERR; /* no versioning, cannot check */
   load_path_suffix = strrchr (load_path,
                               '/');
   if (NULL == load_path_suffix)
@@ -274,6 +322,7 @@ GNUNET_PQ_connect2 (const char *config_str,
       plen++;
 
   db = GNUNET_new (struct GNUNET_PQ_Context);
+  db->versioning_ok = GNUNET_SYSERR;
   db->flags = flags;
   db->config_str = GNUNET_strdup (config_str);
   if (NULL != load_path)
@@ -298,7 +347,7 @@ GNUNET_PQ_connect2 (const char *config_str,
   }
   db->channel_map = GNUNET_CONTAINER_multishortmap_create (16,
                                                            GNUNET_YES);
-  GNUNET_PQ_reconnect (db);
+  GNUNET_PQ_reconnect_ (db);
   if (NULL == db->conn)
   {
     GNUNET_CONTAINER_multishortmap_destroy (db->channel_map);
@@ -380,6 +429,8 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
     GNUNET_free (fn);
     return GNUNET_SYSERR;
   }
+  /* might have loaded versioning, assume uncertainty */
+  db->versioning_ok = GNUNET_SYSERR;
   GNUNET_free (fn);
   return GNUNET_OK;
 }
@@ -442,7 +493,7 @@ GNUNET_PQ_reconnect_if_down (struct GNUNET_PQ_Context *db)
     return;
   if (CONNECTION_BAD != PQstatus (db->conn))
     return;
-  GNUNET_PQ_reconnect (db);
+  GNUNET_PQ_reconnect_ (db);
 }
 
 
@@ -548,11 +599,12 @@ load_initial_oids (struct GNUNET_PQ_Context *db)
 
 
 void
-GNUNET_PQ_reconnect (struct GNUNET_PQ_Context *db)
+GNUNET_PQ_reconnect_ (struct GNUNET_PQ_Context *db)
 {
   GNUNET_PQ_event_reconnect_ (db,
                               -1);
   reset_connection (db);
+  db->versioning_ok = GNUNET_SYSERR; /* new connection, new game */
   db->conn = PQconnectdb (db->config_str);
   if ( (NULL == db->conn) ||
        (CONNECTION_OK != PQstatus (db->conn)) )
@@ -573,32 +625,22 @@ GNUNET_PQ_reconnect (struct GNUNET_PQ_Context *db)
   PQsetNoticeProcessor (db->conn,
                         &pq_notice_processor_cb,
                         db);
+  if (NULL != db->rc)
+    db->rc (db->rc_cls,
+            db);
   if ( (NULL != db->load_path) &&
        (NULL != db->auto_suffix) )
   {
-    PGresult *res;
-    ExecStatusType est;
+    enum GNUNET_GenericReturnValue ret;
 
-    res = PQexec (db->conn,
-                  "SELECT"
-                  " schema_name"
-                  " FROM information_schema.schemata"
-                  " WHERE schema_name='_v';");
-    est = PQresultStatus (res);
-    if ( (PGRES_COMMAND_OK != est) &&
-         (PGRES_TUPLES_OK != est) )
+    ret = check_versioning_ok (db);
+    if (GNUNET_SYSERR == ret)
     {
-      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                  "Failed to run statement to check versioning schema. Bad!\n");
-      PQclear (res);
       reset_connection (db);
       return;
     }
-    if (0 == PQntuples (res))
+    if (GNUNET_NO == ret)
     {
-      enum GNUNET_GenericReturnValue ret;
-
-      PQclear (res);
       if (0 != (db->flags & GNUNET_PQ_FLAG_DROP))
       {
         GNUNET_log (GNUNET_ERROR_TYPE_INFO,
@@ -622,10 +664,6 @@ GNUNET_PQ_reconnect (struct GNUNET_PQ_Context *db)
         reset_connection (db);
         return;
       }
-    }
-    else
-    {
-      PQclear (res);
     }
   }
 
@@ -746,6 +784,40 @@ GNUNET_PQ_connect_with_cfg2 (const struct GNUNET_CONFIGURATION_Handle *cfg,
                            flags);
   GNUNET_free (load_path);
   GNUNET_free (conninfo);
+  return db;
+}
+
+
+struct GNUNET_PQ_Context *
+GNUNET_PQ_init (const struct GNUNET_CONFIGURATION_Handle *cfg,
+                const char *section,
+                GNUNET_PQ_ReconnectCallback rc,
+                GNUNET_PQ_RECONNECT_CALLBACK_CLOSURE *rc_cls)
+{
+  struct GNUNET_PQ_Context *db;
+  char *conninfo;
+
+  if (GNUNET_OK !=
+      GNUNET_CONFIGURATION_get_value_string (cfg,
+                                             section,
+                                             "CONFIG",
+                                             &conninfo))
+    conninfo = GNUNET_strdup ("");
+  db = GNUNET_new (struct GNUNET_PQ_Context);
+  db->versioning_ok = GNUNET_SYSERR;
+  db->config_str = conninfo;
+  db->rc = rc;
+  db->rc_cls = rc_cls;
+  db->channel_map = GNUNET_CONTAINER_multishortmap_create (16,
+                                                           true);
+  GNUNET_PQ_reconnect_ (db);
+  if (NULL == db->conn)
+  {
+    GNUNET_CONTAINER_multishortmap_destroy (db->channel_map);
+    GNUNET_free (db->config_str);
+    GNUNET_free (db);
+    return NULL;
+  }
   return db;
 }
 

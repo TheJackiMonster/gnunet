@@ -1698,6 +1698,9 @@ GNUNET_PQ_connect_with_cfg2 (const struct GNUNET_CONFIGURATION_Handle *cfg,
                              const struct GNUNET_PQ_PreparedStatement *ps,
                              enum GNUNET_PQ_Options flags);
 
+#ifndef GNUNET_PQ_RECONNECT_CALLBACK_CLOSURE
+#define GNUNET_PQ_RECONNECT_CALLBACK_CLOSURE void
+#endif
 
 /**
  * Function called each time we connect or reconnect to the
@@ -1708,7 +1711,7 @@ GNUNET_PQ_connect_with_cfg2 (const struct GNUNET_CONFIGURATION_Handle *cfg,
  * @param pq database connection handle
  */
 typedef void
-(*GNUNET_PQ_ReconnectCallback) (void *cls,
+(*GNUNET_PQ_ReconnectCallback) (GNUNET_PQ_RECONNECT_CALLBACK_CLOSURE *cls,
                                 struct GNUNET_PQ_Context *pq);
 
 
@@ -1730,27 +1733,16 @@ struct GNUNET_PQ_Context *
 GNUNET_PQ_init (const struct GNUNET_CONFIGURATION_Handle *cfg,
                 const char *section,
                 GNUNET_PQ_ReconnectCallback rc,
-                void *rc_cls);
+                GNUNET_PQ_RECONNECT_CALLBACK_CLOSURE *rc_cls);
 
 
 /**
  * Reinitialize the database @a db if the connection is down.
  *
- * @param db database connection to reinitialize
- * @deprecated
+ * @param[in,out] db database connection to reinitialize
  */
 void
 GNUNET_PQ_reconnect_if_down (struct GNUNET_PQ_Context *db);
-
-
-/**
- * Reinitialize the database @a db.
- *
- * @param db database connection to reinitialize
- * @deprecated
- */
-void
-GNUNET_PQ_reconnect (struct GNUNET_PQ_Context *db);
 
 
 /**
@@ -1759,7 +1751,7 @@ GNUNET_PQ_reconnect (struct GNUNET_PQ_Context *db);
  * the "load_path" and ".sql" is appended to construct
  * the full filename.
  *
- * @param db database context to use
+ * @param[in,out] db database context to use
  * @param buf filename infix (!) with the SQL code to run
  * @return #GNUNET_OK on success
  *         #GNUNET_NO if patch @a buf does not exist

@@ -40,6 +40,16 @@ struct GNUNET_PQ_Context
   PGconn *conn;
 
   /**
+   * Function to call whenever we needed to reconnect @e conn.
+   */
+  GNUNET_PQ_ReconnectCallback rc;
+
+  /**
+   * Closure for @e rc.
+   */
+  GNUNET_PQ_RECONNECT_CALLBACK_CLOSURE *rc_cls;
+
+  /**
    * Statements to execute upon connection.
    */
   struct GNUNET_PQ_ExecuteStatement *es;
@@ -99,6 +109,13 @@ struct GNUNET_PQ_Context
    * How fast should we resubscribe again?
    */
   struct GNUNET_TIME_Relative resubscribe_backoff;
+
+  /**
+   * Set to #GNUNET_OK if versioning schema is properly setup,
+   * #GNUNET_NO if it is definitively not setup,
+   * #GNUNET_SYSERR if we do not know.
+   */
+  enum GNUNET_GenericReturnValue versioning_ok;
 
   /**
    * Flags controlling the connection.
@@ -171,6 +188,16 @@ struct pq_array_header
   uint32_t dim;        /* size of the array */
   uint32_t lbound;     /* index value of first element in the db (default: 1). */
 } __attribute__((packed));
+
+
+/**
+ * Reinitialize the database @a db.
+ *
+ * @param db database connection to reinitialize
+ * @deprecated
+ */
+void
+GNUNET_PQ_reconnect_ (struct GNUNET_PQ_Context *db);
 
 
 /**

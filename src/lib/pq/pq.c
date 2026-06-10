@@ -111,7 +111,7 @@ GNUNET_PQ_exec_prepared (struct GNUNET_PQ_Context *db,
                        "pq",
                        "Database disconnected on SQL statement `%s' (reconnecting)\n",
                        name);
-      GNUNET_PQ_reconnect (db);
+      GNUNET_PQ_reconnect_ (db);
       res = NULL;
     }
 

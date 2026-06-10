@@ -201,7 +201,7 @@ GNUNET_PQ_event_do_poll (struct GNUNET_PQ_Context *db)
                 PQerrorMessage (db->conn));
     if (CONNECTION_BAD != PQstatus (db->conn))
       return;
-    GNUNET_PQ_reconnect (db);
+    GNUNET_PQ_reconnect_ (db);
     return;
   }
   while (NULL != (n = PQnotifies (db->conn)))
@@ -275,11 +275,11 @@ do_scheduler_notify (void *cls)
 
   db->event_task = NULL;
   if (NULL == db->rfd)
-    GNUNET_PQ_reconnect (db);
+    GNUNET_PQ_reconnect_ (db);
   GNUNET_PQ_event_do_poll (db);
   if (NULL != db->event_task)
   {
-    /* GNUNET_PQ_reconnect() above could have actually
+    /* GNUNET_PQ_reconnect_() above could have actually
        created another event_task, stop it */
     GNUNET_SCHEDULER_cancel (db->event_task);
     db->event_task = NULL;
