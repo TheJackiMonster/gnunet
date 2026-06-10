@@ -1735,6 +1735,17 @@ GNUNET_PQ_init (const struct GNUNET_CONFIGURATION_Handle *cfg,
                 GNUNET_PQ_ReconnectCallback rc,
                 GNUNET_PQ_RECONNECT_CALLBACK_CLOSURE *rc_cls);
 
+/**
+ * Setup database versioning.
+ *
+ * @param[in,out] db database to load versioning for
+ * @return #GNUNET_OK on success
+ *         #GNUNET_NO if it was already loaded
+ *         #GNUNET_SYSERR on failure
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_PQ_load_versioning (struct GNUNET_PQ_Context *db);
+
 
 /**
  * Reinitialize the database @a db if the connection is down.

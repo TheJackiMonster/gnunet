@@ -159,6 +159,8 @@ check_versioning_ok (struct GNUNET_PQ_Context *db)
   {
     PQclear (res);
     db->versioning_ok = GNUNET_NO;
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "_v schema not found\n");
     return GNUNET_NO;
   }
   PQclear (res);
@@ -189,7 +191,10 @@ check_patch_applied (struct GNUNET_PQ_Context *db,
 
   if (GNUNET_OK !=
       check_versioning_ok (db))
+  {
+    GNUNET_break (0);
     return GNUNET_SYSERR; /* no versioning, cannot check */
+  }
   load_path_suffix = strrchr (load_path,
                               '/');
   if (NULL == load_path_suffix)
@@ -648,19 +653,9 @@ GNUNET_PQ_reconnect_ (struct GNUNET_PQ_Context *db)
         reset_connection (db);
         return;
       }
-      ret = GNUNET_PQ_exec_sql (db,
-                                "versioning");
-      if (GNUNET_NO == ret)
+      if (GNUNET_OK !=
+          GNUNET_PQ_load_versioning (db))
       {
-        GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                    "Failed to find SQL file to load database versioning logic\n");
-        reset_connection (db);
-        return;
-      }
-      if (GNUNET_SYSERR == ret)
-      {
-        GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                    "Failed to run SQL logic to setup database versioning logic\n");
         reset_connection (db);
         return;
       }
@@ -720,6 +715,34 @@ GNUNET_PQ_reconnect_ (struct GNUNET_PQ_Context *db)
   }
   GNUNET_PQ_event_reconnect_ (db,
                               PQsocket (db->conn));
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_PQ_load_versioning (struct GNUNET_PQ_Context *db)
+{
+  enum GNUNET_GenericReturnValue ret;
+
+  ret = check_versioning_ok (db);
+  if (GNUNET_SYSERR == ret)
+    return GNUNET_SYSERR;
+  if (GNUNET_YES == ret)
+    return GNUNET_NO; /* already setup */
+  ret = GNUNET_PQ_exec_sql (db,
+                            "versioning");
+  if (GNUNET_NO == ret)
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "Failed to find SQL file to load database versioning logic\n");
+    return GNUNET_SYSERR;
+  }
+  if (GNUNET_SYSERR == ret)
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "Failed to run SQL logic to setup database versioning logic\n");
+    return GNUNET_SYSERR;
+  }
+  return GNUNET_OK;
 }
 
 
@@ -796,6 +819,7 @@ GNUNET_PQ_init (const struct GNUNET_CONFIGURATION_Handle *cfg,
 {
   struct GNUNET_PQ_Context *db;
   char *conninfo;
+  char *load_path;
 
   if (GNUNET_OK !=
       GNUNET_CONFIGURATION_get_value_string (cfg,
@@ -803,9 +827,21 @@ GNUNET_PQ_init (const struct GNUNET_CONFIGURATION_Handle *cfg,
                                              "CONFIG",
                                              &conninfo))
     conninfo = GNUNET_strdup ("");
+  load_path = NULL;
+  if (GNUNET_OK !=
+      GNUNET_CONFIGURATION_get_value_filename (cfg,
+                                               section,
+                                               "SQL_DIR",
+                                               &load_path))
+  {
+    GNUNET_log_config_missing (GNUNET_ERROR_TYPE_INFO,
+                               section,
+                               "SQL_DIR");
+  }
   db = GNUNET_new (struct GNUNET_PQ_Context);
   db->versioning_ok = GNUNET_SYSERR;
   db->config_str = conninfo;
+  db->load_path = load_path;
   db->rc = rc;
   db->rc_cls = rc_cls;
   db->channel_map = GNUNET_CONTAINER_multishortmap_create (16,

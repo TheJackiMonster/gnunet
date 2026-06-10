@@ -883,30 +883,18 @@ event_end (void *cls)
  * @return 0 on success, 1 on error
  */
 static int
-run_struct_arrays_with_nulls (struct GNUNET_PQ_Context *db)
+run_struct_arrays_with_nulls (struct GNUNET_PQ_Context *db_)
 {
   /* Sample fixed-size data using GNUNET_HashCode */
   struct GNUNET_HashCode hash1;
   struct GNUNET_HashCode hash2;
   struct GNUNET_HashCode hash3;
-
-  /* Initialize hashes with test data */
-  memset (&hash1, 0x11, sizeof(hash1));
-  memset (&hash2, 0x22, sizeof(hash2));
-  memset (&hash3, 0x33, sizeof(hash3));
-
-  /* Make them distinguishable */
-  hash1.bits[0] = 0xDEADBEEF;
-  hash2.bits[0] = 0xCAFEBABE;
-  hash3.bits[0] = 0xFEEDFACE;
-
   /* Sample variable-size structs (we only use the .data part) */
   struct var_size_data
   {
     uint32_t size;
     const char *data;
   };
-
   struct var_size_data var1 = {
     .size = 5,
     .data = "short"
@@ -1001,6 +989,16 @@ run_struct_arrays_with_nulls (struct GNUNET_PQ_Context *db)
     {0},
   };
 
+  /* Initialize hashes with test data */
+  memset (&hash1, 0x11, sizeof(hash1));
+  memset (&hash2, 0x22, sizeof(hash2));
+  memset (&hash3, 0x33, sizeof(hash3));
+
+  /* Make them distinguishable */
+  hash1.bits[0] = 0xDEADBEEF;
+  hash2.bits[0] = 0xCAFEBABE;
+  hash3.bits[0] = 0xFEEDFACE;
+
   for (uint32_t idx = 0; test_cases[idx].id != 0; idx++)
   {
     struct test_case_struct *tc = &test_cases[idx];
@@ -1043,18 +1041,18 @@ run_struct_arrays_with_nulls (struct GNUNET_PQ_Context *db)
           tc->num,
           (const void **) fixed_bytes,
           sizeof(struct GNUNET_HashCode),
-          db),
+          db_),
         tc->num == 0
            ? GNUNET_PQ_query_param_null ()
            : GNUNET_PQ_query_param_array_ptrs_bytes (
           tc->num,
           (const void **) var_bytes,
           var_sizes,
-          db),
+          db_),
         GNUNET_PQ_query_param_end
       };
 
-      PGresult *result = GNUNET_PQ_exec_prepared (db,
+      PGresult *result = GNUNET_PQ_exec_prepared (db_,
                                                   "test_insert_struct_arrays_nulls",
                                                   params_insert);
 
@@ -1084,7 +1082,7 @@ run_struct_arrays_with_nulls (struct GNUNET_PQ_Context *db)
       struct GNUNET_PQ_ResultSpec result_spec[] = {
         GNUNET_PQ_result_spec_allow_null (
           GNUNET_PQ_result_spec_array_allow_nulls (
-            GNUNET_PQ_result_spec_array_fixed_size (db,
+            GNUNET_PQ_result_spec_array_fixed_size (db_,
                                                     "arr_fixed_bytes",
                                                     sizeof(struct
                                                            GNUNET_HashCode),
@@ -1094,7 +1092,7 @@ run_struct_arrays_with_nulls (struct GNUNET_PQ_Context *db)
           &no_fixed),
         GNUNET_PQ_result_spec_allow_null (
           GNUNET_PQ_result_spec_array_allow_nulls (
-            GNUNET_PQ_result_spec_array_variable_size (db,
+            GNUNET_PQ_result_spec_array_variable_size (db_,
                                                        "arr_var_bytes",
                                                        &num_var_res,
                                                        &sizes_var_res,
@@ -1105,7 +1103,7 @@ run_struct_arrays_with_nulls (struct GNUNET_PQ_Context *db)
       };
 
       qs = GNUNET_PQ_eval_prepared_singleton_select (
-        db,
+        db_,
         "test_select_struct_arrays_nulls",
         params_select,
         result_spec);
@@ -1270,7 +1268,7 @@ run_struct_arrays_with_nulls (struct GNUNET_PQ_Context *db)
  * @return 0 on success, 1 on error
  */
 static int
-run_time_arrays_with_nulls (struct GNUNET_PQ_Context *db)
+run_time_arrays_with_nulls (struct GNUNET_PQ_Context *db_)
 {
   /* Sample time values for testing */
   struct GNUNET_TIME_Absolute abs1 = {.abs_value_us = 1000000};
@@ -1360,17 +1358,17 @@ run_time_arrays_with_nulls (struct GNUNET_PQ_Context *db)
         GNUNET_PQ_query_param_uint32 (&tc->id),
         GNUNET_PQ_query_param_array_ptrs_abs_time (tc->num,
                                                    tc->abs_time,
-                                                   db),
+                                                   db_),
         GNUNET_PQ_query_param_array_ptrs_rel_time (tc->num,
                                                    tc->rel_time,
-                                                   db),
+                                                   db_),
         GNUNET_PQ_query_param_array_ptrs_timestamp (tc->num,
                                                     tc->timestamp,
-                                                    db),
+                                                    db_),
         GNUNET_PQ_query_param_end
       };
 
-      PGresult *result = GNUNET_PQ_exec_prepared (db,
+      PGresult *result = GNUNET_PQ_exec_prepared (db_,
                                                   "test_insert_time_arrays_nulls",
                                                   params_insert);
 
@@ -1406,19 +1404,19 @@ run_time_arrays_with_nulls (struct GNUNET_PQ_Context *db)
 
       struct GNUNET_PQ_ResultSpec result_spec[] = {
         GNUNET_PQ_result_spec_array_allow_nulls (
-          GNUNET_PQ_result_spec_array_abs_time (db,
+          GNUNET_PQ_result_spec_array_abs_time (db_,
                                                 "arr_abs_time",
                                                 &num_abs_res,
                                                 &arr_abs_res),
           &is_null_abs),
         GNUNET_PQ_result_spec_array_allow_nulls (
-          GNUNET_PQ_result_spec_array_rel_time (db,
+          GNUNET_PQ_result_spec_array_rel_time (db_,
                                                 "arr_rel_time",
                                                 &num_rel_res,
                                                 &arr_rel_res),
           &is_null_rel),
         GNUNET_PQ_result_spec_array_allow_nulls (
-          GNUNET_PQ_result_spec_array_timestamp (db,
+          GNUNET_PQ_result_spec_array_timestamp (db_,
                                                  "arr_timestamp",
                                                  &num_ts_res,
                                                  &arr_ts_res),
@@ -1428,7 +1426,7 @@ run_time_arrays_with_nulls (struct GNUNET_PQ_Context *db)
 
       enum GNUNET_DB_QueryStatus qs =
         GNUNET_PQ_eval_prepared_singleton_select (
-          db,
+          db_,
           "test_select_time_arrays_nulls",
           params_select,
           result_spec);
@@ -1620,13 +1618,12 @@ event_sched_cb (void *cls,
 static void
 sched_tests (void *cls)
 {
-  (void) cls;
   struct GNUNET_DB_EventHeaderP es = {
     .size = htons (sizeof (es)),
     .type = htons (42)
   };
 
-
+  (void) cls;
   tt = GNUNET_SCHEDULER_add_delayed (GNUNET_TIME_UNIT_SECONDS,
                                      &timeout_cb,
                                      NULL);

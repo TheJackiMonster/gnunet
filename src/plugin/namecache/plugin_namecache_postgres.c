@@ -83,6 +83,12 @@ reconnect_setup (void *cls,
     GNUNET_PQ_PREPARED_STATEMENT_END
   };
 
+  if (GNUNET_SYSERR ==
+      GNUNET_PQ_load_versioning (pq))
+  {
+    plugin->ready = false;
+    return;
+  }
   if (GNUNET_OK !=
       GNUNET_PQ_run_sql (pq,
                          "namecache-"))
