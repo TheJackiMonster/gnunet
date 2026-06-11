@@ -25,6 +25,9 @@
 #include "gnunet_util_lib.h"
 #include "gnunet_gnsrecord_lib.h"
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+
 #define ROUNDS 1000
 
 #define RECORDS 5
@@ -84,22 +87,22 @@ run (void *cls,
   expire = GNUNET_TIME_absolute_get ();
   privkey.type = htonl (GNUNET_GNSRECORD_TYPE_PKEY);
   GNUNET_CRYPTO_ecdsa_key_create (&privkey.ecdsa_key);
-  ec = GNUNET_GNSRECORD_encryption_context_setup_owner(&privkey);
+  ec = GNUNET_GNSRECORD_encryption_context_setup_owner (&privkey);
   /* test block creation */
   s_name = "DUMMY.dummy.gnunet";
   s_rd = create_record (RECORDS);
   start_time = GNUNET_TIME_absolute_get ();
   for (unsigned int i = 0; i < ROUNDS; i++)
   {
-    unsigned int rdata_len = GNUNET_GNSRECORD_records_get_size(RECORDS, s_rd);
+    unsigned int rdata_len = GNUNET_GNSRECORD_records_get_size (RECORDS, s_rd);
     unsigned char rdata[rdata_len];
-    GNUNET_GNSRECORD_record_data_to_rdata(RECORDS, s_rd, rdata, rdata_len);
-    GNUNET_assert (GNUNET_OK == ec->seal(ec->cls,
-                                         s_name,
-                                         expire,
-                                         rdata,
-                                         rdata_len,
-                                         &block));
+    GNUNET_GNSRECORD_record_data_to_rdata (RECORDS, s_rd, rdata, rdata_len);
+    GNUNET_assert (GNUNET_OK == ec->seal (ec->cls,
+                                          s_name,
+                                          expire,
+                                          rdata,
+                                          rdata_len,
+                                          &block));
     GNUNET_GNSRECORD_query_from_private_key (&privkey,
                                              s_name,
                                              &query);
@@ -140,5 +143,7 @@ main (int argc, char *argv[])
   return 0;
 }
 
+
+#pragma GCC diagnostic pop
 
 /* end of test_gnsrecord_crypto.c */

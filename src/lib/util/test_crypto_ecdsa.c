@@ -33,6 +33,8 @@
 
 #define PERF GNUNET_YES
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
 static struct GNUNET_CRYPTO_EcdsaPrivateKey key;
 
@@ -278,5 +280,7 @@ main (int argc, char *argv[])
   return 0;
 }
 
+
+#pragma GCC diagnostic pop
 
 /* end of test_crypto_ecdsa.c */

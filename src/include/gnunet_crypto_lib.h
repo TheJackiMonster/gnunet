@@ -1626,6 +1626,7 @@ GNUNET_CRYPTO_kdf_mod_mpi (gcry_mpi_t *r,
  * @param priv the special elligator private key
  * @param pub where to write the public key
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 void
 GNUNET_CRYPTO_ecdsa_key_get_public (
   const struct GNUNET_CRYPTO_EcdsaPrivateKey *priv,
@@ -1674,6 +1675,7 @@ GNUNET_CRYPTO_ecdhe_key_get_public (
  * @param pub key to convert
  * @return string representing @a pub
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 char *
 GNUNET_CRYPTO_ecdsa_public_key_to_string (
   const struct GNUNET_CRYPTO_EcdsaPublicKey *pub);
@@ -1684,6 +1686,7 @@ GNUNET_CRYPTO_ecdsa_public_key_to_string (
  * @param priv key to convert
  * @return string representing @a priv
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 char *
 GNUNET_CRYPTO_ecdsa_private_key_to_string (
   const struct GNUNET_CRYPTO_EcdsaPrivateKey *priv);
@@ -1719,6 +1722,7 @@ GNUNET_CRYPTO_eddsa_public_key_to_string (
  * @param pub where to store the public key
  * @return #GNUNET_OK on success
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_ecdsa_public_key_from_string (
   const char *enc,
@@ -1772,27 +1776,6 @@ GNUNET_CRYPTO_eddsa_public_key_from_string (
  *         we found an existing file, #GNUNET_SYSERR on failure
  */
 enum GNUNET_GenericReturnValue
-GNUNET_CRYPTO_ecdsa_key_from_file (const char *filename,
-                                   int do_create,
-                                   struct GNUNET_CRYPTO_EcdsaPrivateKey *pkey);
-
-
-/**
- * @ingroup crypto
- * @brief Create a new private key by reading it from a file.
- *
- * If the files does not exist and @a do_create is set, creates a new key and
- * write it to the file.
- *
- * If the contents of the file are invalid, an error is returned.
- *
- * @param filename name of file to use to store the key
- * @param do_create should a file be created?
- * @param[out] pkey set to the private key from @a filename on success
- * @return #GNUNET_OK on success, #GNUNET_NO if @a do_create was set but
- *         we found an existing file, #GNUNET_SYSERR on failure
- */
-enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_eddsa_key_from_file (const char *filename,
                                    int do_create,
                                    struct GNUNET_CRYPTO_EddsaPrivateKey *pkey);
@@ -1824,6 +1807,7 @@ GNUNET_CRYPTO_eddsa_key_create_from_configuration (
  *
  * @param[out] pk private key to initialize
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 void
 GNUNET_CRYPTO_ecdsa_key_create (struct GNUNET_CRYPTO_EcdsaPrivateKey *pk);
 
@@ -1891,6 +1875,7 @@ GNUNET_CRYPTO_eddsa_key_clear (struct GNUNET_CRYPTO_EddsaPrivateKey *pk);
  *
  * @param pk location of the key
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 void
 GNUNET_CRYPTO_ecdsa_key_clear (struct GNUNET_CRYPTO_EcdsaPrivateKey *pk);
 
@@ -1928,6 +1913,7 @@ GNUNET_CRYPTO_private_key_clear (struct GNUNET_CRYPTO_BlindablePrivateKey *pk);
  *
  * @return "anonymous" private key; do not free
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 const struct GNUNET_CRYPTO_EcdsaPrivateKey *
 GNUNET_CRYPTO_ecdsa_key_get_anonymous (void);
 
@@ -2736,6 +2722,7 @@ GNUNET_CRYPTO_hpke_open_oneshot (
  * @param key_material where to write the key material H(h(x)yG)
  * @return #GNUNET_SYSERR on error, #GNUNET_OK on success
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_ecdsa_ecdh (const struct GNUNET_CRYPTO_EcdsaPrivateKey *priv,
                           const struct GNUNET_CRYPTO_EcdhePublicKey *pub,
@@ -2792,6 +2779,7 @@ GNUNET_CRYPTO_ecdh_x25519 (const struct GNUNET_CRYPTO_EcdhePrivateKey *
  * @param key_material where to write the key material H(yX)=H(h(x)yG)
  * @return #GNUNET_SYSERR on error, #GNUNET_OK on success
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_ecdh_ecdsa (const struct GNUNET_CRYPTO_EcdhePrivateKey *priv,
                           const struct GNUNET_CRYPTO_EcdsaPublicKey *pub,
@@ -2860,6 +2848,7 @@ GNUNET_CRYPTO_eddsa_sign_ (
  * @param[out] sig where to write the signature
  * @return #GNUNET_SYSERR on error, #GNUNET_OK on success
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_ecdsa_sign_ (
   const struct GNUNET_CRYPTO_EcdsaPrivateKey *priv,
@@ -3024,6 +3013,7 @@ GNUNET_CRYPTO_eddsa_verify_ (
  * @param pub public key of the signer
  * @returns #GNUNET_OK if ok, #GNUNET_SYSERR if invalid
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_ecdsa_verify_ (
   uint32_t purpose,
@@ -3123,6 +3113,7 @@ GNUNET_CRYPTO_edx25519_verify_ (
  *        typically the name of the subsystem/application
  * @return derived private key
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 struct GNUNET_CRYPTO_EcdsaPrivateKey *
 GNUNET_CRYPTO_ecdsa_private_key_derive (
   const struct GNUNET_CRYPTO_EcdsaPrivateKey *priv,
@@ -3141,6 +3132,7 @@ GNUNET_CRYPTO_ecdsa_private_key_derive (
  *        typically the name of the subsystem/application
  * @param result where to write the derived public key
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 void
 GNUNET_CRYPTO_ecdsa_public_key_derive (
   const struct GNUNET_CRYPTO_EcdsaPublicKey *pub,
@@ -3160,6 +3152,7 @@ GNUNET_CRYPTO_ecdsa_public_key_derive (
  * @param sig the resulting signature
  * @return GNUNET_OK on success
  */
+[[ deprecated ("Use EdDSA and its APIs. This ECDSA is not standards compliant.") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_ecdsa_sign_derived (
   const struct GNUNET_CRYPTO_EcdsaPrivateKey *pkey,

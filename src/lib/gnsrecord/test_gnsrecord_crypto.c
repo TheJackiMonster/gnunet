@@ -25,6 +25,9 @@
 #include "gnunet_util_lib.h"
 #include "gnunet_gnsrecord_lib.h"
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+
 #define RECORDS 5
 
 #define TEST_RECORD_TYPE GNUNET_DNSPARSER_TYPE_TXT
@@ -219,5 +222,7 @@ main (int argc, char *argv[])
   return res;
 }
 
+
+#pragma GCC diagnostic pop
 
 /* end of test_gnsrecord_crypto.c */

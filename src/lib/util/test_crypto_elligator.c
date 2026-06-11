@@ -91,7 +91,7 @@ testGeneratePkScalarMult (void)
   struct GNUNET_CRYPTO_ElligatorEcdhePrivateKey pk;
   struct GNUNET_CRYPTO_EcdhePublicKey pubWholeCurve = {0};
   struct GNUNET_CRYPTO_ElligatorRepresentative repr;
-  struct GNUNET_CRYPTO_EcdsaPrivateKey clampedPk;
+  struct GNUNET_CRYPTO_EcdhePrivateKey clampedPk;
   unsigned char pubPrimeCurve[crypto_scalarmult_SCALARBYTES];
 
   GNUNET_CRYPTO_ecdhe_elligator_key_create (&pk);
@@ -103,7 +103,7 @@ testGeneratePkScalarMult (void)
   }
   crypto_scalarmult_base (pubPrimeCurve, pk.d);
 
-  GNUNET_CRYPTO_ecdsa_key_create (&clampedPk);
+  GNUNET_CRYPTO_ecdhe_key_create (&clampedPk);
   crypto_scalarmult_base (pubWholeCurve.q_y, clampedPk.d);
   crypto_scalarmult_base (pubPrimeCurve, clampedPk.d);
   if (memcmp (pubWholeCurve.q_y, pubPrimeCurve, sizeof(pubWholeCurve)) != 0)

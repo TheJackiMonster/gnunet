@@ -347,7 +347,7 @@ GNUNET_GNSRECORD_record_data_to_rdata (
                  GNUNET_GNSRECORD_records_serialize (rd_count,
                                                      rdc,
                                                      rdata_len,
-                                                     rdata));
+                                                     (char*) rdata));
   return GNUNET_OK;
 }
 

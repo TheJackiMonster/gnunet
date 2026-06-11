@@ -29,6 +29,8 @@
 #include "gnunet_util_lib.h"
 #include <gcrypt.h>
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
 static int
 test_ecdh ()
@@ -91,5 +93,7 @@ main (int argc, char *argv[])
   return 0;
 }
 
+
+#pragma GCC diagnostic pop
 
 /* end of test_crypto_ecdh_ecdsa.c */

@@ -29,6 +29,8 @@
 #include "gnsrecord_crypto.h"
 #include <inttypes.h>
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
 static const char *d_pkey =
   "50d7b652a4efeadff37396909785e5952171a02178c8e7d450fa907925fafd98";
@@ -539,5 +541,7 @@ main (int argc,
   return 0;
 }
 
+
+#pragma GCC diagnostic pop
 
 /* end of gnunet-gns-tvg.c */

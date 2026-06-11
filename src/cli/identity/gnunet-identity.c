@@ -68,7 +68,7 @@ static int quiet;
 /**
  * Was "eddsa" specified?
  */
-static int type_eddsa;
+static int type_ecdsa;
 
 /**
  * -W option
@@ -526,7 +526,7 @@ run (void *cls,
         GNUNET_IDENTITY_create (sh,
                                 create_ego,
                                 NULL,
-                                (type_eddsa) ?
+                                (type_ecdsa) ?
                                 GNUNET_PUBLIC_KEY_TYPE_EDDSA :
                                 GNUNET_PUBLIC_KEY_TYPE_ECDSA,
                                 &create_finished,
@@ -577,11 +577,11 @@ main (int argc, char *const *argv)
                                  gettext_noop (
                                    "Encrypt and write message for recipient identity PULBIC_KEY, (use together with -k RECIPIENT_PUBLIC_KEY)"),
                                  &write_msg),
-    GNUNET_GETOPT_option_flag ('X',
-                               "eddsa",
+    GNUNET_GETOPT_option_flag ('Y',
+                               "ecdsa",
                                gettext_noop (
-                                 "generate an EdDSA identity. (use together with -C) EXPERIMENTAL"),
-                               &type_eddsa),
+                                 "generate an ECDSA identity. (use together with -C) (DEPRECATED)"),
+                               &type_ecdsa),
     GNUNET_GETOPT_option_flag ('d',
                                "display",
                                gettext_noop ("display all egos"),

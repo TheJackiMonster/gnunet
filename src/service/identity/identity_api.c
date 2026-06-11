@@ -162,9 +162,9 @@ GNUNET_IDENTITY_ego_get_anonymous ()
 
   if (setup)
     return &anon;
-  anon.pk.type = htonl (GNUNET_PUBLIC_KEY_TYPE_ECDSA);
-  anon.pub.type = htonl (GNUNET_PUBLIC_KEY_TYPE_ECDSA);
-  anon.pk.ecdsa_key = *GNUNET_CRYPTO_ecdsa_key_get_anonymous ();
+  anon.pk.type = htonl (GNUNET_PUBLIC_KEY_TYPE_EDDSA);
+  anon.pub.type = htonl (GNUNET_PUBLIC_KEY_TYPE_EDDSA);
+  anon.pk.eddsa_key = *GNUNET_CRYPTO_eddsa_key_get_anonymous ();
   key_len = GNUNET_CRYPTO_blindable_sk_get_length (&anon.pk);
   GNUNET_assert (0 < key_len);
   GNUNET_CRYPTO_hash (&anon.pk,
@@ -551,9 +551,12 @@ private_key_create (enum GNUNET_CRYPTO_KeyType ktype,
   key->type = htonl (ktype);
   switch (ktype)
   {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
   case GNUNET_PUBLIC_KEY_TYPE_ECDSA:
     GNUNET_CRYPTO_ecdsa_key_create (&key->ecdsa_key);
     break;
+#pragma GCC diagnostic pop
   case GNUNET_PUBLIC_KEY_TYPE_EDDSA:
     GNUNET_CRYPTO_eddsa_key_create (&key->eddsa_key);
     break;

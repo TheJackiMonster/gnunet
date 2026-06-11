@@ -88,6 +88,8 @@ GNR_derive_block_xsalsa_key (struct GNUNET_CRYPTO_XSalsa20Nonce *nonce,
 }
 
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 static enum GNUNET_GenericReturnValue
 block_sign_ecdsa (const struct
                   GNUNET_CRYPTO_EcdsaPrivateKey *key,
@@ -128,6 +130,8 @@ block_sign_ecdsa (const struct
   return GNUNET_OK;
 }
 
+
+#pragma GCC diagnostic pop
 
 static enum GNUNET_GenericReturnValue
 block_sign_eddsa (const struct
@@ -339,7 +343,8 @@ struct KeyCacheLine
   struct GNUNET_CRYPTO_EcdsaPublicKey pkey;
 };
 
-
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 static enum GNUNET_GenericReturnValue
 block_create2 (const struct GNUNET_CRYPTO_BlindablePrivateKey *pkey,
                struct GNUNET_TIME_Absolute expire,
@@ -453,6 +458,9 @@ GNUNET_GNSRECORD_block_verify (const struct GNUNET_GNSRECORD_Block *block)
   GNUNET_free (purp);
   return res;
 }
+
+
+#pragma GCC diagnostic pop
 
 
 static enum GNUNET_GenericReturnValue
@@ -747,6 +755,8 @@ GNUNET_GNSRECORD_query_from_private_key (const struct
 }
 
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 void
 GNUNET_GNSRECORD_query_from_public_key (const struct
                                         GNUNET_CRYPTO_BlindablePublicKey *pub,
@@ -786,6 +796,8 @@ GNUNET_GNSRECORD_query_from_public_key (const struct
   GNUNET_free (norm_label);
 }
 
+
+#pragma GCC diagnostic pop
 
 struct EncryptionContextData
 {

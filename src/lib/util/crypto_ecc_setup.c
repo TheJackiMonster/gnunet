@@ -184,59 +184,6 @@ GNUNET_CRYPTO_eddsa_key_from_file (const char *filename,
 
 
 /**
- * @ingroup crypto
- * @brief Create a new private key by reading it from a file.
- *
- * If the files does not exist and @a do_create is set, creates a new key and
- * write it to the file.
- *
- * If the contents of the file are invalid, an error is returned.
- *
- * @param filename name of file to use to store the key
- * @param do_create should a file be created?
- * @param[out] pkey set to the private key from @a filename on success
- * @return #GNUNET_OK on success, #GNUNET_NO if @a do_create was set but
- *         we found an existing file, #GNUNET_SYSERR on failure
- */
-enum GNUNET_GenericReturnValue
-GNUNET_CRYPTO_ecdsa_key_from_file (const char *filename,
-                                   int do_create,
-                                   struct GNUNET_CRYPTO_EcdsaPrivateKey *pkey)
-{
-  if (GNUNET_OK ==
-      read_from_file (filename,
-                      pkey,
-                      sizeof (*pkey)))
-  {
-    /* file existed, report that we didn't create it... */
-    return (do_create) ? GNUNET_NO : GNUNET_OK;
-  }
-  else if (! do_create)
-  {
-    return GNUNET_SYSERR;
-  }
-  GNUNET_CRYPTO_ecdsa_key_create (pkey);
-  if (GNUNET_OK ==
-      GNUNET_DISK_fn_write (filename,
-                            pkey,
-                            sizeof (*pkey),
-                            GNUNET_DISK_PERM_USER_READ))
-    return GNUNET_OK;
-  /* maybe another process succeeded in the meantime, try reading one more time */
-  if (GNUNET_OK ==
-      read_from_file (filename,
-                      pkey,
-                      sizeof (*pkey)))
-  {
-    /* file existed, report that *we* didn't create it... */
-    return GNUNET_NO;
-  }
-  /* give up */
-  return GNUNET_SYSERR;
-}
-
-
-/**
  * Create a new private key by reading our peer's key from
  * the file specified in the configuration.
  *

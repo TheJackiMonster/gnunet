@@ -27,6 +27,8 @@
 #include "platform.h"
 #include "gnunet_util_lib.h"
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
 static enum GNUNET_GenericReturnValue
 check_key_type (uint32_t type)
@@ -471,3 +473,6 @@ GNUNET_CRYPTO_blindable_key_get_public (const struct
   }
   return GNUNET_OK;
 }
+
+
+#pragma GCC diagnostic pop
