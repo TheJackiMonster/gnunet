@@ -290,82 +290,6 @@ pq_notice_processor_cb (void *arg,
 }
 
 
-struct GNUNET_PQ_Context *
-GNUNET_PQ_connect (const char *config_str,
-                   const char *load_path,
-                   const struct GNUNET_PQ_ExecuteStatement *es,
-                   const struct GNUNET_PQ_PreparedStatement *ps)
-{
-  return GNUNET_PQ_connect2 (config_str,
-                             load_path,
-                             NULL == load_path
-                             ? NULL
-                             : "",
-                             es,
-                             ps,
-                             GNUNET_PQ_FLAG_NONE);
-}
-
-
-struct GNUNET_PQ_Context *
-GNUNET_PQ_connect2 (const char *config_str,
-                    const char *load_path,
-                    const char *auto_suffix,
-                    const struct GNUNET_PQ_ExecuteStatement *es,
-                    const struct GNUNET_PQ_PreparedStatement *ps,
-                    enum GNUNET_PQ_Options flags)
-{
-  struct GNUNET_PQ_Context *db;
-  unsigned int elen = 0;
-  unsigned int plen = 0;
-
-  if (NULL != es)
-    while (NULL != es[elen].sql)
-      elen++;
-  if (NULL != ps)
-    while (NULL != ps[plen].name)
-      plen++;
-
-  db = GNUNET_new (struct GNUNET_PQ_Context);
-  db->versioning_ok = GNUNET_SYSERR;
-  db->flags = flags;
-  db->config_str = GNUNET_strdup (config_str);
-  if (NULL != load_path)
-    db->load_path = GNUNET_strdup (load_path);
-  if (NULL != auto_suffix)
-    db->auto_suffix = GNUNET_strdup (auto_suffix);
-  if (0 != elen)
-  {
-    db->es = GNUNET_new_array (elen + 1,
-                               struct GNUNET_PQ_ExecuteStatement);
-    memcpy (db->es,
-            es,
-            elen * sizeof (struct GNUNET_PQ_ExecuteStatement));
-  }
-  if (0 != plen)
-  {
-    db->ps = GNUNET_new_array (plen + 1,
-                               struct GNUNET_PQ_PreparedStatement);
-    memcpy (db->ps,
-            ps,
-            plen * sizeof (struct GNUNET_PQ_PreparedStatement));
-  }
-  db->channel_map = GNUNET_CONTAINER_multishortmap_create (16,
-                                                           GNUNET_YES);
-  GNUNET_PQ_reconnect_ (db);
-  if (NULL == db->conn)
-  {
-    GNUNET_CONTAINER_multishortmap_destroy (db->channel_map);
-    GNUNET_free (db->load_path);
-    GNUNET_free (db->auto_suffix);
-    GNUNET_free (db->config_str);
-    GNUNET_free (db);
-    return NULL;
-  }
-  return db;
-}
-
-
 enum GNUNET_GenericReturnValue
 GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
                     const char *buf)
@@ -382,17 +306,8 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
   if (GNUNET_YES !=
       GNUNET_DISK_file_test_read (fn))
   {
-    if (0 == (GNUNET_PQ_FLAG_CHECK_CURRENT & db->flags))
-      GNUNET_log (GNUNET_ERROR_TYPE_INFO,
-                  "Attempted to load SQL resource `%s', which does not exist. This could be perfectly normal.\n",
-                  fn);
     GNUNET_free (fn);
     return GNUNET_NO;
-  }
-  if (0 != (GNUNET_PQ_FLAG_CHECK_CURRENT & db->flags))
-  {
-    GNUNET_free (fn);
-    return GNUNET_SYSERR;
   }
   GNUNET_log (GNUNET_ERROR_TYPE_INFO,
               "Applying SQL file `%s' on database %s\n",
@@ -434,9 +349,47 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
     GNUNET_free (fn);
     return GNUNET_SYSERR;
   }
-  /* might have loaded versioning, assume uncertainty */
-  db->versioning_ok = GNUNET_SYSERR;
   GNUNET_free (fn);
+  return GNUNET_OK;
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_PQ_check_current (struct GNUNET_PQ_Context *db,
+                         const char *load_suffix)
+{
+  char *fn;
+
+  GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+              "Loading SQL resources from `%s'\n",
+              load_suffix);
+  for (unsigned int i = 1; i<10000; i++)
+  {
+    enum GNUNET_GenericReturnValue ret;
+
+    ret = check_patch_applied (db,
+                               load_suffix,
+                               i);
+    if (GNUNET_SYSERR == ret)
+    {
+      GNUNET_break (0);
+      return GNUNET_SYSERR;
+    }
+    if (GNUNET_OK  == ret)
+      continue; /* patch already applied, skip it */
+    /* patch not applied, check if it exists... */
+    GNUNET_asprintf (&fn,
+                     "%s%s%04u",
+                     db->load_path,
+                     load_suffix,
+                     i);
+    ret = GNUNET_DISK_file_test_read (fn);
+    GNUNET_free (fn);
+    if (GNUNET_YES == ret)
+      return GNUNET_NO;
+    return GNUNET_OK;
+  }
+  GNUNET_break (0); /* 10k patches applied!? */
   return GNUNET_OK;
 }
 
@@ -474,15 +427,7 @@ GNUNET_PQ_run_sql (struct GNUNET_PQ_Context *db,
     ret = GNUNET_PQ_exec_sql (db,
                               patch_name);
     if (GNUNET_NO == ret)
-      break;
-    if ( (GNUNET_SYSERR == ret) &&
-         (0 != (GNUNET_PQ_FLAG_CHECK_CURRENT & db->flags)) )
-    {
-      /* We are only checking, found unapplied patch, bad! */
-      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                  "Database outdated, patch %s missing. Aborting!\n",
-                  patch_name);
-    }
+      break; /* no such file, we are done */
     if (GNUNET_SYSERR == ret)
       return GNUNET_SYSERR;
   }
@@ -633,34 +578,6 @@ GNUNET_PQ_reconnect_ (struct GNUNET_PQ_Context *db)
   if (NULL != db->rc)
     db->rc (db->rc_cls,
             db);
-  if ( (NULL != db->load_path) &&
-       (NULL != db->auto_suffix) )
-  {
-    enum GNUNET_GenericReturnValue ret;
-
-    ret = check_versioning_ok (db);
-    if (GNUNET_SYSERR == ret)
-    {
-      reset_connection (db);
-      return;
-    }
-    if (GNUNET_NO == ret)
-    {
-      if (0 != (db->flags & GNUNET_PQ_FLAG_DROP))
-      {
-        GNUNET_log (GNUNET_ERROR_TYPE_INFO,
-                    "Versioning schema does not exist yet. Not attempting drop!\n");
-        reset_connection (db);
-        return;
-      }
-      if (GNUNET_OK !=
-          GNUNET_PQ_load_versioning (db))
-      {
-        reset_connection (db);
-        return;
-      }
-    }
-  }
 
   /* Prepare statement for OID lookup by name */
   if (GNUNET_OK !=
@@ -673,43 +590,6 @@ GNUNET_PQ_reconnect_ (struct GNUNET_PQ_Context *db)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Failed to retrieve OID information for array types!\n");
-    reset_connection (db);
-    return;
-  }
-
-  if (NULL != db->auto_suffix)
-  {
-    GNUNET_assert (NULL != db->load_path);
-    if (GNUNET_OK !=
-        prepare_check_patch (db))
-      return;
-
-    if (GNUNET_SYSERR ==
-        GNUNET_PQ_run_sql (db,
-                           db->auto_suffix))
-    {
-      if (0 == (GNUNET_PQ_FLAG_CHECK_CURRENT & db->flags))
-        GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                    "Failed to load SQL statements from `%s*'\n",
-                    db->auto_suffix);
-      reset_connection (db);
-      return;
-    }
-  }
-
-  if ( (NULL != db->es) &&
-       (GNUNET_OK !=
-        GNUNET_PQ_exec_statements (db,
-                                   db->es)) )
-  {
-    reset_connection (db);
-    return;
-  }
-  if ( (NULL != db->ps) &&
-       (GNUNET_OK !=
-        GNUNET_PQ_prepare_statements (db,
-                                      db->ps)) )
-  {
     reset_connection (db);
     return;
   }
@@ -742,72 +622,8 @@ GNUNET_PQ_load_versioning (struct GNUNET_PQ_Context *db)
                 "Failed to run SQL logic to setup database versioning logic\n");
     return GNUNET_SYSERR;
   }
+  db->versioning_ok = GNUNET_YES;
   return GNUNET_OK;
-}
-
-
-struct GNUNET_PQ_Context *
-GNUNET_PQ_connect_with_cfg (const struct GNUNET_CONFIGURATION_Handle *cfg,
-                            const char *section,
-                            const char *load_path_suffix,
-                            const struct GNUNET_PQ_ExecuteStatement *es,
-                            const struct GNUNET_PQ_PreparedStatement *ps)
-{
-  return GNUNET_PQ_connect_with_cfg2 (cfg,
-                                      section,
-                                      load_path_suffix,
-                                      es,
-                                      ps,
-                                      GNUNET_PQ_FLAG_NONE);
-}
-
-
-struct GNUNET_PQ_Context *
-GNUNET_PQ_connect_with_cfg2 (const struct GNUNET_CONFIGURATION_Handle *cfg,
-                             const char *section,
-                             const char *load_path_suffix,
-                             const struct GNUNET_PQ_ExecuteStatement *es,
-                             const struct GNUNET_PQ_PreparedStatement *ps,
-                             enum GNUNET_PQ_Options flags)
-{
-  struct GNUNET_PQ_Context *db;
-  char *conninfo;
-  char *load_path;
-
-  if (GNUNET_OK !=
-      GNUNET_CONFIGURATION_get_value_string (cfg,
-                                             section,
-                                             "CONFIG",
-                                             &conninfo))
-    conninfo = NULL;
-  load_path = NULL;
-  if (GNUNET_OK !=
-      GNUNET_CONFIGURATION_get_value_filename (cfg,
-                                               section,
-                                               "SQL_DIR",
-                                               &load_path))
-  {
-    GNUNET_log_config_missing (GNUNET_ERROR_TYPE_INFO,
-                               section,
-                               "SQL_DIR");
-  }
-  if ( (NULL != load_path_suffix) &&
-       (NULL == load_path) )
-  {
-    GNUNET_log_config_missing (GNUNET_ERROR_TYPE_ERROR,
-                               section,
-                               "SQL_DIR");
-    return NULL;
-  }
-  db = GNUNET_PQ_connect2 (conninfo == NULL ? "" : conninfo,
-                           load_path,
-                           load_path_suffix,
-                           es,
-                           ps,
-                           flags);
-  GNUNET_free (load_path);
-  GNUNET_free (conninfo);
-  return db;
 }
 
 
@@ -871,13 +687,9 @@ GNUNET_PQ_disconnect (struct GNUNET_PQ_Context *db)
     GNUNET_SCHEDULER_cancel (db->poller_task);
     db->poller_task = NULL;
   }
-  GNUNET_free (db->es);
-  GNUNET_free (db->ps);
   GNUNET_free (db->load_path);
-  GNUNET_free (db->auto_suffix);
   GNUNET_free (db->config_str);
   GNUNET_free (db->oids.table);
-  db->oids.table = NULL;
   db->oids.num = 0;
   db->oids.cap = 0;
   PQfinish (db->conn);

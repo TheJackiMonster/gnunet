@@ -50,26 +50,6 @@ struct GNUNET_PQ_Context
   GNUNET_PQ_RECONNECT_CALLBACK_CLOSURE *rc_cls;
 
   /**
-   * Statements to execute upon connection.
-   */
-  struct GNUNET_PQ_ExecuteStatement *es;
-
-  /**
-   * Prepared statements.
-   */
-  struct GNUNET_PQ_PreparedStatement *ps;
-
-  /**
-   * Length of the @e ps array.
-   */
-  unsigned int ps_len;
-
-  /**
-   * Last used offset in the @e ps array.
-   */
-  unsigned int ps_off;
-
-  /**
    * Configuration to use to connect to the DB.
    */
   char *config_str;
@@ -78,11 +58,6 @@ struct GNUNET_PQ_Context
    * Path to load SQL files from.
    */
   char *load_path;
-
-  /**
-   * Suffix to append to path to load on startup.
-   */
-  char *auto_suffix;
 
   /**
    * Map managing event subscriptions.
@@ -116,11 +91,6 @@ struct GNUNET_PQ_Context
    * #GNUNET_SYSERR if we do not know.
    */
   enum GNUNET_GenericReturnValue versioning_ok;
-
-  /**
-   * Flags controlling the connection.
-   */
-  enum GNUNET_PQ_Options flags;
 
   /**
    * Did we prepare the gnunet_pq_check_patch statement?

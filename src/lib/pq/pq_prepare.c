@@ -40,52 +40,6 @@ GNUNET_PQ_make_prepare (const char *name,
 
 
 enum GNUNET_GenericReturnValue
-GNUNET_PQ_prepare_once (struct GNUNET_PQ_Context *db,
-                        const struct GNUNET_PQ_PreparedStatement *ps)
-{
-  for (unsigned int i = 0; NULL != ps[i].name; i++)
-  {
-    PGresult *ret;
-
-    GNUNET_log_from (GNUNET_ERROR_TYPE_INFO,
-                     "pq",
-                     "Preparing SQL statement `%s' as `%s' on %p\n",
-                     ps[i].sql,
-                     ps[i].name,
-                     db);
-    ret = PQprepare (db->conn,
-                     ps[i].name,
-                     ps[i].sql,
-                     0,
-                     NULL);
-    if (PGRES_COMMAND_OK != PQresultStatus (ret))
-    {
-      GNUNET_log_from (GNUNET_ERROR_TYPE_ERROR,
-                       "pq",
-                       "PQprepare (`%s' as `%s') failed with error: %s\n",
-                       ps[i].sql,
-                       ps[i].name,
-                       PQerrorMessage (db->conn));
-      PQclear (ret);
-      ret = PQdescribePrepared (db->conn,
-                                ps[i].name);
-      if (PGRES_COMMAND_OK != PQresultStatus (ret))
-      {
-        PQclear (ret);
-        return GNUNET_SYSERR;
-      }
-      GNUNET_log_from (GNUNET_ERROR_TYPE_WARNING,
-                       "pq",
-                       "Statement `%s' already known. Ignoring the issue in the hope that you are using connection pooling...\n",
-                       ps[i].name);
-    }
-    PQclear (ret);
-  }
-  return GNUNET_OK;
-}
-
-
-enum GNUNET_GenericReturnValue
 GNUNET_PQ_prepare_anon (struct GNUNET_PQ_Context *pg,
                         const char *sql)
 {
@@ -119,37 +73,46 @@ enum GNUNET_GenericReturnValue
 GNUNET_PQ_prepare_statements (struct GNUNET_PQ_Context *db,
                               const struct GNUNET_PQ_PreparedStatement *ps)
 {
-  if (db->ps != ps)
+  for (unsigned int i = 0;
+       NULL != ps[i].name;
+       i++)
   {
-    /* add 'ps' to list db->ps of prepared statements to run on reconnect! */
-    unsigned int nlen = 0; /* length of 'ps' array */
-    unsigned int xlen;
-    struct GNUNET_PQ_PreparedStatement *rps; /* combined array */
+    PGresult *ret;
 
-    while (NULL != ps[nlen].name)
-      nlen++;
-    xlen = nlen + db->ps_off;
-    if (xlen > db->ps_len)
+    GNUNET_log_from (GNUNET_ERROR_TYPE_INFO,
+                     "pq",
+                     "Preparing SQL statement `%s' as `%s'\n",
+                     ps[i].sql,
+                     ps[i].name);
+    ret = PQprepare (db->conn,
+                     ps[i].name,
+                     ps[i].sql,
+                     0,
+                     NULL);
+    if (PGRES_COMMAND_OK != PQresultStatus (ret))
     {
-      xlen = 2 * xlen + 1;
-      rps = GNUNET_new_array (xlen,
-                              struct GNUNET_PQ_PreparedStatement);
-      if (NULL != db->ps)
-        memcpy (rps,
-                db->ps,
-                db->ps_off * sizeof (struct GNUNET_PQ_PreparedStatement));
-      GNUNET_free (db->ps);
-      db->ps_len = xlen;
-      db->ps = rps;
+      GNUNET_log_from (GNUNET_ERROR_TYPE_ERROR,
+                       "pq",
+                       "PQprepare (`%s' as `%s') failed with error: %s\n",
+                       ps[i].sql,
+                       ps[i].name,
+                       PQerrorMessage (db->conn));
+      PQclear (ret);
+      ret = PQdescribePrepared (db->conn,
+                                ps[i].name);
+      if (PGRES_COMMAND_OK != PQresultStatus (ret))
+      {
+        PQclear (ret);
+        return GNUNET_SYSERR;
+      }
+      GNUNET_log_from (GNUNET_ERROR_TYPE_WARNING,
+                       "pq",
+                       "Statement `%s' already known. Ignoring the issue in the hope that you are using connection pooling...\n",
+                       ps[i].name);
     }
-    memcpy (&db->ps[db->ps_off],
-            ps,
-            nlen * sizeof (struct GNUNET_PQ_PreparedStatement));
-    db->ps_off += nlen;
+    PQclear (ret);
   }
-
-  return GNUNET_PQ_prepare_once (db,
-                                 ps);
+  return GNUNET_OK;
 }
 
 
