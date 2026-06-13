@@ -1735,6 +1735,7 @@ GNUNET_PQ_init (const struct GNUNET_CONFIGURATION_Handle *cfg,
                 GNUNET_PQ_ReconnectCallback rc,
                 GNUNET_PQ_RECONNECT_CALLBACK_CLOSURE *rc_cls);
 
+
 /**
  * Setup database versioning.
  *
