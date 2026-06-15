@@ -30,6 +30,13 @@
 
 #define LOG(kind, ...) GNUNET_log_from (kind, "gnsrecord", __VA_ARGS__)
 
+/**
+ * We disable deprecation warnings because we implement
+ * RFC9408/LSD0001 record types here.
+ * We may eventually stop doing that, however!
+ */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 void
 GNR_derive_block_aes_key (unsigned char *ctr,
                           unsigned char *key,
@@ -88,8 +95,6 @@ GNR_derive_block_xsalsa_key (struct GNUNET_CRYPTO_XSalsa20Nonce *nonce,
 }
 
 
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 static enum GNUNET_GenericReturnValue
 block_sign_ecdsa (const struct
                   GNUNET_CRYPTO_EcdsaPrivateKey *key,
@@ -130,8 +135,6 @@ block_sign_ecdsa (const struct
   return GNUNET_OK;
 }
 
-
-#pragma GCC diagnostic pop
 
 static enum GNUNET_GenericReturnValue
 block_sign_eddsa (const struct
@@ -343,8 +346,6 @@ struct KeyCacheLine
   struct GNUNET_CRYPTO_EcdsaPublicKey pkey;
 };
 
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 static enum GNUNET_GenericReturnValue
 block_create2 (const struct GNUNET_CRYPTO_BlindablePrivateKey *pkey,
                struct GNUNET_TIME_Absolute expire,
@@ -458,9 +459,6 @@ GNUNET_GNSRECORD_block_verify (const struct GNUNET_GNSRECORD_Block *block)
   GNUNET_free (purp);
   return res;
 }
-
-
-#pragma GCC diagnostic pop
 
 
 static enum GNUNET_GenericReturnValue
@@ -718,6 +716,8 @@ block_decrypt_eddsa (const struct GNUNET_GNSRECORD_Block *block,
   return GNUNET_OK;
 }
 
+
+#pragma GCC diagnostic pop
 
 /**
  * Calculate the DHT query for a given @a label in a given @a zone.

@@ -988,6 +988,7 @@ GNUNET_CRYPTO_symmetric_decrypt (
  * @param iv the initialization vector to use
  * @param out_buf buffer to store the result at
  */
+[[ deprecated ("Use GNUNET_CRYPTO_aead_decrypt.") ]]
 void
 GNUNET_CRYPTO_aes_ctr (
   const void *in_buf,
@@ -998,6 +999,7 @@ GNUNET_CRYPTO_aes_ctr (
 
 /**
  * @brief type for session keys
+ * @deprecated
  */
 struct GNUNET_CRYPTO_XSalsa20SecretKey
 {
@@ -1010,6 +1012,7 @@ struct GNUNET_CRYPTO_XSalsa20SecretKey
 
 /**
  * @brief type for session keys
+ * @deprecated
  */
 struct GNUNET_CRYPTO_XSalsa20Nonce
 {
@@ -1022,6 +1025,7 @@ struct GNUNET_CRYPTO_XSalsa20Nonce
 
 /**
  * @brief type for session keys
+ * @deprecated
  */
 struct GNUNET_CRYPTO_XSalsa20Tag
 {
@@ -1045,6 +1049,7 @@ struct GNUNET_CRYPTO_XSalsa20Tag
  * @param out_buf buffer to store the result at
  * @return GNUNET_OK on success
  */
+[[ deprecated ("Use GNUNET_CRYPTO_aead_decrypt.") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
   size_t in_buf_len,
@@ -1066,6 +1071,7 @@ GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
  * @param out_buf buffer to store the result at
  * @return GNUNET_OK on success
  */
+[[ deprecated ("Use GNUNET_CRYPTO_aead_decrypt.") ]]
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
   size_t in_buf_len,
