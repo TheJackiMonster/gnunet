@@ -455,7 +455,7 @@ update_room_message (struct GNUNET_MESSENGER_Room *room,
 enum GNUNET_GenericReturnValue
 update_room_secret_message (struct GNUNET_MESSENGER_Room *room,
                             const struct GNUNET_HashCode *hash,
-                            const struct GNUNET_CRYPTO_SymmetricSessionKey *key,
+                            const struct GNUNET_CRYPTO_AeadSecretKey *key,
                             enum GNUNET_GenericReturnValue update);
 
 /**

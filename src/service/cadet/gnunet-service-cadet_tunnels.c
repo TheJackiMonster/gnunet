@@ -817,6 +817,7 @@ t_ax_encrypt (struct CadetTunnelAxolotl *ax,
 {
   struct GNUNET_CRYPTO_AeadSecretKey MK;
   struct GNUNET_CRYPTO_AeadNonce iv;
+  struct GNUNET_CRYPTO_AeadMac *mac;
 
   ax->ratchet_counter++;
   if ((GNUNET_YES == ax->ratchet_allowed) &&
@@ -875,6 +876,7 @@ t_ax_encrypt (struct CadetTunnelAxolotl *ax,
                              &MK,
                              sizeof MK);
 
+  mac = (struct GNUNET_CRYPTO_AeadMac*) &((char*) dst)[size];
   GNUNET_assert (GNUNET_OK == GNUNET_CRYPTO_aead_encrypt (size,
                                                           src,
                                                           0,
@@ -882,7 +884,7 @@ t_ax_encrypt (struct CadetTunnelAxolotl *ax,
                                                           &MK,
                                                           &iv,
                                                           dst,
-                                                          &dst[size]));
+                                                          mac));
   t_hmac_derive_key (&ax->CKs,
                      &ax->CKs,
                      "1",
@@ -906,6 +908,7 @@ t_ax_decrypt (struct CadetTunnelAxolotl *ax,
 {
   struct GNUNET_CRYPTO_AeadSecretKey MK;
   struct GNUNET_CRYPTO_AeadNonce iv;
+  struct GNUNET_CRYPTO_AeadMac *mac;
   size_t macoffset = size - sizeof (struct GNUNET_CRYPTO_AeadMac);
 
   t_hmac_derive_key (&ax->CKr,
@@ -920,13 +923,14 @@ t_ax_decrypt (struct CadetTunnelAxolotl *ax,
                              &MK,
                              sizeof MK);
   GNUNET_assert (size >= sizeof(struct GNUNET_MessageHeader));
+  mac = (struct GNUNET_CRYPTO_AeadMac*) &((char*) src)[macoffset];
   GNUNET_assert (GNUNET_OK == GNUNET_CRYPTO_aead_decrypt (size,
                                                           src,
                                                           0,
                                                           NULL,
                                                           &MK,
                                                           &iv,
-                                                          &src[macoffset],
+                                                          mac,
                                                           dst));
   t_hmac_derive_key (&ax->CKr,
                      &ax->CKr,
@@ -973,7 +977,7 @@ t_h_encrypt (struct CadetTunnelAxolotl *ax,
  *
  * @param hkr key material to use.
  * @param src Message whose header to decrypt.
- * @param esize size of encrypted payload adter message
+ * @param esize size of encrypted payload after message
  * @param dst Where to decrypt header to.
  * @return GNUNET_OK if MAC was validated successfully
  */

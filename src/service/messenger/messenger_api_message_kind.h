@@ -141,7 +141,7 @@ create_message_announcement (const union GNUNET_MESSENGER_EpochIdentifier *
                              identifier,
                              const struct GNUNET_CRYPTO_EcdhePrivateKey *
                              private_key,
-                             const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                             const struct GNUNET_CRYPTO_AeadSecretKey *
                              shared_key,
                              const struct GNUNET_TIME_Relative timeout);
 
@@ -172,7 +172,7 @@ create_message_appeal (const struct GNUNET_HashCode *event,
 struct GNUNET_MESSENGER_Message*
 create_message_access (const struct GNUNET_HashCode *event,
                        const struct GNUNET_CRYPTO_EcdhePublicKey *public_key,
-                       const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                       const struct GNUNET_CRYPTO_AeadSecretKey *
                        shared_key);
 
 /**
@@ -186,7 +186,7 @@ create_message_access (const struct GNUNET_HashCode *event,
 struct GNUNET_MESSENGER_Message*
 create_message_revolution (const union GNUNET_MESSENGER_EpochIdentifier *
                            identifier,
-                           const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                           const struct GNUNET_CRYPTO_AeadSecretKey *
                            shared_key);
 
 /**
@@ -222,9 +222,9 @@ struct GNUNET_MESSENGER_Message*
 create_message_authorization (const union GNUNET_MESSENGER_EpochIdentifier *
                               identifier,
                               const struct GNUNET_HashCode *event,
-                              const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                              const struct GNUNET_CRYPTO_AeadSecretKey *
                               group_key,
-                              const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                              const struct GNUNET_CRYPTO_AeadSecretKey *
                               shared_key);
 
 #endif // GNUNET_MESSENGER_API_MESSAGE_KIND_H

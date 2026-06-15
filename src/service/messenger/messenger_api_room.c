@@ -585,7 +585,7 @@ handle_room_delayed_appeal (struct GNUNET_MESSENGER_Room *room,
   struct GNUNET_MESSENGER_Epoch *epoch;
   const union GNUNET_MESSENGER_EpochIdentifier *identifier;
   struct GNUNET_MESSENGER_EpochAnnouncement *announcement;
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *key;
 
   GNUNET_assert ((room) && (hash) && (entry));
 
@@ -1888,7 +1888,7 @@ handle_access_message (struct GNUNET_MESSENGER_Room *room,
 
       if (GNUNET_YES != appealed)
       {
-        const struct GNUNET_CRYPTO_SymmetricSessionKey *shared_key;
+        const struct GNUNET_CRYPTO_AeadSecretKey *shared_key;
 
         shared_key = get_epoch_announcement_key (announcement);
 
@@ -2021,7 +2021,7 @@ handle_revolution_message (struct GNUNET_MESSENGER_Room *room,
   if (identifier->code.group_bit)
   {
     struct GNUNET_MESSENGER_EpochGroup *group;
-    const struct GNUNET_CRYPTO_SymmetricSessionKey *key;
+    const struct GNUNET_CRYPTO_AeadSecretKey *key;
 
     group = get_epoch_group (epoch, identifier, GNUNET_YES);
 
@@ -2041,7 +2041,7 @@ handle_revolution_message (struct GNUNET_MESSENGER_Room *room,
   else
   {
     struct GNUNET_MESSENGER_EpochAnnouncement *announcement;
-    const struct GNUNET_CRYPTO_SymmetricSessionKey *key;
+    const struct GNUNET_CRYPTO_AeadSecretKey *key;
 
     announcement = get_epoch_announcement (epoch, identifier, GNUNET_YES);
 
@@ -2098,9 +2098,9 @@ handle_authorization_message (struct GNUNET_MESSENGER_Room *room,
   struct GNUNET_MESSENGER_Epoch *epoch;
   const union GNUNET_MESSENGER_EpochIdentifier *identifier;
   struct GNUNET_MESSENGER_EpochGroup *auth_group;
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *group_key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *group_key;
   const struct GNUNET_MESSENGER_RoomMessageEntry *event_entry;
-  struct GNUNET_CRYPTO_SymmetricSessionKey shared_key;
+  struct GNUNET_CRYPTO_AeadSecretKey shared_key;
 
   GNUNET_assert ((room) && (hash) && (entry));
 
@@ -2418,7 +2418,7 @@ update_room_message (struct GNUNET_MESSENGER_Room *room,
 enum GNUNET_GenericReturnValue
 update_room_secret_message (struct GNUNET_MESSENGER_Room *room,
                             const struct GNUNET_HashCode *hash,
-                            const struct GNUNET_CRYPTO_SymmetricSessionKey *key,
+                            const struct GNUNET_CRYPTO_AeadSecretKey *key,
                             enum GNUNET_GenericReturnValue update)
 {
   struct GNUNET_MESSENGER_RoomMessageEntry *entry;

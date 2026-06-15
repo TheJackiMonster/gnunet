@@ -1111,6 +1111,15 @@ struct GNUNET_CRYPTO_AeadMac
 };
 
 /**
+ * Create a new AEAD key.
+ *
+ * @param key key to initialize
+ */
+void
+GNUNET_CRYPTO_aead_create_key (struct GNUNET_CRYPTO_AeadSecretKey *key);
+
+
+/**
  * @ingroup crypto
  * Encrypt the given data using XChaCha20-Poly1305.
  *

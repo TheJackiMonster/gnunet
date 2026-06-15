@@ -53,9 +53,9 @@ derive_epoch_announcement_key (const struct GNUNET_MESSENGER_EpochAnnouncement *
                                announcement,
                                const struct GNUNET_MESSENGER_EpochAnnouncement *
                                previous,
-                               struct GNUNET_CRYPTO_SymmetricSessionKey *key)
+                               struct GNUNET_CRYPTO_AeadSecretKey *key)
 {
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *previous_key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *previous_key;
 
   GNUNET_assert ((announcement) && (previous) && (key));
 
@@ -130,7 +130,7 @@ create_epoch_announcement (struct GNUNET_MESSENGER_Epoch *epoch,
 
   if (previous)
   {
-    struct GNUNET_CRYPTO_SymmetricSessionKey key;
+    struct GNUNET_CRYPTO_AeadSecretKey key;
 
     if (GNUNET_OK == derive_epoch_announcement_key (announcement,
                                                     previous,
@@ -296,7 +296,7 @@ handle_secret_messages_with_key (struct GNUNET_MESSENGER_EpochAnnouncement *
 void
 set_epoch_announcement_key (struct GNUNET_MESSENGER_EpochAnnouncement *
                             announcement,
-                            const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                            const struct GNUNET_CRYPTO_AeadSecretKey *
                             shared_key,
                             enum GNUNET_GenericReturnValue write_record)
 {
@@ -309,16 +309,16 @@ set_epoch_announcement_key (struct GNUNET_MESSENGER_EpochAnnouncement *
     return;
 
   announcement->shared_key = GNUNET_new (struct
-                                         GNUNET_CRYPTO_SymmetricSessionKey);
+                                         GNUNET_CRYPTO_AeadSecretKey);
 
   if (! announcement->shared_key)
     return;
 
   if (shared_key)
     GNUNET_memcpy (announcement->shared_key, shared_key,
-                   sizeof (struct GNUNET_CRYPTO_SymmetricSessionKey));
+                   sizeof (struct GNUNET_CRYPTO_AeadSecretKey));
   else
-    GNUNET_CRYPTO_symmetric_create_session_key (announcement->shared_key);
+    GNUNET_CRYPTO_aead_create_key (announcement->shared_key);
 
   update_epoch_announcement (announcement->epoch, announcement);
 
@@ -329,7 +329,7 @@ set_epoch_announcement_key (struct GNUNET_MESSENGER_EpochAnnouncement *
 }
 
 
-const struct GNUNET_CRYPTO_SymmetricSessionKey*
+const struct GNUNET_CRYPTO_AeadSecretKey*
 get_epoch_announcement_key (const struct GNUNET_MESSENGER_EpochAnnouncement *
                             announcement)
 {
@@ -347,8 +347,8 @@ is_epoch_announcement_key_derived_from (const struct
                                         GNUNET_MESSENGER_EpochAnnouncement *
                                         previous)
 {
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *shared_key;
-  struct GNUNET_CRYPTO_SymmetricSessionKey key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *shared_key;
+  struct GNUNET_CRYPTO_AeadSecretKey key;
 
   GNUNET_assert ((announcement) && (previous));
 
@@ -373,7 +373,7 @@ handle_secret_message_with_key (struct GNUNET_MESSENGER_EpochAnnouncement *
                                 const struct GNUNET_HashCode *hash,
                                 enum GNUNET_GenericReturnValue update)
 {
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *shared_key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *shared_key;
 
   GNUNET_assert ((announcement) && (hash));
 
@@ -621,7 +621,7 @@ enum GNUNET_GenericReturnValue
 send_epoch_announcement (struct GNUNET_MESSENGER_EpochAnnouncement *announcement
                          )
 {
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *key;
   const struct GNUNET_CRYPTO_EcdhePrivateKey *private_key;
   struct GNUNET_TIME_Relative timeout;
   struct GNUNET_MESSENGER_Message *message;
@@ -738,7 +738,7 @@ send_epoch_announcement_access (struct GNUNET_MESSENGER_EpochAnnouncement *
                                 const struct GNUNET_HashCode *event)
 {
   struct GNUNET_MESSENGER_Room *room;
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *key;
   const struct GNUNET_MESSENGER_Message *appeal_message;
   const struct GNUNET_CRYPTO_EcdhePublicKey *public_key;
   struct GNUNET_MESSENGER_Message *message;
@@ -783,7 +783,7 @@ enum GNUNET_GenericReturnValue
 send_epoch_announcement_revolution (struct GNUNET_MESSENGER_EpochAnnouncement *
                                     announcement)
 {
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *key;
   struct GNUNET_MESSENGER_Message *message;
 
   GNUNET_assert (announcement);
@@ -813,10 +813,10 @@ send_epoch_announcement_authorization (struct
                                        const struct GNUNET_HashCode *event)
 {
   struct GNUNET_MESSENGER_Room *room;
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *key;
   const struct GNUNET_MESSENGER_Message *announcement_message;
   const union GNUNET_MESSENGER_EpochIdentifier *identifier;
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *group_key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *group_key;
   struct GNUNET_MESSENGER_Message *message;
 
   GNUNET_assert ((announcement) && (group) && (event));
@@ -870,7 +870,7 @@ handle_epoch_announcement (struct GNUNET_MESSENGER_EpochAnnouncement *
                            struct GNUNET_MESSENGER_Contact *sender,
                            enum GNUNET_GenericReturnValue sent)
 {
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *key;
   struct GNUNET_TIME_Relative timeout;
 
   GNUNET_assert ((announcement) && (message) && (hash) && (sender));
@@ -973,7 +973,7 @@ handle_epoch_announcement_access (struct GNUNET_MESSENGER_EpochAnnouncement *
 {
   const struct GNUNET_CRYPTO_EcdhePrivateKey *private_key;
   struct GNUNET_CRYPTO_HpkePrivateKey private_hpke;
-  struct GNUNET_CRYPTO_SymmetricSessionKey shared_key;
+  struct GNUNET_CRYPTO_AeadSecretKey shared_key;
   const struct GNUNET_MESSENGER_Message *appeal_message;
 
   GNUNET_assert ((announcement) && (message) && (hash));
@@ -1046,7 +1046,7 @@ write_epoch_announcement_record (struct GNUNET_MESSENGER_EpochAnnouncement *
   const struct GNUNET_MESSENGER_Handle *handle;
   const struct GNUNET_HashCode *hash;
   const struct GNUNET_ShortHashCode *identifier;
-  const struct GNUNET_CRYPTO_SymmetricSessionKey *shared_key;
+  const struct GNUNET_CRYPTO_AeadSecretKey *shared_key;
 
   GNUNET_assert ((announcement) && (announcement->epoch));
 

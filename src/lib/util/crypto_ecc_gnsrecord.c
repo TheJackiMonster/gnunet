@@ -173,6 +173,8 @@ GNUNET_CRYPTO_eddsa_sign_derived (
 }
 
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_ecdsa_sign_derived (
   const struct GNUNET_CRYPTO_EcdsaPrivateKey *priv,
@@ -262,6 +264,9 @@ GNUNET_CRYPTO_ecdsa_public_key_derive (
                                                          h_mod_L,
                                                          pub->q_y));
 }
+
+
+#pragma GCC diagnostic pop
 
 
 void

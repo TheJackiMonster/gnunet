@@ -979,7 +979,7 @@ send_message_to_room (struct GNUNET_MESSENGER_Room *room,
   {
     struct GNUNET_MESSENGER_Epoch *last_epoch;
     struct GNUNET_MESSENGER_EpochAnnouncement *announcement;
-    const struct GNUNET_CRYPTO_SymmetricSessionKey *epoch_key;
+    const struct GNUNET_CRYPTO_AeadSecretKey *epoch_key;
 
     last_epoch = get_room_epoch (room, epoch, GNUNET_YES);
 

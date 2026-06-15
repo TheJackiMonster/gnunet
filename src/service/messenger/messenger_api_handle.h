@@ -221,7 +221,7 @@ store_handle_epoch_key (const struct GNUNET_MESSENGER_Handle *handle,
                         const struct GNUNET_MESSENGER_Room *room,
                         const struct GNUNET_HashCode *hash,
                         const struct GNUNET_ShortHashCode *identifier,
-                        const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                        const struct GNUNET_CRYPTO_AeadSecretKey *
                         shared_key,
                         uint32_t flags,
                         GNUNET_NAMESTORE_ContinuationWithStatus cont,

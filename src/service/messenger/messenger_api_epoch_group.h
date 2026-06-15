@@ -45,7 +45,7 @@ struct GNUNET_MESSENGER_EpochGroup
   struct GNUNET_MESSENGER_Epoch *epoch;
   struct GNUNET_MESSENGER_EpochMembership *membership;
 
-  struct GNUNET_CRYPTO_SymmetricSessionKey *shared_key;
+  struct GNUNET_CRYPTO_AeadSecretKey *shared_key;
   struct GNUNET_NAMESTORE_QueueEntry *query;
 
   enum GNUNET_GenericReturnValue valid;
@@ -138,7 +138,7 @@ is_epoch_group_announced (const struct GNUNET_MESSENGER_EpochGroup *group);
  */
 void
 set_epoch_group_key (struct GNUNET_MESSENGER_EpochGroup *group,
-                     const struct GNUNET_CRYPTO_SymmetricSessionKey *shared_key,
+                     const struct GNUNET_CRYPTO_AeadSecretKey *shared_key,
                      enum GNUNET_GenericReturnValue write_record);
 
 /**
@@ -147,7 +147,7 @@ set_epoch_group_key (struct GNUNET_MESSENGER_EpochGroup *group,
  * @param[in] group Epoch group
  * @return Secret key or NULL
  */
-const struct GNUNET_CRYPTO_SymmetricSessionKey*
+const struct GNUNET_CRYPTO_AeadSecretKey*
 get_epoch_group_key (const struct GNUNET_MESSENGER_EpochGroup *group);
 
 /**

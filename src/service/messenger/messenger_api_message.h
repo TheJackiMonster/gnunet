@@ -244,7 +244,7 @@ sign_message_by_peer (struct GNUNET_MESSENGER_Message *message,
  */
 enum GNUNET_GenericReturnValue
 sign_message_by_key (struct GNUNET_MESSENGER_Message *message,
-                     const struct GNUNET_CRYPTO_SymmetricSessionKey *key);
+                     const struct GNUNET_CRYPTO_AeadSecretKey *key);
 
 /**
  * Verifies the signature of a given <i>message</i> and its <i>hash</i> with a specific
@@ -286,7 +286,7 @@ verify_message_by_peer (const struct GNUNET_MESSENGER_Message *message,
  */
 enum GNUNET_GenericReturnValue
 verify_message_by_key (const struct GNUNET_MESSENGER_Message *message,
-                       const struct GNUNET_CRYPTO_SymmetricSessionKey *key);
+                       const struct GNUNET_CRYPTO_AeadSecretKey *key);
 
 /**
  * Encrypts a <i>message</i> using a given public <i>key</i> and replaces its body
@@ -340,7 +340,7 @@ enum GNUNET_GenericReturnValue
 encrypt_secret_message (struct GNUNET_MESSENGER_Message *message,
                         const union GNUNET_MESSENGER_EpochIdentifier *identifier
                         ,
-                        const struct GNUNET_CRYPTO_SymmetricSessionKey *key);
+                        const struct GNUNET_CRYPTO_AeadSecretKey *key);
 
 /**
  * Decrypts a secret <i>message</i> using a given shared <i>key</i> and replaces its body
@@ -353,7 +353,7 @@ encrypt_secret_message (struct GNUNET_MESSENGER_Message *message,
  */
 enum GNUNET_GenericReturnValue
 decrypt_secret_message (struct GNUNET_MESSENGER_Message *message,
-                        const struct GNUNET_CRYPTO_SymmetricSessionKey *key);
+                        const struct GNUNET_CRYPTO_AeadSecretKey *key);
 
 /**
  * Read the original message from a transcript <i>message</i> and replaces its body
@@ -380,7 +380,7 @@ read_transcript_message (struct GNUNET_MESSENGER_Message *message);
 enum GNUNET_GenericReturnValue
 extract_access_message_key (const struct GNUNET_MESSENGER_Message *message,
                             const struct GNUNET_CRYPTO_HpkePrivateKey *key,
-                            struct GNUNET_CRYPTO_SymmetricSessionKey *
+                            struct GNUNET_CRYPTO_AeadSecretKey *
                             shared_key);
 
 /**
@@ -397,8 +397,8 @@ extract_access_message_key (const struct GNUNET_MESSENGER_Message *message,
 enum GNUNET_GenericReturnValue
 extract_authorization_message_key (struct GNUNET_MESSENGER_Message *message,
                                    const struct
-                                   GNUNET_CRYPTO_SymmetricSessionKey *key,
-                                   struct GNUNET_CRYPTO_SymmetricSessionKey *
+                                   GNUNET_CRYPTO_AeadSecretKey *key,
+                                   struct GNUNET_CRYPTO_AeadSecretKey *
                                    shared_key);
 
 /**

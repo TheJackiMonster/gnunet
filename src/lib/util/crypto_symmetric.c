@@ -295,4 +295,11 @@ GNUNET_CRYPTO_aead_encrypt (
 }
 
 
+void
+GNUNET_CRYPTO_aead_create_key (struct GNUNET_CRYPTO_AeadSecretKey *key)
+{
+  crypto_aead_xchacha20poly1305_ietf_keygen (key->k);
+}
+
+
 /* end of crypto_symmetric.c */

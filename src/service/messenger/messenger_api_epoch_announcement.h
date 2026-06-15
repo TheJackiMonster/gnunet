@@ -46,7 +46,7 @@ struct GNUNET_MESSENGER_EpochAnnouncement
   struct GNUNET_MESSENGER_Epoch *epoch;
   struct GNUNET_MESSENGER_EpochMembership *membership;
 
-  struct GNUNET_CRYPTO_SymmetricSessionKey *shared_key;
+  struct GNUNET_CRYPTO_AeadSecretKey *shared_key;
   struct GNUNET_NAMESTORE_QueueEntry *query;
 
   struct GNUNET_CONTAINER_MultiHashMap *messages;
@@ -164,7 +164,7 @@ is_epoch_announcement_appealed (const struct
 void
 set_epoch_announcement_key (struct GNUNET_MESSENGER_EpochAnnouncement *
                             announcement,
-                            const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                            const struct GNUNET_CRYPTO_AeadSecretKey *
                             shared_key,
                             enum GNUNET_GenericReturnValue write_record);
 
@@ -174,7 +174,7 @@ set_epoch_announcement_key (struct GNUNET_MESSENGER_EpochAnnouncement *
  * @param[in] announcement Epoch announcement
  * @return Secret key or NULL
  */
-const struct GNUNET_CRYPTO_SymmetricSessionKey*
+const struct GNUNET_CRYPTO_AeadSecretKey*
 get_epoch_announcement_key (const struct GNUNET_MESSENGER_EpochAnnouncement *
                             announcement);
 

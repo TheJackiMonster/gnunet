@@ -1038,7 +1038,7 @@ download_hostlist ()
   if (NULL != proxy)
   {
     CURL_EASY_SETOPT (curl, CURLOPT_PROXY, proxy);
-    CURL_EASY_SETOPT (curl, CURLOPT_PROXYTYPE, proxy_type);
+    CURL_EASY_SETOPT (curl, CURLOPT_PROXYTYPE, (long) proxy_type);
     if (NULL != proxy_username)
       CURL_EASY_SETOPT (curl, CURLOPT_PROXYUSERNAME, proxy_username);
     if (NULL != proxy_password)
@@ -1058,7 +1058,7 @@ download_hostlist ()
     clean_up ();
     return;
   }
-  CURL_EASY_SETOPT (curl, CURLOPT_FOLLOWLOCATION, 1);
+  CURL_EASY_SETOPT (curl, CURLOPT_FOLLOWLOCATION, 1L);
 #ifdef CURLOPT_REDIR_PROTOCOLS_STR
   if (0 == strncasecmp (current_url, "https://", strlen ("https://")))
     GNUNET_assert (CURLE_OK == curl_easy_setopt (curl,
@@ -1097,7 +1097,7 @@ download_hostlist ()
                                                  | CURLPROTO_HTTPS));
 #endif
 #endif
-  CURL_EASY_SETOPT (curl, CURLOPT_MAXREDIRS, 4);
+  CURL_EASY_SETOPT (curl, CURLOPT_MAXREDIRS, 4L);
   /* no need to abort if the above failed */
   CURL_EASY_SETOPT (curl, CURLOPT_URL, current_url);
   if (ret != CURLE_OK)
@@ -1105,11 +1105,11 @@ download_hostlist ()
     clean_up ();
     return;
   }
-  CURL_EASY_SETOPT (curl, CURLOPT_FAILONERROR, 1);
+  CURL_EASY_SETOPT (curl, CURLOPT_FAILONERROR, 1L);
 #if 0
-  CURL_EASY_SETOPT (curl, CURLOPT_VERBOSE, 1);
+  CURL_EASY_SETOPT (curl, CURLOPT_VERBOSE, 1L);
 #endif
-  CURL_EASY_SETOPT (curl, CURLOPT_BUFFERSIZE, GNUNET_MAX_MESSAGE_SIZE);
+  CURL_EASY_SETOPT (curl, CURLOPT_BUFFERSIZE, (long) GNUNET_MAX_MESSAGE_SIZE);
   if (0 == strncmp (current_url, "http", 4))
     CURL_EASY_SETOPT (curl, CURLOPT_USERAGENT, "GNUnet");
   CURL_EASY_SETOPT (curl, CURLOPT_CONNECTTIMEOUT, 60L);

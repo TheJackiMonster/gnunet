@@ -216,7 +216,7 @@ create_message_announcement (const union GNUNET_MESSENGER_EpochIdentifier *
                              identifier,
                              const struct GNUNET_CRYPTO_EcdhePrivateKey *
                              private_key,
-                             const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                             const struct GNUNET_CRYPTO_AeadSecretKey *
                              shared_key,
                              const struct GNUNET_TIME_Relative timeout)
 {
@@ -283,7 +283,7 @@ create_message_appeal (const struct GNUNET_HashCode *event,
 struct GNUNET_MESSENGER_Message*
 create_message_access (const struct GNUNET_HashCode *event,
                        const struct GNUNET_CRYPTO_EcdhePublicKey *public_key,
-                       const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                       const struct GNUNET_CRYPTO_AeadSecretKey *
                        shared_key)
 {
   struct GNUNET_MESSENGER_Message *message;
@@ -333,7 +333,7 @@ create_message_access (const struct GNUNET_HashCode *event,
 struct GNUNET_MESSENGER_Message*
 create_message_revolution (const union GNUNET_MESSENGER_EpochIdentifier *
                            identifier,
-                           const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                           const struct GNUNET_CRYPTO_AeadSecretKey *
                            shared_key)
 {
   struct GNUNET_MESSENGER_Message *message;
@@ -398,13 +398,13 @@ struct GNUNET_MESSENGER_Message*
 create_message_authorization (const union GNUNET_MESSENGER_EpochIdentifier *
                               identifier,
                               const struct GNUNET_HashCode *event,
-                              const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                              const struct GNUNET_CRYPTO_AeadSecretKey *
                               group_key,
-                              const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                              const struct GNUNET_CRYPTO_AeadSecretKey *
                               shared_key)
 {
   struct GNUNET_MESSENGER_Message *message;
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
+  struct GNUNET_CRYPTO_AeadNonce iv;
 
   if ((! identifier) || (! event) || (! group_key) || (! shared_key))
     return NULL;
@@ -421,17 +421,21 @@ create_message_authorization (const union GNUNET_MESSENGER_EpochIdentifier *
         group_key,
         sizeof (*group_key),
         GNUNET_CRYPTO_kdf_arg_auto (identifier),
-      GNUNET_CRYPTO_kdf_arg_auto (event)))
+        GNUNET_CRYPTO_kdf_arg_auto (event)))
   {
     destroy_message (message);
     return NULL;
   }
 
-  if (-1 == GNUNET_CRYPTO_symmetric_encrypt (shared_key,
-                                             GNUNET_MESSENGER_AUTHORIZATION_KEY_BYTES,
-                                             group_key,
-                                             &iv,
-                                             message->body.authorization.key))
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_aead_encrypt (GNUNET_MESSENGER_AUTHORIZATION_KEY_BYTES,
+                                  (unsigned char*) shared_key,
+                                  0,
+                                  NULL,
+                                  group_key,
+                                  &iv,
+                                  message->body.authorization.key,
+                                  &message->body.authorization.mac))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "Encrypting key failed!\n");
     destroy_message (message);

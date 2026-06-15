@@ -399,7 +399,7 @@ get_message_body_kind_size (enum GNUNET_MESSENGER_MessageKind kind)
     length += member_size (struct GNUNET_MESSENGER_Message,
                            body.secret.iv);
     length += member_size (struct GNUNET_MESSENGER_Message,
-                           body.secret.hmac);
+                           body.secret.mac);
     break;
   case GNUNET_MESSENGER_KIND_APPEAL:
     length += member_size (struct GNUNET_MESSENGER_Message,
@@ -797,7 +797,7 @@ encode_message_body (enum GNUNET_MESSENGER_MessageKind kind,
   case GNUNET_MESSENGER_KIND_SECRET:
     encode_step (buffer, offset, &(body->secret.identifier));
     encode_step (buffer, offset, &(body->secret.iv));
-    encode_step (buffer, offset, &(body->secret.hmac));
+    encode_step (buffer, offset, &(body->secret.mac));
 
     if (body->secret.data)
       encode_step_ext (buffer, offset, body->secret.data, min (length - offset,
@@ -1149,7 +1149,7 @@ decode_message_body (enum GNUNET_MESSENGER_MessageKind *kind,
   case GNUNET_MESSENGER_KIND_SECRET:
     decode_step (buffer, offset, &(body->secret.identifier));
     decode_step (buffer, offset, &(body->secret.iv));
-    decode_step (buffer, offset, &(body->secret.hmac));
+    decode_step (buffer, offset, &(body->secret.mac));
 
     if (length > offset)
     {
@@ -1382,7 +1382,7 @@ sign_message_by_peer (struct GNUNET_MESSENGER_Message *message,
 
 static enum GNUNET_GenericReturnValue
 calc_message_hmac (const struct GNUNET_MESSENGER_Message *message,
-                   const struct GNUNET_CRYPTO_SymmetricSessionKey *key,
+                   const struct GNUNET_CRYPTO_AeadSecretKey *key,
                    struct GNUNET_HashCode *hmac)
 {
   struct GNUNET_CRYPTO_AuthKey auth_key;
@@ -1398,7 +1398,8 @@ calc_message_hmac (const struct GNUNET_MESSENGER_Message *message,
           sizeof (GNUNET_MESSENGER_SALT_ANNOUNCEMENT_KEY),
           key, sizeof (*key),
           GNUNET_CRYPTO_kdf_arg_auto (&message->body.announcement.identifier),
-          GNUNET_CRYPTO_kdf_arg (&(message->body.announcement.nonce), GNUNET_MESSENGER_EPOCH_NONCE_BYTES)))
+          GNUNET_CRYPTO_kdf_arg (&(message->body.announcement.nonce),
+                                 GNUNET_MESSENGER_EPOCH_NONCE_BYTES)))
       return GNUNET_NO;
 
     GNUNET_CRYPTO_hmac (&auth_key, &(message->body.announcement),
@@ -1427,7 +1428,8 @@ calc_message_hmac (const struct GNUNET_MESSENGER_Message *message,
           sizeof (GNUNET_MESSENGER_SALT_ANNOUNCEMENT_KEY),
           key, sizeof (*key),
           GNUNET_CRYPTO_kdf_arg_auto (&message->body.revolution.identifier),
-          GNUNET_CRYPTO_kdf_arg (&(message->body.revolution.nonce), GNUNET_MESSENGER_EPOCH_NONCE_BYTES)))
+          GNUNET_CRYPTO_kdf_arg (&(message->body.revolution.nonce),
+                                 GNUNET_MESSENGER_EPOCH_NONCE_BYTES)))
       return GNUNET_NO;
 
     GNUNET_CRYPTO_hmac (&auth_key, &(message->body.revolution),
@@ -1442,7 +1444,7 @@ calc_message_hmac (const struct GNUNET_MESSENGER_Message *message,
           sizeof (GNUNET_MESSENGER_SALT_GROUP_KEY),
           key, sizeof (*key),
           GNUNET_CRYPTO_kdf_arg_auto (&message->body.authorization.identifier),
-        GNUNET_CRYPTO_kdf_arg_auto (&message->body.authorization.event)))
+          GNUNET_CRYPTO_kdf_arg_auto (&message->body.authorization.event)))
       return GNUNET_NO;
 
     GNUNET_CRYPTO_hmac (&auth_key, &(message->body.authorization),
@@ -1458,7 +1460,7 @@ calc_message_hmac (const struct GNUNET_MESSENGER_Message *message,
 
 enum GNUNET_GenericReturnValue
 sign_message_by_key (struct GNUNET_MESSENGER_Message *message,
-                     const struct GNUNET_CRYPTO_SymmetricSessionKey *key)
+                     const struct GNUNET_CRYPTO_AeadSecretKey *key)
 {
   struct GNUNET_HashCode *hmac;
 
@@ -1539,7 +1541,7 @@ verify_message_by_peer (const struct GNUNET_MESSENGER_Message *message,
 
 enum GNUNET_GenericReturnValue
 verify_message_by_key (const struct GNUNET_MESSENGER_Message *message,
-                       const struct GNUNET_CRYPTO_SymmetricSessionKey *key)
+                       const struct GNUNET_CRYPTO_AeadSecretKey *key)
 {
   const struct GNUNET_HashCode *msg_hmac;
   struct GNUNET_HashCode hmac;
@@ -1748,7 +1750,7 @@ enum GNUNET_GenericReturnValue
 encrypt_secret_message (struct GNUNET_MESSENGER_Message *message,
                         const union GNUNET_MESSENGER_EpochIdentifier *identifier
                         ,
-                        const struct GNUNET_CRYPTO_SymmetricSessionKey *key)
+                        const struct GNUNET_CRYPTO_AeadSecretKey *key)
 {
   enum GNUNET_GenericReturnValue result;
   struct GNUNET_MESSENGER_ShortMessage shortened;
@@ -1781,47 +1783,19 @@ encrypt_secret_message (struct GNUNET_MESSENGER_Message *message,
 
   encode_short_message (&shortened, padded_length, (char *) data);
 
+  if (GNUNET_OK != GNUNET_CRYPTO_aead_encrypt (padded_length,
+                                               data,
+                                               0,
+                                               NULL,
+                                               key,
+                                               &message->body.secret.iv,
+                                               (unsigned char*) message->body.
+                                               secret.data,
+                                               &message->body.secret.mac))
   {
-    struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
-
-    if (GNUNET_YES != GNUNET_CRYPTO_hkdf_gnunet (
-          &iv, sizeof (iv),
-          GNUNET_MESSENGER_SALT_SECRET_IV,
-          sizeof (GNUNET_MESSENGER_SALT_SECRET_IV),
-          key, sizeof (*key),
-          GNUNET_CRYPTO_kdf_arg (message->body.secret.iv, GNUNET_MESSENGER_SECRET_IV_BYTES)))
-    {
-      GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "Deriving initialization vector failed!\n");
-      unfold_short_message (&shortened, message);
-      goto cleanup;
-    }
-
-    if (-1 == GNUNET_CRYPTO_symmetric_encrypt (data, padded_length, key,
-                                               &iv, message->body.secret.data))
-    {
-      GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "Encrypting message failed!\n");
-      unfold_short_message (&shortened, message);
-      goto cleanup;
-    }
-  }
-
-  {
-    struct GNUNET_CRYPTO_AuthKey auth_key;
-
-    if (GNUNET_YES != GNUNET_CRYPTO_hkdf_gnunet (
-          &auth_key, sizeof (auth_key),
-          GNUNET_MESSENGER_SALT_SECRET_KEY,
-          sizeof (GNUNET_MESSENGER_SALT_SECRET_KEY),
-          key, sizeof (*key),
-          GNUNET_CRYPTO_kdf_arg (message->body.secret.iv, GNUNET_MESSENGER_SECRET_IV_BYTES)))
-    {
-      GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "Deriving authentication key failed!\n");
-      unfold_short_message (&shortened, message);
-      goto cleanup;
-    }
-
-    GNUNET_CRYPTO_hmac (&auth_key, message->body.secret.data, padded_length,
-                        &(message->body.secret.hmac));
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "Encrypting message failed!\n");
+    unfold_short_message (&shortened, message);
+    goto cleanup;
   }
 
   destroy_message_body (shortened.kind, &(shortened.body));
@@ -1835,7 +1809,7 @@ cleanup:
 
 enum GNUNET_GenericReturnValue
 decrypt_secret_message (struct GNUNET_MESSENGER_Message *message,
-                        const struct GNUNET_CRYPTO_SymmetricSessionKey *key)
+                        const struct GNUNET_CRYPTO_AeadSecretKey *key)
 {
   enum GNUNET_GenericReturnValue result;
   uint16_t padded_length;
@@ -1846,57 +1820,21 @@ decrypt_secret_message (struct GNUNET_MESSENGER_Message *message,
 
   padded_length = message->body.secret.length;
 
-  {
-    struct GNUNET_CRYPTO_AuthKey auth_key;
-    struct GNUNET_HashCode hmac;
-
-    if (GNUNET_YES != GNUNET_CRYPTO_hkdf_gnunet (
-          &auth_key, sizeof (auth_key),
-          GNUNET_MESSENGER_SALT_SECRET_KEY,
-          sizeof (GNUNET_MESSENGER_SALT_SECRET_KEY),
-          key, sizeof (*key),
-          GNUNET_CRYPTO_kdf_arg (message->body.secret.iv, GNUNET_MESSENGER_SECRET_IV_BYTES)))
-    {
-      GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "Deriving authentication key failed!\n");
-      return GNUNET_NO;
-    }
-
-    GNUNET_CRYPTO_hmac (&auth_key, message->body.secret.data, padded_length,
-                        &hmac);
-
-    if (0 != GNUNET_CRYPTO_hash_cmp (&(message->body.secret.hmac), &hmac))
-    {
-      GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                  "Decrypted message does not match HMAC!\n");
-      return GNUNET_NO;
-    }
-  }
-
   result = GNUNET_NO;
   data = GNUNET_malloc (padded_length);
 
+  if (-1 == GNUNET_CRYPTO_aead_decrypt (padded_length,
+                                        (unsigned char*) message->body.secret.
+                                        data,
+                                        0,
+                                        NULL,
+                                        key,
+                                        &message->body.secret.iv,
+                                        &message->body.secret.mac,
+                                        data))
   {
-    struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
-
-    if (GNUNET_YES != GNUNET_CRYPTO_hkdf_gnunet (
-          &iv, sizeof (iv),
-          GNUNET_MESSENGER_SALT_SECRET_IV,
-          sizeof (GNUNET_MESSENGER_SALT_SECRET_IV),
-          key,
-          sizeof (*key),
-          GNUNET_CRYPTO_kdf_arg (message->body.secret.iv, GNUNET_MESSENGER_SECRET_IV_BYTES)))
-    {
-      GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "Deriving initialization vector failed!\n");
-      goto cleanup;
-    }
-
-    if (-1 == GNUNET_CRYPTO_symmetric_decrypt (message->body.secret.data,
-                                               padded_length,
-                                               key, &iv, data))
-    {
-      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Decrypting message failed!\n");
-      goto cleanup;
-    }
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Decrypting message failed!\n");
+    goto cleanup;
   }
 
   {
@@ -1950,7 +1888,7 @@ read_transcript_message (struct GNUNET_MESSENGER_Message *message)
 enum GNUNET_GenericReturnValue
 extract_access_message_key (const struct GNUNET_MESSENGER_Message *message,
                             const struct GNUNET_CRYPTO_HpkePrivateKey *key,
-                            struct GNUNET_CRYPTO_SymmetricSessionKey *shared_key
+                            struct GNUNET_CRYPTO_AeadSecretKey *shared_key
                             )
 {
   GNUNET_assert ((message) && (key) && (shared_key) &&
@@ -1983,11 +1921,11 @@ extract_access_message_key (const struct GNUNET_MESSENGER_Message *message,
 enum GNUNET_GenericReturnValue
 extract_authorization_message_key (struct GNUNET_MESSENGER_Message *message,
                                    const struct
-                                   GNUNET_CRYPTO_SymmetricSessionKey *key,
-                                   struct GNUNET_CRYPTO_SymmetricSessionKey *
+                                   GNUNET_CRYPTO_AeadSecretKey *key,
+                                   struct GNUNET_CRYPTO_AeadSecretKey *
                                    shared_key)
 {
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
+  struct GNUNET_CRYPTO_AeadNonce iv;
 
   GNUNET_assert ((message) && (key) && (shared_key) &&
                  (GNUNET_MESSENGER_KIND_AUTHORIZATION == message->header.kind));
@@ -1999,17 +1937,22 @@ extract_authorization_message_key (struct GNUNET_MESSENGER_Message *message,
         key,
         sizeof (*key),
         GNUNET_CRYPTO_kdf_arg_auto (&message->body.authorization.identifier),
-      GNUNET_CRYPTO_kdf_arg_auto (&message->body.authorization.event)))
+        GNUNET_CRYPTO_kdf_arg_auto (&message->body.authorization.event)))
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "Deriving initialization vector failed!\n");
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Deriving initialization vector failed!\n");
     return GNUNET_NO;
   }
 
-  if (-1 == GNUNET_CRYPTO_symmetric_decrypt (message->body.authorization.key,
-                                             GNUNET_MESSENGER_AUTHORIZATION_KEY_BYTES,
-                                             key,
-                                             &iv,
-                                             shared_key))
+  if (-1 == GNUNET_CRYPTO_aead_decrypt (GNUNET_MESSENGER_AUTHORIZATION_KEY_BYTES
+                                        ,
+                                        message->body.authorization.key,
+                                        0,
+                                        NULL,
+                                        key,
+                                        &iv,
+                                        &message->body.authorization.mac,
+                                        shared_key))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Decrypting shared key failed!\n");
     return GNUNET_NO;

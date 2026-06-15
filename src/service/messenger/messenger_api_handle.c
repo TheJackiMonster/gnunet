@@ -189,7 +189,7 @@ read_handle_epoch_key (struct GNUNET_MESSENGER_Handle *handle,
   struct GNUNET_MESSENGER_Epoch *epoch;
   union GNUNET_MESSENGER_EpochIdentifier identifier;
   enum GNUNET_GenericReturnValue valid;
-  struct GNUNET_CRYPTO_SymmetricSessionKey shared_key;
+  struct GNUNET_CRYPTO_AeadSecretKey shared_key;
 
   GNUNET_assert ((handle) && (zone) && (record));
 
@@ -216,8 +216,8 @@ read_handle_epoch_key (struct GNUNET_MESSENGER_Handle *handle,
            GNUNET_NO);
 
   {
-    struct GNUNET_CRYPTO_SymmetricSessionKey skey;
-    struct GNUNET_CRYPTO_SymmetricInitializationVector iv [2];
+    struct GNUNET_CRYPTO_AeadSecretKey skey;
+    struct GNUNET_CRYPTO_AeadNonce iv[2];
     int32_t checksum;
 
     if (GNUNET_YES != GNUNET_CRYPTO_hkdf_gnunet (
@@ -243,18 +243,26 @@ read_handle_epoch_key (struct GNUNET_MESSENGER_Handle *handle,
           GNUNET_CRYPTO_kdf_arg_auto (&identifier.hash)))
       return;
 
-    if (-1 == GNUNET_CRYPTO_symmetric_decrypt (&(record->shared_key),
-                                               sizeof (record->shared_key),
-                                               &skey,
-                                               &iv[0],
-                                               &shared_key))
+    if (GNUNET_OK !=
+        GNUNET_CRYPTO_aead_decrypt (sizeof (record->shared_key),
+                                    (unsigned char*) &(record->shared_key),
+                                    0,
+                                    NULL,
+                                    &skey,
+                                    &iv[0],
+                                    &record->mac,
+                                    &shared_key))
       return;
 
-    if (-1 == GNUNET_CRYPTO_symmetric_decrypt (&(record->checksum),
-                                               sizeof (record->checksum),
-                                               &skey,
-                                               &iv[1],
-                                               &checksum))
+    if (GNUNET_OK !=
+        GNUNET_CRYPTO_aead_decrypt (sizeof (record->checksum),
+                                    (unsigned char*) &(record->checksum),
+                                    0,
+                                    NULL,
+                                    &skey,
+                                    &iv[1],
+                                    &record->chk_mac,
+                                    &checksum))
       return;
 
     GNUNET_CRYPTO_zero_keys (&skey, sizeof (skey));
@@ -321,8 +329,8 @@ read_handle_encryption_key (struct GNUNET_MESSENGER_Handle *handle,
               GNUNET_h2s (room_key));
 
   {
-    struct GNUNET_CRYPTO_SymmetricSessionKey skey;
-    struct GNUNET_CRYPTO_SymmetricInitializationVector iv [2];
+    struct GNUNET_CRYPTO_AeadSecretKey skey;
+    struct GNUNET_CRYPTO_AeadNonce iv[2];
     uint8_t encryption_key_data[GNUNET_MESSENGER_ENCRYPTION_KEY_DATA_BYTES];
     size_t encryption_key_len;
     int32_t encrypted_key_checksum;
@@ -346,23 +354,31 @@ read_handle_encryption_key (struct GNUNET_MESSENGER_Handle *handle,
           &skey,
           sizeof skey,
           GNUNET_CRYPTO_kdf_arg_auto (room_key),
-          GNUNET_CRYPTO_kdf_arg (record->nonce_data, sizeof (record->nonce_data))))
+          GNUNET_CRYPTO_kdf_arg (record->nonce_data, sizeof (record->nonce_data)
+                                 )))
       return;
 
 
-    if (-1 == GNUNET_CRYPTO_symmetric_decrypt (record->encrypted_key_data,
-                                               sizeof (encryption_key_data),
-                                               &skey,
-                                               &iv[0],
-                                               encryption_key_data))
+    if (GNUNET_OK != GNUNET_CRYPTO_aead_decrypt (sizeof (encryption_key_data),
+                                                 record->encrypted_key_data,
+                                                 0,
+                                                 NULL,
+                                                 &skey,
+                                                 &iv[0],
+                                                 &record->mac,
+                                                 (unsigned char*)
+                                                 encryption_key_data))
       return;
 
-    if (-1 == GNUNET_CRYPTO_symmetric_decrypt (&(record->encrypted_key_checksum)
-                                               ,
-                                               sizeof (encrypted_key_checksum),
-                                               &skey,
-                                               &iv[1],
-                                               &encrypted_key_checksum))
+    if (GNUNET_OK != GNUNET_CRYPTO_aead_decrypt (
+          sizeof (encrypted_key_checksum),
+          (unsigned char*) &(record->encrypted_key_checksum),
+          0,
+          NULL,
+          &skey,
+          &iv[1],
+          &record->chk_mac,
+          &encrypted_key_checksum))
       return;
 
     GNUNET_CRYPTO_zero_keys (&skey, sizeof (skey));
@@ -730,7 +746,7 @@ store_handle_epoch_key (const struct GNUNET_MESSENGER_Handle *handle,
                         const struct GNUNET_MESSENGER_Room *room,
                         const struct GNUNET_HashCode *hash,
                         const struct GNUNET_ShortHashCode *identifier,
-                        const struct GNUNET_CRYPTO_SymmetricSessionKey *
+                        const struct GNUNET_CRYPTO_AeadSecretKey *
                         shared_key,
                         uint32_t flags,
                         GNUNET_NAMESTORE_ContinuationWithStatus cont,
@@ -763,8 +779,8 @@ store_handle_epoch_key (const struct GNUNET_MESSENGER_Handle *handle,
 
   if (shared_key)
   {
-    struct GNUNET_CRYPTO_SymmetricSessionKey skey;
-    struct GNUNET_CRYPTO_SymmetricInitializationVector iv [2];
+    struct GNUNET_CRYPTO_AeadSecretKey skey;
+    struct GNUNET_CRYPTO_AeadNonce iv[2];
     int32_t checksum;
 
     if (GNUNET_YES != GNUNET_CRYPTO_hkdf_gnunet (
@@ -797,20 +813,26 @@ store_handle_epoch_key (const struct GNUNET_MESSENGER_Handle *handle,
       identifier,
       sizeof (record.identifier));
 
-    if (-1 == GNUNET_CRYPTO_symmetric_encrypt (shared_key,
-                                               sizeof (*shared_key),
-                                               &skey,
-                                               &iv[0],
-                                               &(record.shared_key)))
+    if (-1 == GNUNET_CRYPTO_aead_encrypt (sizeof (*shared_key),
+                                          shared_key->k,
+                                          0,
+                                          NULL,
+                                          &skey,
+                                          &iv[0],
+                                          &record.shared_key,
+                                          &record.mac))
       return GNUNET_SYSERR;
 
     checksum = GNUNET_CRYPTO_crc32_n (shared_key, sizeof (*shared_key));
 
-    if (-1 == GNUNET_CRYPTO_symmetric_encrypt (&checksum,
-                                               sizeof (checksum),
-                                               &skey,
-                                               &iv[1],
-                                               &(record.checksum)))
+    if (-1 == GNUNET_CRYPTO_aead_encrypt (sizeof (checksum),
+                                          (unsigned char*) &checksum,
+                                          0,
+                                          NULL,
+                                          &skey,
+                                          &iv[1],
+                                          &record.checksum,
+                                          &record.chk_mac))
       return GNUNET_SYSERR;
 
     record.flags = flags;
@@ -920,8 +942,8 @@ store_handle_encryption_key (const struct GNUNET_MESSENGER_Handle *handle,
   memset (&data, 0, sizeof (data));
 
   {
-    struct GNUNET_CRYPTO_SymmetricSessionKey skey;
-    struct GNUNET_CRYPTO_SymmetricInitializationVector iv [2];
+    struct GNUNET_CRYPTO_AeadSecretKey skey;
+    struct GNUNET_CRYPTO_AeadNonce iv[2];
     uint8_t encryption_key_data [GNUNET_MESSENGER_ENCRYPTION_KEY_DATA_BYTES];
     int32_t encryption_key_checksum;
     size_t encryption_key_len;
@@ -958,7 +980,7 @@ store_handle_encryption_key (const struct GNUNET_MESSENGER_Handle *handle,
           sizeof (skey),
           GNUNET_CRYPTO_kdf_arg_auto (room_key),
           GNUNET_CRYPTO_kdf_arg (record.nonce_data,
-                                sizeof record.nonce_data)))
+                                 sizeof record.nonce_data)))
       return GNUNET_SYSERR;
 
     offset = GNUNET_CRYPTO_write_hpke_sk_to_buffer (
@@ -981,18 +1003,25 @@ store_handle_encryption_key (const struct GNUNET_MESSENGER_Handle *handle,
                                                      sizeof (encryption_key_data
                                                              ));
 
-    if (-1 == GNUNET_CRYPTO_symmetric_encrypt (encryption_key_data,
-                                               sizeof (encryption_key_data),
-                                               &skey,
-                                               &iv[0],
-                                               record.encrypted_key_data))
+    if (GNUNET_OK != GNUNET_CRYPTO_aead_encrypt (sizeof (encryption_key_data),
+                                                 encryption_key_data,
+                                                 0,
+                                                 NULL,
+                                                 &skey,
+                                                 &iv[0],
+                                                 record.encrypted_key_data,
+                                                 &record.mac))
       return GNUNET_SYSERR;
 
-    if (-1 == GNUNET_CRYPTO_symmetric_encrypt (&encryption_key_checksum,
-                                               sizeof (encryption_key_checksum),
-                                               &skey,
-                                               &iv[1],
-                                               &(record.encrypted_key_checksum))
+    if (GNUNET_OK !=
+        GNUNET_CRYPTO_aead_encrypt (sizeof (encryption_key_checksum),
+                                    (unsigned char*) &encryption_key_checksum,
+                                    0,
+                                    NULL,
+                                    &skey,
+                                    &iv[1],
+                                    &(record.encrypted_key_checksum),
+                                    &record.chk_mac)
         )
       return GNUNET_SYSERR;
 

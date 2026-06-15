@@ -187,7 +187,12 @@ struct GNUNET_MESSENGER_RoomEpochKeyRecord
   /**
    * The encrypted shared epoch or group key in the room.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey shared_key;
+  struct GNUNET_CRYPTO_AeadSecretKey shared_key;
+
+  /**
+   * The mac of the encrypted shared epoch or group key in the room.
+   */
+  struct GNUNET_CRYPTO_AeadMac mac;
 
   /**
    * The flags of the epoch or group key.
@@ -198,6 +203,12 @@ struct GNUNET_MESSENGER_RoomEpochKeyRecord
    * The encrypted checksum of the shared key.
    */
   int32_t checksum;
+
+  /**
+   * The mac of the encrypted checksum TODO WHY???.
+   */
+  struct GNUNET_CRYPTO_AeadMac chk_mac;
+
 };
 
 #define GNUNET_MESSENGER_EPOCH_NONCE_BYTES \
@@ -260,9 +271,19 @@ struct GNUNET_MESSENGER_EncryptionKeyRecord
   int32_t encrypted_key_checksum;
 
   /**
+   * Mac over encrypted checksum TODO WHY??
+   */
+  struct GNUNET_CRYPTO_AeadMac chk_mac;
+
+  /**
    * The encrypted data from the HPKE private key.
    */
   uint8_t encrypted_key_data[GNUNET_MESSENGER_ENCRYPTION_KEY_DATA_BYTES];
+
+  /**
+   * Mac over encrypted data
+   */
+  struct GNUNET_CRYPTO_AeadMac mac;
 };
 
 GNUNET_NETWORK_STRUCT_END
@@ -908,7 +929,7 @@ struct GNUNET_MESSENGER_MessageAnnouncement
 };
 
 #define GNUNET_MESSENGER_SECRET_IV_BYTES \
-        sizeof (struct GNUNET_CRYPTO_SymmetricInitializationVector)
+        sizeof (struct GNUNET_CRYPTO_AeadNonce)
 
 /**
  * A secret message body
@@ -926,12 +947,12 @@ struct GNUNET_MESSENGER_MessageSecret
   /**
    * The IV of the secret message.
    */
-  uint8_t iv[GNUNET_MESSENGER_SECRET_IV_BYTES];
+  struct GNUNET_CRYPTO_AeadNonce iv;
 
   /**
-   * The hmac of the encrypted message.
+   * The mac of the encrypted message.
    */
-  struct GNUNET_HashCode hmac;
+  struct GNUNET_CRYPTO_AeadMac mac;
 
   /**
    * The length of the encrypted message.
@@ -1050,7 +1071,7 @@ struct GNUNET_MESSENGER_MessageGroup
 };
 
 #define GNUNET_MESSENGER_AUTHORIZATION_KEY_BYTES \
-        sizeof (struct GNUNET_CRYPTO_SymmetricSessionKey)
+        sizeof (struct GNUNET_CRYPTO_AeadSecretKey)
 
 /**
  * An authorization message body
@@ -1074,6 +1095,11 @@ struct GNUNET_MESSENGER_MessageAuthorization
    * The encrypted group or epoch key.
    */
   uint8_t key[GNUNET_MESSENGER_AUTHORIZATION_KEY_BYTES];
+
+  /**
+   * The mac of the key.
+   */
+  struct GNUNET_CRYPTO_AeadMac mac;
 
   /**
    * The hmac of the authorization.
