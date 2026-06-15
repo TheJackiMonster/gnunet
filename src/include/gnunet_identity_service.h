@@ -225,7 +225,7 @@ struct GNUNET_IDENTITY_Operation *
 GNUNET_IDENTITY_create (struct GNUNET_IDENTITY_Handle *id,
                         const char *name,
                         const struct GNUNET_CRYPTO_BlindablePrivateKey *privkey,
-                        enum GNUNET_CRYPTO_KeyType ktype,
+                        enum GNUNET_CRYPTO_BlindableKeyType ktype,
                         GNUNET_IDENTITY_CreateContinuation cont,
                         void *cont_cls);
 

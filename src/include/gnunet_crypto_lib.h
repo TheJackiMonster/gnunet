@@ -381,7 +381,7 @@ struct GNUNET_CRYPTO_ElligatorRepresentative
 /**
  * Key type for the blindable public key union
  */
-enum GNUNET_CRYPTO_KeyType
+enum GNUNET_CRYPTO_BlindableKeyType
 {
   /**
    * The identity type. The value is the same as the
@@ -535,6 +535,7 @@ struct GNUNET_CRYPTO_BlindableKeySignature
 
 /**
  * @brief type for session keys
+ * @deprecated
  */
 struct GNUNET_CRYPTO_SymmetricSessionKey
 {
@@ -564,6 +565,7 @@ GNUNET_NETWORK_STRUCT_END
 
 /**
  * @brief IV for sym cipher
+ * @deprecated
  *
  * NOTE: must be smaller (!) in size than the
  * `struct GNUNET_HashCode`.
@@ -578,6 +580,8 @@ struct GNUNET_CRYPTO_SymmetricInitializationVector
 
 /**
  * @brief type for (message) authentication keys
+ *
+ * Consider using AEAD schemes instead of HMAC.
  */
 struct GNUNET_CRYPTO_AuthKey
 {
@@ -930,6 +934,7 @@ GNUNET_CRYPTO_random_permute (enum GNUNET_CRYPTO_Quality mode, unsigned int n);
  *
  * @param key key to initialize
  */
+[[ deprecated ("Use HPKE or other AEAD schemes for encryption") ]]
 void
 GNUNET_CRYPTO_symmetric_create_session_key (
   struct GNUNET_CRYPTO_SymmetricSessionKey *key);
@@ -1127,7 +1132,7 @@ GNUNET_CRYPTO_aead_create_key (struct GNUNET_CRYPTO_AeadSecretKey *key);
 
 /**
  * @ingroup crypto
- * Encrypt the given data using XChaCha20-Poly1305.
+ * Decrypt the given data using XChaCha20-Poly1305.
  *
  * @param ct_len the size of ct in bytes
  * @param ct the data to decrypt
@@ -1137,7 +1142,7 @@ GNUNET_CRYPTO_aead_create_key (struct GNUNET_CRYPTO_AeadSecretKey *key);
  * @param nonce the initialization vector to use
  * @param mac the mac to use
  * @param pt buffer to store the plaintext result at
- * @return GNUNET_OK on success
+ * @return GNUNET_OK on success, else the mac was invalid
  */
 enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_aead_decrypt (
@@ -1154,6 +1159,15 @@ GNUNET_CRYPTO_aead_decrypt (
 /**
  * @ingroup crypto
  * Encrypt the given data using XChaCha20-Poly1305.
+ * Use random, independent keys for each target endpoint (and direction).
+ * Use unique nonces for each message.
+ *
+ * This schemes allows you to choose a random nonce
+ * for every encrypted message.
+ * (Background: Some schemes require unique nonces, but
+ * their nonces are too short to choose them safely
+ * randomly (i.e. they may statistically collide).
+ *
  *
  * @param pt_len the size if the data in bytes
  * @param pt the data to encrypt
@@ -1613,7 +1627,7 @@ GNUNET_CRYPTO_hkdf_gnunet_v (
  * (Truncated NMAC would require us to, well, truncate it to 32 byte.)
  * ONLY USE FOR COMPATIBILITY WITH OLDER KEY DERIVATIONS.
  * Use the more standard #GNUNET_CRYPTO_hkdf_extract and
- * #GNUNET_CRYPTO_HKDF_expand instead!
+ * #GNUNET_CRYPTO_hkdf_expand instead!
  *
  * "Finally, we point out to a particularly advantageous instantiation using
  * HMAC-SHA512 as XTR and HMAC-SHA256 in PRF* (in which case the output from SHA-512 is
@@ -2391,14 +2405,14 @@ struct GNUNET_CRYPTO_HpkeContext
 
 /**
  * HPKE KEM identifier
- * TODO: Elligator KEM was requested at IANA; Number is currently a placeholder.
+ * https://www.iana.org/assignments/hpke/hpke.xhtml
  */
 enum GNUNET_CRYPTO_HpkeKem
 {
   // Non-elligator X25519 KEM using HKDF256
   GNUNET_CRYPTO_HPKE_KEM_DH_X25519_HKDF256 = 0x0020,
   // Elligator X25519 KEM using HKDF256
-  GNUNET_CRYPTO_HPKE_KEM_DH_X25519ELLIGATOR_HKDF256 = 0x0030,
+  GNUNET_CRYPTO_HPKE_KEM_DH_X25519ELLIGATOR_HKDF256 = 0x0022,
 };
 
 
@@ -5253,6 +5267,15 @@ GNUNET_CRYPTO_hpke_sk_get_public (const struct
                                   privkey,
                                   struct GNUNET_CRYPTO_HpkePublicKey
                                   *key);
+
+/**
+ * Deprecated APIs.
+ * APIs the we keep around because they are still used
+ * somewhere, and we have to keep the wire format compatible.
+ *
+ * MUST NOT be used in new code
+ */
+
 
 #if 0 /* keep Emacsens' auto-indent happy */
 {
