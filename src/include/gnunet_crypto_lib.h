@@ -1036,6 +1036,7 @@ struct GNUNET_CRYPTO_XSalsa20Tag
 /**
  * @ingroup crypto
  * Encrypt the given data using XSalsa20-Poly1305.
+ * Used only in GNS, use AEAD API instead!
  *
  * @param in_buf the data to encrypt
  * @param in_buf_len the size if the data in bytes
@@ -1056,6 +1057,7 @@ GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
 /**
  * @ingroup crypto
  * Encrypt the given data using XSalsa20-Poly1305.
+ * Used only in GNS, use AEAD API instead!
  *
  * @param in_buf the data to encrypt
  * @param in_buf_len the size if the data in bytes
@@ -1071,6 +1073,93 @@ GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
   const struct GNUNET_CRYPTO_XSalsa20SecretKey *key,
   const struct GNUNET_CRYPTO_XSalsa20Nonce *nonce,
   void *out_buf);
+
+/**
+ * @brief type for AEAD keys
+ */
+struct GNUNET_CRYPTO_AeadSecretKey
+{
+  /**
+   * 256-bit key.
+   */
+  unsigned char k[32];
+
+};
+
+/**
+ * @brief type for session keys
+ */
+struct GNUNET_CRYPTO_AeadNonce
+{
+  /**
+   * Initialization vector
+   */
+  unsigned char npub[24];
+
+};
+
+/**
+ * @brief type for session keys
+ */
+struct GNUNET_CRYPTO_AeadMac
+{
+  /**
+   * Initialization vector
+   */
+  unsigned char mac[16];
+
+};
+
+/**
+ * @ingroup crypto
+ * Encrypt the given data using XChaCha20-Poly1305.
+ *
+ * @param ct_len the size of ct in bytes
+ * @param ct the data to decrypt
+ * @param aad_len the size of additional data in bytes (may be 0)
+ * @param aad the additional data (may be NULL)
+ * @param key the key to use
+ * @param nonce the initialization vector to use
+ * @param mac the mac to use
+ * @param pt buffer to store the plaintext result at
+ * @return GNUNET_OK on success
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_CRYPTO_aead_decrypt (
+  size_t ct_len,
+  const unsigned char ct[ct_len],
+  size_t aad_len,
+  const unsigned char aad[aad_len],
+  const struct GNUNET_CRYPTO_AeadSecretKey *key,
+  const struct GNUNET_CRYPTO_AeadNonce *nonce,
+  const struct GNUNET_CRYPTO_AeadMac *mac,
+  void *pt);
+
+
+/**
+ * @ingroup crypto
+ * Encrypt the given data using XChaCha20-Poly1305.
+ *
+ * @param pt_len the size if the data in bytes
+ * @param pt the data to encrypt
+ * @param aad_len the size of additional data in bytes (may be 0)
+ * @param aad the additional data (may be NULL)
+ * @param key the key to use
+ * @param nonce the initialization vector to use
+ * @param ct buffer to store the ciphertext result at
+ * @param mac buffer to store the mac result at
+ * @return GNUNET_OK on success
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_CRYPTO_aead_encrypt (
+  size_t pt_len,
+  const unsigned char pt[pt_len],
+  size_t aad_len,
+  const unsigned char aad[aad_len],
+  const struct GNUNET_CRYPTO_AeadSecretKey *key,
+  const struct GNUNET_CRYPTO_AeadNonce *nonce,
+  void *ct,
+  struct GNUNET_CRYPTO_AeadMac *mac);
 
 /**
  * @ingroup hash

@@ -101,12 +101,12 @@ struct CadetTunnelSkippedKey
   /**
    * Header key.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey HK;
+  struct GNUNET_CRYPTO_AeadSecretKey HK;
 
   /**
    * Message key.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey MK;
+  struct GNUNET_CRYPTO_AeadSecretKey MK;
 
   /**
    * Key number for a given HK.
@@ -135,37 +135,37 @@ struct CadetTunnelAxolotl
   /**
    * 32-byte root key which gets updated by DH ratchet.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey RK;
+  struct GNUNET_CRYPTO_AeadSecretKey RK;
 
   /**
    * 32-byte header key (currently used for sending).
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey HKs;
+  struct GNUNET_CRYPTO_AeadSecretKey HKs;
 
   /**
    * 32-byte header key (currently used for receiving)
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey HKr;
+  struct GNUNET_CRYPTO_AeadSecretKey HKr;
 
   /**
    * 32-byte next header key (for sending), used once the
    * ratchet advances.  We are sure that the sender has this
    * key as well only after @e ratchet_allowed is #GNUNET_YES.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey NHKs;
+  struct GNUNET_CRYPTO_AeadSecretKey NHKs;
 
   /**
    * 32-byte next header key (for receiving).  To be tried
    * when decrypting with @e HKr fails and thus the sender
    * may have advanced the ratchet.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey NHKr;
+  struct GNUNET_CRYPTO_AeadSecretKey NHKr;
 
   /**
    * 32-byte chain keys (used for forward-secrecy) for
    * sending messages. Updated for every message.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey CKs;
+  struct GNUNET_CRYPTO_AeadSecretKey CKs;
 
   /**
    * 32-byte chain keys (used for forward-secrecy) for
@@ -173,7 +173,7 @@ struct CadetTunnelAxolotl
    * messages are skipped, the respective derived MKs
    * (and the current @e HKr) are kept in the @e skipped_head DLL.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey CKr;
+  struct GNUNET_CRYPTO_AeadSecretKey CKr;
 
   /**
    * ECDH for key exchange (A0 / B0).
@@ -382,12 +382,12 @@ struct CadetTunnel
   /**
    * Encryption ("our") key. It is only "confirmed" if kx_ctx is NULL.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey e_key;
+  struct GNUNET_CRYPTO_AeadSecretKey e_key;
 
   /**
    * Decryption ("their") key. It is only "confirmed" if kx_ctx is NULL.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey d_key;
+  struct GNUNET_CRYPTO_AeadSecretKey d_key;
 
   /**
    * Axolotl info.
@@ -743,50 +743,6 @@ new_ephemeral (struct CadetTunnelAxolotl *ax)
 
 
 /**
- * Calculate HMAC.
- *
- * @param plaintext Content to HMAC.
- * @param size Size of @c plaintext.
- * @param iv Initialization vector for the message.
- * @param key Key to use.
- * @param[out] hmac Destination to store the HMAC.
- */
-static void
-t_hmac (const void *plaintext,
-        size_t size,
-        uint32_t iv,
-        const struct GNUNET_CRYPTO_SymmetricSessionKey *key,
-        struct GNUNET_ShortHashCode *hmac)
-{
-  static const char ctx[] = "cadet authentication key";
-  struct GNUNET_CRYPTO_AuthKey auth_key;
-  struct GNUNET_HashCode hash;
-
-  // FIXME now that we directly invoke HKDF instead of a
-  // thin wrapper we can clearly see the sillyness of adding
-  // the key parameter twice...
-  GNUNET_CRYPTO_hkdf_gnunet (
-    &auth_key,
-    sizeof auth_key,
-    &iv,
-    sizeof(iv),
-    key,
-    sizeof(*key),
-    GNUNET_CRYPTO_kdf_arg_auto (key),
-    GNUNET_CRYPTO_kdf_arg_string (ctx));
-  /* Two step: GNUNET_ShortHash is only 256 bits,
-     GNUNET_HashCode is 512, so we truncate. */
-  GNUNET_CRYPTO_hmac (&auth_key,
-                      plaintext,
-                      size,
-                      &hash);
-  GNUNET_memcpy (hmac,
-                 &hash,
-                 sizeof(*hmac));
-}
-
-
-/**
  * Perform a HMAC.
  *
  * @param key Key to use.
@@ -795,7 +751,7 @@ t_hmac (const void *plaintext,
  * @param len Length of @a source.
  */
 static void
-t_ax_hmac_hash (const struct GNUNET_CRYPTO_SymmetricSessionKey *key,
+t_ax_hmac_hash (const struct GNUNET_CRYPTO_AeadSecretKey *key,
                 struct GNUNET_HashCode *hash,
                 const void *source,
                 unsigned int len)
@@ -826,8 +782,8 @@ t_ax_hmac_hash (const struct GNUNET_CRYPTO_SymmetricSessionKey *key,
  * @param len Length of @a source.
  */
 static void
-t_hmac_derive_key (const struct GNUNET_CRYPTO_SymmetricSessionKey *key,
-                   struct GNUNET_CRYPTO_SymmetricSessionKey *out,
+t_hmac_derive_key (const struct GNUNET_CRYPTO_AeadSecretKey *key,
+                   struct GNUNET_CRYPTO_AeadSecretKey *out,
                    const void *source,
                    unsigned int len)
 {
@@ -859,9 +815,8 @@ t_ax_encrypt (struct CadetTunnelAxolotl *ax,
               const void *src,
               size_t size)
 {
-  struct GNUNET_CRYPTO_SymmetricSessionKey MK;
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
-  size_t out_size;
+  struct GNUNET_CRYPTO_AeadSecretKey MK;
+  struct GNUNET_CRYPTO_AeadNonce iv;
 
   ax->ratchet_counter++;
   if ((GNUNET_YES == ax->ratchet_allowed) &&
@@ -874,7 +829,7 @@ t_ax_encrypt (struct CadetTunnelAxolotl *ax,
   if (GNUNET_YES == ax->ratchet_flag)
   {
     /* Advance ratchet */
-    struct GNUNET_CRYPTO_SymmetricSessionKey keys[3];
+    struct GNUNET_CRYPTO_AeadSecretKey keys[3];
     struct GNUNET_HashCode dh;
     struct GNUNET_HashCode hmac;
     static const char ctx[] = "axolotl ratchet";
@@ -920,12 +875,14 @@ t_ax_encrypt (struct CadetTunnelAxolotl *ax,
                              &MK,
                              sizeof MK);
 
-  out_size = GNUNET_CRYPTO_symmetric_encrypt (src,
-                                              size,
-                                              &MK,
-                                              &iv,
-                                              dst);
-  GNUNET_assert (size == out_size);
+  GNUNET_assert (GNUNET_OK == GNUNET_CRYPTO_aead_encrypt (size,
+                                                          src,
+                                                          0,
+                                                          NULL,
+                                                          &MK,
+                                                          &iv,
+                                                          dst,
+                                                          &dst[size]));
   t_hmac_derive_key (&ax->CKs,
                      &ax->CKs,
                      "1",
@@ -947,9 +904,9 @@ t_ax_decrypt (struct CadetTunnelAxolotl *ax,
               const void *src,
               size_t size)
 {
-  struct GNUNET_CRYPTO_SymmetricSessionKey MK;
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
-  size_t out_size;
+  struct GNUNET_CRYPTO_AeadSecretKey MK;
+  struct GNUNET_CRYPTO_AeadNonce iv;
+  size_t macoffset = size - sizeof (struct GNUNET_CRYPTO_AeadMac);
 
   t_hmac_derive_key (&ax->CKr,
                      &MK,
@@ -963,12 +920,14 @@ t_ax_decrypt (struct CadetTunnelAxolotl *ax,
                              &MK,
                              sizeof MK);
   GNUNET_assert (size >= sizeof(struct GNUNET_MessageHeader));
-  out_size = GNUNET_CRYPTO_symmetric_decrypt (src,
-                                              size,
-                                              &MK,
-                                              &iv,
-                                              dst);
-  GNUNET_assert (out_size == size);
+  GNUNET_assert (GNUNET_OK == GNUNET_CRYPTO_aead_decrypt (size,
+                                                          src,
+                                                          0,
+                                                          NULL,
+                                                          &MK,
+                                                          &iv,
+                                                          &src[macoffset],
+                                                          dst));
   t_hmac_derive_key (&ax->CKr,
                      &ax->CKr,
                      "1",
@@ -984,57 +943,64 @@ t_ax_decrypt (struct CadetTunnelAxolotl *ax,
  */
 static void
 t_h_encrypt (struct CadetTunnelAxolotl *ax,
-             struct GNUNET_CADET_TunnelEncryptedMessage *msg)
+             struct GNUNET_CADET_TunnelEncryptedMessage *msg,
+             size_t additional_data_size,
+             const unsigned char *additional_data)
 {
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
-  size_t out_size;
+  struct GNUNET_CRYPTO_AeadNonce nonce;
 
-  GNUNET_CRYPTO_hkdf_gnunet (&iv,
-                             sizeof iv,
+  GNUNET_CRYPTO_hkdf_gnunet (&nonce,
+                             sizeof nonce,
                              NULL,
                              0,
                              &ax->HKs,
                              sizeof ax->HKs);
-  out_size = GNUNET_CRYPTO_symmetric_encrypt (&msg->ax_header,
-                                              sizeof(struct
-                                                     GNUNET_CADET_AxHeader),
-                                              &ax->HKs,
-                                              &iv,
-                                              &msg->ax_header);
-  GNUNET_assert (sizeof(struct GNUNET_CADET_AxHeader) == out_size);
+  GNUNET_assert (GNUNET_OK == GNUNET_CRYPTO_aead_encrypt (sizeof(msg->ax_header)
+                                                          ,
+                                                          (unsigned char*) &msg
+                                                          ->ax_header,
+                                                          additional_data_size,
+                                                          additional_data,
+                                                          &ax->HKs,
+                                                          &nonce,
+                                                          &msg->ax_header,
+                                                          &msg->mac));
 }
 
 
 /**
  * Decrypt header with the current axolotl header key.
  *
- * @param ax key material to use.
+ * @param hkr key material to use.
  * @param src Message whose header to decrypt.
+ * @param esize size of encrypted payload adter message
  * @param dst Where to decrypt header to.
+ * @return GNUNET_OK if MAC was validated successfully
  */
-static void
-t_h_decrypt (struct CadetTunnelAxolotl *ax,
+static enum GNUNET_GenericReturnValue
+t_h_decrypt (const struct GNUNET_CRYPTO_AeadSecretKey *hkr,
              const struct GNUNET_CADET_TunnelEncryptedMessage *src,
+             size_t esize,
              struct GNUNET_CADET_TunnelEncryptedMessage *dst)
 {
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
-  size_t out_size;
+  struct GNUNET_CRYPTO_AeadNonce iv;
 
   GNUNET_CRYPTO_hkdf_gnunet (&iv,
                              sizeof iv,
                              NULL,
                              0,
-                             &ax->HKr,
-                             sizeof ax->HKr);
+                             hkr,
+                             sizeof *hkr);
 
 
-  out_size = GNUNET_CRYPTO_symmetric_decrypt (&src->ax_header.Ns,
-                                              sizeof(struct
-                                                     GNUNET_CADET_AxHeader),
-                                              &ax->HKr,
-                                              &iv,
-                                              &dst->ax_header.Ns);
-  GNUNET_assert (sizeof(struct GNUNET_CADET_AxHeader) == out_size);
+  return GNUNET_CRYPTO_aead_decrypt (sizeof(struct GNUNET_CADET_AxHeader),
+                                     (unsigned char*) &src->ax_header,
+                                     esize,
+                                     (unsigned char*) &src[1],
+                                     hkr,
+                                     &iv,
+                                     &dst->mac,
+                                     &dst->ax_header);
 }
 
 
@@ -1073,58 +1039,37 @@ try_old_ax_keys (struct CadetTunnelAxolotl *ax,
                  size_t size)
 {
   struct CadetTunnelSkippedKey *key;
-  struct GNUNET_ShortHashCode *hmac;
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
+  struct GNUNET_CRYPTO_AeadNonce iv;
   struct GNUNET_CADET_TunnelEncryptedMessage plaintext_header;
-  struct GNUNET_CRYPTO_SymmetricSessionKey *valid_HK;
+  struct GNUNET_CRYPTO_AeadSecretKey *valid_HK;
   size_t esize;
-  size_t res;
   size_t len;
   unsigned int N;
+  size_t macoffset = size - sizeof (struct GNUNET_CRYPTO_AeadMac);
 
   LOG (GNUNET_ERROR_TYPE_DEBUG,
        "Trying skipped keys\n");
-  hmac = &plaintext_header.hmac;
   esize = size - sizeof(struct GNUNET_CADET_TunnelEncryptedMessage);
-
-  /* Find a correct Header Key */
-  valid_HK = NULL;
-  for (key = ax->skipped_head; NULL != key; key = key->next)
-  {
-    t_hmac (&src->ax_header,
-            sizeof(struct GNUNET_CADET_AxHeader) + esize,
-            0,
-            &key->HK,
-            hmac);
-    if (0 == GNUNET_memcmp (hmac,
-                            &src->hmac))
-    {
-      valid_HK = &key->HK;
-      break;
-    }
-  }
-  if (NULL == key)
-    return -1;
-
   /* Should've been checked in -cadet_connection.c handle_cadet_encrypted. */
   GNUNET_assert (size > sizeof(struct GNUNET_CADET_TunnelEncryptedMessage));
   len = size - sizeof(struct GNUNET_CADET_TunnelEncryptedMessage);
   GNUNET_assert (len >= sizeof(struct GNUNET_MessageHeader));
 
-  /* Decrypt header */
-  GNUNET_CRYPTO_hkdf_gnunet (&iv,
-                             sizeof iv,
-                             NULL,
-                             0,
-                             &key->HK,
-                             sizeof key->HK);
-
-  res = GNUNET_CRYPTO_symmetric_decrypt (&src->ax_header.Ns,
-                                         sizeof(struct GNUNET_CADET_AxHeader),
-                                         &key->HK,
-                                         &iv,
-                                         &plaintext_header.ax_header.Ns);
-  GNUNET_assert (sizeof(struct GNUNET_CADET_AxHeader) == res);
+  /* Find a correct Header Key */
+  valid_HK = NULL;
+  for (key = ax->skipped_head; NULL != key; key = key->next)
+  {
+    /* Try decrypt header */
+    if (GNUNET_OK == t_h_decrypt (&key->HK,
+                                  src,
+                                  esize,
+                                  &plaintext_header))
+    {
+      valid_HK = &key->HK;
+    }
+  }
+  if (NULL == key)
+    return -1;
 
   /* Find the correct message key */
   N = ntohl (plaintext_header.ax_header.Ns);
@@ -1144,14 +1089,21 @@ try_old_ax_keys (struct CadetTunnelAxolotl *ax,
                              &key->MK,
                              sizeof key->MK);
 
-  res = GNUNET_CRYPTO_symmetric_decrypt (&src[1],
-                                         len,
-                                         &key->MK,
-                                         &iv,
-                                         dst);
+  if (0 != GNUNET_CRYPTO_aead_decrypt (
+        len,
+        (unsigned char*) &src[1],
+        0,
+        NULL,
+        &key->MK,
+        &iv,
+        (struct GNUNET_CRYPTO_AeadMac*) &src[macoffset],
+        dst))
+  {
+    return -1;
+  }
   delete_skipped_key (ax,
                       key);
-  return res;
+  return len - sizeof (struct GNUNET_CRYPTO_AeadMac);
 }
 
 
@@ -1163,7 +1115,7 @@ try_old_ax_keys (struct CadetTunnelAxolotl *ax,
  */
 static void
 store_skipped_key (struct CadetTunnelAxolotl *ax,
-                   const struct GNUNET_CRYPTO_SymmetricSessionKey *HKr)
+                   const struct GNUNET_CRYPTO_AeadSecretKey *HKr)
 {
   struct CadetTunnelSkippedKey *key;
 
@@ -1199,7 +1151,7 @@ store_skipped_key (struct CadetTunnelAxolotl *ax,
  */
 static int
 store_ax_keys (struct CadetTunnelAxolotl *ax,
-               const struct GNUNET_CRYPTO_SymmetricSessionKey *HKr,
+               const struct GNUNET_CRYPTO_AeadSecretKey *HKr,
                uint32_t Np)
 {
   int gap;
@@ -1254,7 +1206,6 @@ t_ax_decrypt_and_validate (struct CadetTunnelAxolotl *ax,
                            GNUNET_CADET_TunnelEncryptedMessage *src,
                            size_t size)
 {
-  struct GNUNET_ShortHashCode msg_hmac;
   struct GNUNET_HashCode hmac;
   struct GNUNET_CADET_TunnelEncryptedMessage plaintext_header;
   uint32_t Np;
@@ -1263,28 +1214,27 @@ t_ax_decrypt_and_validate (struct CadetTunnelAxolotl *ax,
 
   esize = size - sizeof(struct GNUNET_CADET_TunnelEncryptedMessage);
 
-  /* Try current HK */
-  t_hmac (&src->ax_header,
-          sizeof(struct GNUNET_CADET_AxHeader) + esize,
-          0, &ax->HKr,
-          &msg_hmac);
-  if (0 != GNUNET_memcmp (&msg_hmac,
-                          &src->hmac))
+  if (GNUNET_OK == t_h_decrypt (&ax->HKr,
+                                src,
+                                esize,
+                                &plaintext_header))
+  {
+    Np = ntohl (plaintext_header.ax_header.Ns);
+    PNp = ntohl (plaintext_header.ax_header.PNs);
+  }
+  else
   {
     static const char ctx[] = "axolotl ratchet";
-    struct GNUNET_CRYPTO_SymmetricSessionKey keys[3];   /* RKp, NHKp, CKp */
-    struct GNUNET_CRYPTO_SymmetricSessionKey HK;
+    struct GNUNET_CRYPTO_AeadSecretKey keys[3];   /* RKp, NHKp, CKp */
+    struct GNUNET_CRYPTO_AeadSecretKey HK;
     struct GNUNET_HashCode dh;
     struct GNUNET_CRYPTO_EcdhePublicKey *DHRp;
 
     /* Try Next HK */
-    t_hmac (&src->ax_header,
-            sizeof(struct GNUNET_CADET_AxHeader) + esize,
-            0,
-            &ax->NHKr,
-            &msg_hmac);
-    if (0 != GNUNET_memcmp (&msg_hmac,
-                            &src->hmac))
+    if (GNUNET_OK == t_h_decrypt (&ax->NHKr,
+                                  src,
+                                  esize,
+                                  &plaintext_header))
     {
       /* Try the skipped keys, if that fails, we're out of luck. */
       return try_old_ax_keys (ax,
@@ -1294,9 +1244,6 @@ t_ax_decrypt_and_validate (struct CadetTunnelAxolotl *ax,
     }
     HK = ax->HKr;
     ax->HKr = ax->NHKr;
-    t_h_decrypt (ax,
-                 src,
-                 &plaintext_header);
     Np = ntohl (plaintext_header.ax_header.Ns);
     PNp = ntohl (plaintext_header.ax_header.PNs);
     DHRp = &plaintext_header.ax_header.DHRs;
@@ -1323,14 +1270,7 @@ t_ax_decrypt_and_validate (struct CadetTunnelAxolotl *ax,
     ax->DHRr = *DHRp;
     ax->Nr = 0;
     ax->ratchet_allowed = GNUNET_YES;
-  }
-  else
-  {
-    t_h_decrypt (ax,
-                 src,
-                 &plaintext_header);
-    Np = ntohl (plaintext_header.ax_header.Ns);
-    PNp = ntohl (plaintext_header.ax_header.PNs);
+
   }
   if ((Np != ax->Nr) &&
       (GNUNET_OK != store_ax_keys (ax,
@@ -1349,7 +1289,7 @@ t_ax_decrypt_and_validate (struct CadetTunnelAxolotl *ax,
                 &src[1],
                 esize);
   ax->Nr = Np + 1;
-  return esize;
+  return esize - sizeof (struct GNUNET_CRYPTO_AeadMac);
 }
 
 
@@ -1599,7 +1539,7 @@ update_ax_by_kx (void *cls,
 {
   struct CadetTunnelAsync *as;
   struct GNUNET_HashCode key_material[3];
-  struct GNUNET_CRYPTO_SymmetricSessionKey keys[5];
+  struct GNUNET_CRYPTO_AeadSecretKey keys[5];
   struct CadetTunnelAxolotl *ax;
   const struct GNUNET_PeerIdentity *pid;
   const struct GNUNET_CRYPTO_EcdhePublicKey *ephemeral_key;
@@ -3579,6 +3519,7 @@ GCT_send (struct CadetTunnel *t,
           struct GNUNET_CADET_ChannelTunnelNumber *ctn)
 {
   struct CadetTunnelQueueEntry *tq;
+  uint16_t message_size;
   uint16_t payload_size;
   struct GNUNET_MQ_Envelope *env;
   struct GNUNET_CADET_TunnelEncryptedMessage *ax_msg;
@@ -3600,10 +3541,11 @@ GCT_send (struct CadetTunnel *t,
     GNUNET_break (0);
     return NULL;
   }
-  payload_size = ntohs (message->size);
+  message_size = ntohs (message->size);
+  payload_size = message_size + sizeof (struct GNUNET_CRYPTO_AeadMac);
   LOG (GNUNET_ERROR_TYPE_DEBUG,
        "Encrypting %u bytes for %s\n",
-       (unsigned int) payload_size,
+       (unsigned int) message_size,
        GCT_2s (t));
   env = GNUNET_MQ_msg_extra (ax_msg,
                              payload_size,
@@ -3611,7 +3553,7 @@ GCT_send (struct CadetTunnel *t,
   t_ax_encrypt (&t->ax,
                 &ax_msg[1],
                 message,
-                payload_size);
+                message_size);
   GNUNET_STATISTICS_update (stats,
                             "# encrypted bytes",
                             payload_size,
@@ -3624,12 +3566,9 @@ GCT_send (struct CadetTunnel *t,
   GNUNET_CRYPTO_ecdhe_key_get_public (&t->ax.DHRs,
                                       &ax_msg->ax_header.DHRs);
   t_h_encrypt (&t->ax,
-               ax_msg);
-  t_hmac (&ax_msg->ax_header,
-          sizeof(struct GNUNET_CADET_AxHeader) + payload_size,
-          0,
-          &t->ax.HKs,
-          &ax_msg->hmac);
+               ax_msg,
+               payload_size,
+               (unsigned char*) &ax_msg[1]);
 
   tq = GNUNET_malloc (sizeof(*tq));
   tq->t = t;

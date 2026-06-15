@@ -353,7 +353,7 @@ struct GNUNET_CADET_TunnelEncryptedMessage
    * Everything after this value  will be encrypted with the header key
    * and authenticated.
    */
-  struct GNUNET_ShortHashCode hmac;
+  struct GNUNET_CRYPTO_AeadMac mac;
 
   /**
    * Axolotl-header that specifies which keys to use in which ratchet

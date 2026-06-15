@@ -241,4 +241,58 @@ GNUNET_CRYPTO_xsalsa20poly1305_encrypt (
 }
 
 
+enum GNUNET_GenericReturnValue
+GNUNET_CRYPTO_aead_decrypt (
+  size_t ct_len,
+  const unsigned char ct[ct_len],
+  size_t aad_len,
+  const unsigned char aad[aad_len],
+  const struct GNUNET_CRYPTO_AeadSecretKey *key,
+  const struct GNUNET_CRYPTO_AeadNonce *nonce,
+  const struct GNUNET_CRYPTO_AeadMac *mac,
+  void *pt)
+{
+  if (0 != crypto_aead_xchacha20poly1305_ietf_decrypt_detached (
+        pt,
+        NULL,
+        ct,                                    // Tag
+        ct_len,
+        mac->mac,
+        aad,
+        aad_len,
+        nonce->npub,
+        key->k))
+  {
+    return GNUNET_SYSERR;
+  }
+  return GNUNET_OK;
+
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_CRYPTO_aead_encrypt (
+  size_t pt_len,
+  const unsigned char pt[pt_len],
+  size_t aad_len,
+  const unsigned char aad[aad_len],
+  const struct GNUNET_CRYPTO_AeadSecretKey *key,
+  const struct GNUNET_CRYPTO_AeadNonce *nonce,
+  void *ct,
+  struct GNUNET_CRYPTO_AeadMac *mac)
+{
+  crypto_aead_xchacha20poly1305_ietf_encrypt_detached (ct,         // Ciphertext
+                                                       mac->mac, // TAG
+                                                       NULL,
+                                                       pt,
+                                                       pt_len,
+                                                       aad,
+                                                       aad_len,
+                                                       NULL,
+                                                       nonce->npub,
+                                                       key->k);
+  return GNUNET_OK;
+}
+
+
 /* end of crypto_symmetric.c */
