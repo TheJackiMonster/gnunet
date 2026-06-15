@@ -112,30 +112,35 @@ messenger_value_to_string (void *cls,
         char *identifier = GNUNET_STRINGS_data_to_string_alloc (
           &(record->identifier),
           sizeof(struct GNUNET_ShortHashCode));
+        char *nonce = GNUNET_STRINGS_data_to_string_alloc (
+          &(record->nonce),
+          sizeof(record->nonce));
+        char *mac = GNUNET_STRINGS_data_to_string_alloc (
+          &(record->mac),
+          sizeof(record->mac));
         char *shared_key = GNUNET_STRINGS_data_to_string_alloc (
           &(record->shared_key),
-          sizeof(struct GNUNET_CRYPTO_SymmetricSessionKey));
+          sizeof(record->shared_key));
         char *flags = GNUNET_STRINGS_data_to_string_alloc (
           &(record->flags),
           sizeof(uint32_t));
-        char *checksum = GNUNET_STRINGS_data_to_string_alloc (
-          &(record->checksum),
-          sizeof(int32_t));
 
         char *ret;
         GNUNET_asprintf (
           &ret,
-          "%s-%s-%s-%s-%s-%s",
-          checksum,
+          "%s-%s-%s-%s-%s-%s-%s",
           flags,
           shared_key,
+          mac,
+          nonce,
           identifier,
           hash,
           key);
 
-        GNUNET_free (checksum);
         GNUNET_free (flags);
         GNUNET_free (shared_key);
+        GNUNET_free (mac);
+        GNUNET_free (nonce);
         GNUNET_free (identifier);
         GNUNET_free (hash);
         GNUNET_free (key);
@@ -156,14 +161,14 @@ messenger_value_to_string (void *cls,
           &(record->key),
           sizeof(struct GNUNET_HashCode));
         char *nonce = GNUNET_STRINGS_data_to_string_alloc (
-          &(record->nonce_data),
-          sizeof(record->nonce_data));
+          &(record->nonce),
+          sizeof(record->nonce));
+        char *mac = GNUNET_STRINGS_data_to_string_alloc (
+          &(record->mac),
+          sizeof(record->mac));
         char *encryption_key_length = GNUNET_STRINGS_data_to_string_alloc (
           &(record->encrypted_key_length),
-          sizeof(uint32_t));
-        char *encryption_key_checksum = GNUNET_STRINGS_data_to_string_alloc (
-          &(record->encrypted_key_checksum),
-          sizeof(int32_t));
+          sizeof(record->encrypted_key_length));
         char *encryption_key = GNUNET_STRINGS_data_to_string_alloc (
           &(record->encrypted_key_data),
           sizeof(record->encrypted_key_data));
@@ -173,14 +178,14 @@ messenger_value_to_string (void *cls,
           &ret,
           "%s-%s-%s-%s-%s",
           encryption_key,
-          encryption_key_checksum,
           encryption_key_length,
+          mac,
           nonce,
           key);
 
         GNUNET_free (encryption_key);
-        GNUNET_free (encryption_key_checksum);
         GNUNET_free (encryption_key_length);
+        GNUNET_free (mac);
         GNUNET_free (nonce);
         GNUNET_free (key);
         return ret;
@@ -305,29 +310,17 @@ messenger_string_to_value (void *cls,
       char key[104];
       char hash[104];
       char identifier[53];
-      char shared_key[104];
+      char nonce[40];
+      char mac[27];
+      char shared_key[53];
       char flags[8];
-      char checksum[8];
       const char *dash;
       const char *s0;
 
       s0 = s;
       if ((NULL == (dash = strchr (s0, '-'))) ||
-          (1 != sscanf (s0, "%7s-", checksum)) ||
-          (strlen (dash + 1) < 8))
-      {
-        GNUNET_log (
-          GNUNET_ERROR_TYPE_ERROR,
-          _ ("Unable to parse MESSENGER_ROOM_EPOCH_KEY record `%s'\n"),
-          s);
-
-        return GNUNET_SYSERR;
-      }
-
-      s0 = dash + 1;
-      if ((NULL == (dash = strchr (s0, '-'))) ||
           (1 != sscanf (s0, "%7s-", flags)) ||
-          (strlen (dash + 1) < 104))
+          (strlen (dash + 1) < sizeof (shared_key)))
       {
         GNUNET_log (
           GNUNET_ERROR_TYPE_ERROR,
@@ -339,8 +332,34 @@ messenger_string_to_value (void *cls,
 
       s0 = dash + 1;
       if ((NULL == (dash = strchr (s0, '-'))) ||
-          (1 != sscanf (s0, "%103s-", shared_key)) ||
-          (strlen (dash + 1) < 53))
+          (1 != sscanf (s0, "%52s-", shared_key)) ||
+          (strlen (dash + 1) < sizeof (mac)))
+      {
+        GNUNET_log (
+          GNUNET_ERROR_TYPE_ERROR,
+          _ ("Unable to parse MESSENGER_ROOM_EPOCH_KEY record `%s'\n"),
+          s);
+
+        return GNUNET_SYSERR;
+      }
+
+      s0 = dash + 1;
+      if ((NULL == (dash = strchr (s0, '-'))) ||
+          (1 != sscanf (s0, "%26s-", mac)) ||
+          (strlen (dash + 1) < sizeof (nonce)))
+      {
+        GNUNET_log (
+          GNUNET_ERROR_TYPE_ERROR,
+          _ ("Unable to parse MESSENGER_ROOM_EPOCH_KEY record `%s'\n"),
+          s);
+
+        return GNUNET_SYSERR;
+      }
+
+      s0 = dash + 1;
+      if ((NULL == (dash = strchr (s0, '-'))) ||
+          (1 != sscanf (s0, "%39s-", nonce)) ||
+          (strlen (dash + 1) < sizeof (identifier)))
       {
         GNUNET_log (
           GNUNET_ERROR_TYPE_ERROR,
@@ -353,7 +372,7 @@ messenger_string_to_value (void *cls,
       s0 = dash + 1;
       if ((NULL == (dash = strchr (s0, '-'))) ||
           (1 != sscanf (s0, "%52s-", identifier)) ||
-          (strlen (dash + 1) < 104))
+          (strlen (dash + 1) < sizeof (hash)))
       {
         GNUNET_log (
           GNUNET_ERROR_TYPE_ERROR,
@@ -366,7 +385,7 @@ messenger_string_to_value (void *cls,
       s0 = dash + 1;
       if ((NULL == (dash = strchr (s0, '-'))) ||
           (1 != sscanf (s0, "%103s-", hash)) ||
-          (strlen (dash + 1) != 103))
+          (strlen (dash + 1) != sizeof (key)))
       {
         GNUNET_log (
           GNUNET_ERROR_TYPE_ERROR,
@@ -384,29 +403,39 @@ messenger_string_to_value (void *cls,
           struct GNUNET_MESSENGER_RoomEpochKeyRecord);
 
         if ((GNUNET_OK != GNUNET_STRINGS_string_to_data (
-               checksum, strlen (checksum),
-               &(record->checksum), sizeof(int32_t))) ||
-            (GNUNET_OK != GNUNET_STRINGS_string_to_data (
                flags, strlen (flags),
-               &(record->flags), sizeof(uint32_t))) ||
+               &(record->flags),
+               sizeof(record->flags)))
+            ||
             (GNUNET_OK != GNUNET_STRINGS_string_to_data (
                shared_key, strlen (shared_key),
                &(record->shared_key),
-               sizeof(struct GNUNET_CRYPTO_SymmetricSessionKey)))
+               sizeof(record->shared_key)))
+            ||
+            (GNUNET_OK != GNUNET_STRINGS_string_to_data (
+               mac, strlen (mac),
+               &(record->mac),
+               sizeof(record->mac)))
+            ||
+            (GNUNET_OK != GNUNET_STRINGS_string_to_data (
+               nonce, strlen (nonce),
+               &(record->nonce),
+               sizeof(record->nonce)))
             ||
             (GNUNET_OK != GNUNET_STRINGS_string_to_data (
                identifier, strlen (identifier),
                &(record->identifier),
-               sizeof(struct GNUNET_ShortHashCode)))
+               sizeof(record->identifier)))
             ||
             (GNUNET_OK != GNUNET_STRINGS_string_to_data (
                hash, strlen (hash),
                &(record->hash),
-               sizeof(struct GNUNET_HashCode))) ||
+               sizeof(record->hash)))
+            ||
             (GNUNET_OK != GNUNET_STRINGS_string_to_data (
                key, strlen (key),
                &(record->key),
-               sizeof(struct GNUNET_HashCode))))
+               sizeof(record->key))))
         {
           GNUNET_log (
             GNUNET_ERROR_TYPE_ERROR,
@@ -425,9 +454,9 @@ messenger_string_to_value (void *cls,
   case GNUNET_GNSRECORD_TYPE_MESSENGER_ENCRYPTION_KEY:
     {
       char key[104];
-      char nonce[53];
+      char nonce[40];
+      char mac[27];
       char encryption_key_length[8];
-      char encryption_key_checksum[8];
       char encryption_key[827];
       const char *dash;
       const char *s0;
@@ -435,20 +464,7 @@ messenger_string_to_value (void *cls,
       s0 = s;
       if ((NULL == (dash = strchr (s0, '-'))) ||
           (1 != sscanf (s0, "%826s-", encryption_key)) ||
-          (strlen (dash + 1) < 8))
-      {
-        GNUNET_log (
-          GNUNET_ERROR_TYPE_ERROR,
-          _ ("Unable to parse MESSENGER_ENCRYPTION_KEY record `%s'\n"),
-          s);
-
-        return GNUNET_SYSERR;
-      }
-
-      s0 = dash + 1;
-      if ((NULL == (dash = strchr (s0, '-'))) ||
-          (1 != sscanf (s0, "%7s-", encryption_key_checksum)) ||
-          (strlen (dash + 1) < 8))
+          (strlen (dash + 1) < sizeof (encryption_key_length)))
       {
         GNUNET_log (
           GNUNET_ERROR_TYPE_ERROR,
@@ -461,7 +477,7 @@ messenger_string_to_value (void *cls,
       s0 = dash + 1;
       if ((NULL == (dash = strchr (s0, '-'))) ||
           (1 != sscanf (s0, "%7s-", encryption_key_length)) ||
-          (strlen (dash + 1) < 53))
+          (strlen (dash + 1) < sizeof (mac)))
       {
         GNUNET_log (
           GNUNET_ERROR_TYPE_ERROR,
@@ -473,8 +489,21 @@ messenger_string_to_value (void *cls,
 
       s0 = dash + 1;
       if ((NULL == (dash = strchr (s0, '-'))) ||
-          (1 != sscanf (s0, "%52s-", nonce)) ||
-          (strlen (dash + 1) != 103))
+          (1 != sscanf (s0, "%26s-", mac)) ||
+          (strlen (dash + 1) < sizeof (nonce)))
+      {
+        GNUNET_log (
+          GNUNET_ERROR_TYPE_ERROR,
+          _ ("Unable to parse MESSENGER_ENCRYPTION_KEY record `%s'\n"),
+          s);
+
+        return GNUNET_SYSERR;
+      }
+
+      s0 = dash + 1;
+      if ((NULL == (dash = strchr (s0, '-'))) ||
+          (1 != sscanf (s0, "%39s-", nonce)) ||
+          (strlen (dash + 1) < sizeof (key)))
       {
         GNUNET_log (
           GNUNET_ERROR_TYPE_ERROR,
@@ -497,23 +526,24 @@ messenger_string_to_value (void *cls,
                sizeof(record->encrypted_key_data)))
             ||
             (GNUNET_OK != GNUNET_STRINGS_string_to_data (
-               encryption_key_checksum, strlen (encryption_key_checksum),
-               &(record->encrypted_key_checksum),
-               sizeof(record->encrypted_key_checksum)))
-            ||
-            (GNUNET_OK != GNUNET_STRINGS_string_to_data (
                encryption_key_length, strlen (encryption_key_length),
                &(record->encrypted_key_length),
                sizeof(record->encrypted_key_length)))
             ||
             (GNUNET_OK != GNUNET_STRINGS_string_to_data (
+               mac, strlen (mac),
+               &(record->mac),
+               sizeof(record->mac)))
+            ||
+            (GNUNET_OK != GNUNET_STRINGS_string_to_data (
                nonce, strlen (nonce),
-               record->nonce_data,
-               sizeof(record->nonce_data))) ||
+               &(record->nonce),
+               sizeof(record->nonce)))
+            ||
             (GNUNET_OK != GNUNET_STRINGS_string_to_data (
                key, strlen (key),
                &(record->key),
-               sizeof(struct GNUNET_HashCode))))
+               sizeof(record->key))))
         {
           GNUNET_log (
             GNUNET_ERROR_TYPE_ERROR,

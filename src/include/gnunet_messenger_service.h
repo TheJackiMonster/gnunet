@@ -44,9 +44,9 @@ extern "C" {
 /**
  * Version number of GNUnet Messenger API.
  *
- * Current version of the Messenger: 0.7
+ * Current version of the Messenger: 0.8
  */
-#define GNUNET_MESSENGER_VERSION 0x00000007
+#define GNUNET_MESSENGER_VERSION 0x00000008
 
 /**
  * Identifier of GNUnet MESSENGER Service.
@@ -165,7 +165,7 @@ union GNUNET_MESSENGER_EpochIdentifier
  * that can be identified via a given key to enter it and an epoch
  * identifier.
  *
- * Record-size: 228
+ * Record-size: 236
  */
 struct GNUNET_MESSENGER_RoomEpochKeyRecord
 {
@@ -185,29 +185,24 @@ struct GNUNET_MESSENGER_RoomEpochKeyRecord
   struct GNUNET_ShortHashCode identifier GNUNET_PACKED;
 
   /**
+   * The nonce for the AEAD encryption of the key.
+   */
+  struct GNUNET_CRYPTO_AeadNonce nonce;
+
+  /**
+   * The mac from the AEAD encryption of the key.
+   */
+  struct GNUNET_CRYPTO_AeadMac mac;
+
+  /**
    * The encrypted shared epoch or group key in the room.
    */
   struct GNUNET_CRYPTO_AeadSecretKey shared_key;
 
   /**
-   * The mac of the encrypted shared epoch or group key in the room.
-   */
-  struct GNUNET_CRYPTO_AeadMac mac;
-
-  /**
    * The flags of the epoch or group key.
    */
   uint32_t flags;
-
-  /**
-   * The encrypted checksum of the shared key.
-   */
-  int32_t checksum;
-
-  /**
-   * The mac of the encrypted checksum TODO WHY???.
-   */
-  struct GNUNET_CRYPTO_AeadMac chk_mac;
 
 };
 
@@ -236,8 +231,6 @@ union GNUNET_MESSENGER_EpochNonce
   struct GNUNET_MESSENGER_EpochNonceData data;
 };
 
-#define GNUNET_MESSENGER_ENCRYPTION_KEY_NONCE_BYTES \
-        (sizeof (struct GNUNET_ShortHashCode))
 #define GNUNET_MESSENGER_ENCRYPTION_KEY_DATA_BYTES \
         (sizeof (uint32_t) + 4096 / 8)
 
@@ -245,7 +238,7 @@ union GNUNET_MESSENGER_EpochNonce
  * An encryption key record specifies an encryption key for a given
  * room that can be identified via a given key to enter it.
  *
- * Record-size: 616
+ * Record-size: 624
  */
 struct GNUNET_MESSENGER_EncryptionKeyRecord
 {
@@ -255,10 +248,14 @@ struct GNUNET_MESSENGER_EncryptionKeyRecord
   struct GNUNET_HashCode key GNUNET_PACKED;
 
   /**
-   * The unique nonce data to derive the secret for
-   * encryption/decryption of the HPKE private key.
+   * The nonce for the AEAD encryption of the key.
    */
-  uint8_t nonce_data[GNUNET_MESSENGER_ENCRYPTION_KEY_NONCE_BYTES];
+  struct GNUNET_CRYPTO_AeadNonce nonce;
+
+  /**
+   * The mac from the AEAD encryption of the key.
+   */
+  struct GNUNET_CRYPTO_AeadMac mac;
 
   /**
    * The length of the raw HPKE private key data.
@@ -266,24 +263,10 @@ struct GNUNET_MESSENGER_EncryptionKeyRecord
   uint32_t encrypted_key_length;
 
   /**
-   * The encrypted checksum of the HPKE private key.
-   */
-  int32_t encrypted_key_checksum;
-
-  /**
-   * Mac over encrypted checksum TODO WHY??
-   */
-  struct GNUNET_CRYPTO_AeadMac chk_mac;
-
-  /**
    * The encrypted data from the HPKE private key.
    */
   uint8_t encrypted_key_data[GNUNET_MESSENGER_ENCRYPTION_KEY_DATA_BYTES];
 
-  /**
-   * Mac over encrypted data
-   */
-  struct GNUNET_CRYPTO_AeadMac mac;
 };
 
 GNUNET_NETWORK_STRUCT_END
@@ -990,7 +973,7 @@ struct GNUNET_MESSENGER_MessageAppeal
 };
 
 #define GNUNET_MESSENGER_ACCESS_KEY_BYTES \
-        sizeof (struct GNUNET_CRYPTO_SymmetricSessionKey) + \
+        sizeof (struct GNUNET_CRYPTO_AeadSecretKey) + \
         GNUNET_CRYPTO_HPKE_SEAL_ONESHOT_OVERHEAD_BYTES
 
 /**

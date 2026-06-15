@@ -40,12 +40,6 @@
         "gnunet-messenger-group-key-L)&7{4i(WSEPpR-"
 #define GNUNET_MESSENGER_SALT_SECRET_KEY \
         "gnunet-messenger-secret-key-}xJ(eTuk[+xu{S"
-#define GNUNET_MESSENGER_SALT_ENCRYPTION_KEY \
-        "gnunet-messenger-encryption-key-9*Qaj7A+zv"
-
-#define GNUNET_MESSENGER_SALT_EPOCH_IV "gnunet-messenger-epoch-iv"
-#define GNUNET_MESSENGER_SALT_ENCRYPTION_IV "gnunet-messenger-encryption-iv"
-#define GNUNET_MESSENGER_SALT_SECRET_IV "gnunet-messenger-secret-iv"
 
 #define GNUNET_MESSENGER_MAX_MESSAGE_SIZE (GNUNET_MAX_MESSAGE_SIZE \
                                            - GNUNET_MIN_MESSAGE_SIZE)
