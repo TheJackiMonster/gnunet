@@ -325,8 +325,8 @@ GNUNET_FS_tree_encoder_next (struct GNUNET_FS_TreeEncoder *te)
   uint16_t ct_size;
   char iob[DBLOCK_SIZE];
   char enc[DBLOCK_SIZE];
-  struct GNUNET_CRYPTO_XSalsa20SecretKey sk;
-  struct GNUNET_CRYPTO_XSalsa20Nonce iv;
+  struct GNUNET_CRYPTO_AeadSecretKey sk;
+  struct GNUNET_CRYPTO_AeadNonce iv;
   unsigned int off;
 
   GNUNET_assert (GNUNET_NO == te->in_next);
@@ -372,14 +372,17 @@ GNUNET_FS_tree_encoder_next (struct GNUNET_FS_TreeEncoder *te)
   mychk = &te->chk_tree[te->current_depth * CHK_PER_INODE + off];
   GNUNET_CRYPTO_hash (pt_block, pt_size, &mychk->key);
   GNUNET_FS_hash_to_symmetric_key (&mychk->key, &sk, &iv);
-  ct_size = pt_size + sizeof (struct GNUNET_CRYPTO_XSalsa20Tag);
+  ct_size = pt_size + sizeof (struct GNUNET_CRYPTO_AeadMac);
   GNUNET_assert (pt_size <= sizeof (enc) - sizeof (struct
-                                                   GNUNET_CRYPTO_XSalsa20Tag));
-  GNUNET_CRYPTO_xsalsa20poly1305_encrypt (pt_size,
-                                          pt_block,
-                                          &sk,
-                                          &iv,
-                                          enc);
+                                                   GNUNET_CRYPTO_AeadMac));
+  GNUNET_CRYPTO_aead_encrypt (pt_size,
+                              pt_block,
+                              0,
+                              NULL,
+                              &sk,
+                              &iv,
+                              enc,
+                              (struct GNUNET_CRYPTO_AeadMac*) &enc[pt_size]);
   GNUNET_CRYPTO_hash (enc,
                       ct_size,
                       &mychk->query);

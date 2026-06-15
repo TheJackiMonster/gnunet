@@ -3233,8 +3233,8 @@ GNUNET_FS_read_meta_data (struct GNUNET_BIO_ReadHandle *h,
 void
 GNUNET_FS_hash_to_symmetric_key (
   const struct GNUNET_HashCode *hc,
-  struct GNUNET_CRYPTO_XSalsa20SecretKey *skey,
-  struct GNUNET_CRYPTO_XSalsa20Nonce *nonce);
+  struct GNUNET_CRYPTO_AeadSecretKey *skey,
+  struct GNUNET_CRYPTO_AeadNonce *nonce);
 
 #if 0                           /* keep Emacsens' auto-indent happy */
 {

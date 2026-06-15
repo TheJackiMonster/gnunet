@@ -1061,8 +1061,8 @@ GNUNET_FS_make_top (struct GNUNET_FS_Handle *h,
 void
 GNUNET_FS_hash_to_symmetric_key (
   const struct GNUNET_HashCode *hc,
-  struct GNUNET_CRYPTO_XSalsa20SecretKey *skey,
-  struct GNUNET_CRYPTO_XSalsa20Nonce *nonce);
+  struct GNUNET_CRYPTO_AeadSecretKey *skey,
+  struct GNUNET_CRYPTO_AeadNonce *nonce);
 
 
 /**

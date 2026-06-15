@@ -218,17 +218,21 @@ encrypt_existing_match (struct GNUNET_FS_DownloadContext *dc,
                         int do_store)
 {
   struct ProcessResultClosure prc;
-  char enc[len + sizeof (struct GNUNET_CRYPTO_XSalsa20Tag)];
-  struct GNUNET_CRYPTO_XSalsa20SecretKey sk;
-  struct GNUNET_CRYPTO_XSalsa20Nonce iv;
+  char enc[len + sizeof (struct GNUNET_CRYPTO_AeadMac)];
+  struct GNUNET_CRYPTO_AeadSecretKey sk;
+  struct GNUNET_CRYPTO_AeadNonce iv;
   struct GNUNET_HashCode query;
 
   GNUNET_FS_hash_to_symmetric_key (&chk->key, &sk, &iv);
-  if (-1 == GNUNET_CRYPTO_xsalsa20poly1305_encrypt (len,
-                                                    (unsigned char*) block,
-                                                    &sk,
-                                                    &iv,
-                                                    enc))
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_aead_encrypt (len,
+                                  (unsigned char*) block,
+                                  0,
+                                  NULL,
+                                  &sk,
+                                  &iv,
+                                  enc,
+                                  (struct GNUNET_CRYPTO_AeadMac*) (enc + len)))
   {
     GNUNET_break (0);
     return GNUNET_SYSERR;
@@ -443,8 +447,8 @@ try_match_block (struct GNUNET_FS_DownloadContext *dc,
   char enc[DBLOCK_SIZE];
   struct ContentHashKey chks[CHK_PER_INODE];
   struct ContentHashKey in_chk;
-  struct GNUNET_CRYPTO_XSalsa20SecretKey sk;
-  struct GNUNET_CRYPTO_XSalsa20Nonce iv;
+  struct GNUNET_CRYPTO_AeadSecretKey sk;
+  struct GNUNET_CRYPTO_AeadNonce iv;
   size_t dlen;
   struct DownloadRequest *drc;
   struct GNUNET_DISK_FileHandle *fh;
@@ -493,19 +497,21 @@ try_match_block (struct GNUNET_FS_DownloadContext *dc,
   }
   GNUNET_CRYPTO_hash (&data[dr->offset], dlen, &in_chk.key);
   GNUNET_FS_hash_to_symmetric_key (&in_chk.key, &sk, &iv);
-  if (-1 ==
-      GNUNET_CRYPTO_xsalsa20poly1305_encrypt (dlen,
-                                              (unsigned char*) &data[dr->offset]
-                                              ,
-                                              &sk,
-                                              &iv,
-                                              enc))
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_aead_encrypt (dlen,
+                                  (unsigned char*) &data[dr->offset],
+                                  0,
+                                  NULL,
+                                  &sk,
+                                  &iv,
+                                  enc,
+                                  (struct GNUNET_CRYPTO_AeadMac*) (enc + dlen)))
   {
     GNUNET_break (0);
     return;
   }
   GNUNET_CRYPTO_hash (enc,
-                      dlen + sizeof (struct GNUNET_CRYPTO_XSalsa20Tag),
+                      dlen + sizeof (struct GNUNET_CRYPTO_AeadMac),
                       &in_chk.query);
   switch (dr->state)
   {
@@ -1027,9 +1033,9 @@ process_result_with_request (void *cls,
   struct GNUNET_FS_DownloadContext *dc = prc->dc;
   struct DownloadRequest *drc;
   struct GNUNET_DISK_FileHandle *fh = NULL;
-  struct GNUNET_CRYPTO_XSalsa20SecretKey skey;
-  struct GNUNET_CRYPTO_XSalsa20Nonce iv;
-  char pt[prc->size - sizeof (struct GNUNET_CRYPTO_XSalsa20Tag)];
+  struct GNUNET_CRYPTO_AeadSecretKey skey;
+  struct GNUNET_CRYPTO_AeadNonce iv;
+  char pt[prc->size - sizeof (struct GNUNET_CRYPTO_AeadMac)];
   struct GNUNET_FS_ProgressInfo pi;
   uint64_t off;
   size_t bs;
@@ -1071,12 +1077,15 @@ process_result_with_request (void *cls,
 
   (void) GNUNET_CONTAINER_multihashmap_remove (dc->active, &prc->query, dr);
   GNUNET_FS_hash_to_symmetric_key (&dr->chk.key, &skey, &iv);
-  if (-1 ==
-      GNUNET_CRYPTO_xsalsa20poly1305_decrypt (prc->size,
-                                              prc->data,
-                                              &skey,
-                                              &iv,
-                                              pt))
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_aead_decrypt (prc->size,
+                                  prc->data,
+                                  0,
+                                  NULL,
+                                  &skey,
+                                  &iv,
+                                  prc->data + prc->size,
+                                  pt))
   {
     GNUNET_break (0);
     dc->emsg = GNUNET_strdup (_ ("internal error decrypting content"));
