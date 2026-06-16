@@ -28,40 +28,51 @@
 #include "gnunet_util_lib.h"
 
 #define TESTSTRING "Hello World!"
-#define INITVALUE "InitializationVectorValueinitializationvectorvalue"
+#define TESTAAD "Some test additional data"
 
 static int
-testSymcipher ()
+testAead ()
 {
-  struct GNUNET_CRYPTO_SymmetricSessionKey key;
-  char result[100];
-  int size;
-  char res[100];
+  struct GNUNET_CRYPTO_AeadSecretKey key;
+  struct GNUNET_CRYPTO_AeadNonce nonce;
+  struct GNUNET_CRYPTO_AeadMac mac;
+  unsigned char result[strlen (TESTSTRING) + 1];
+  enum GNUNET_GenericReturnValue ret;
+  unsigned char res[strlen (TESTSTRING) + 1];
 
-  GNUNET_CRYPTO_symmetric_create_session_key (&key);
-  size =
-    GNUNET_CRYPTO_symmetric_encrypt (TESTSTRING, strlen (TESTSTRING) + 1, &key,
-                                     (const struct
-                                      GNUNET_CRYPTO_SymmetricInitializationVector
-                                      *)
-                                     INITVALUE, result);
-  if (size == -1)
+  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
+                              &nonce,
+                              sizeof nonce);
+  GNUNET_CRYPTO_aead_create_key (&key);
+  ret =
+    GNUNET_CRYPTO_aead_encrypt (strlen (TESTSTRING) + 1,
+                                (unsigned char*) TESTSTRING,
+                                strlen (TESTAAD) + 1,
+                                (unsigned char*) TESTAAD,
+                                &key,
+                                &nonce,
+                                result,
+                                &mac);
+  if (GNUNET_OK != ret)
   {
-    printf ("symciphertest failed: encryptBlock returned %d\n", size);
+    printf ("AEAD API test failed: %d\n", ret);
     return 1;
   }
-  size =
-    GNUNET_CRYPTO_symmetric_decrypt (result, size, &key,
-                                     (const struct
-                                      GNUNET_CRYPTO_SymmetricInitializationVector
-                                      *)
-                                     INITVALUE, res);
-  if (strlen (TESTSTRING) + 1 != size)
+  ret =
+    GNUNET_CRYPTO_aead_decrypt (strlen (TESTSTRING) + 1,
+                                result,
+                                strlen (TESTAAD) + 1,
+                                (unsigned char*) TESTAAD,
+                                &key,
+                                &nonce,
+                                &mac,
+                                res);
+  if (GNUNET_OK != ret)
   {
-    printf ("symciphertest failed: decryptBlock returned %d\n", size);
+    printf ("AEAD API test failed: %d\n", ret);
     return 1;
   }
-  if (0 != strcmp (res, TESTSTRING))
+  if (0 != memcmp (res, TESTSTRING, strlen (TESTSTRING) + 1))
   {
     printf ("symciphertest failed: %s != %s\n", res, TESTSTRING);
     return 1;
@@ -71,98 +82,13 @@ testSymcipher ()
 }
 
 
-static int
-verifyCrypto ()
-{
-  struct GNUNET_CRYPTO_SymmetricSessionKey key;
-  char result[GNUNET_CRYPTO_AES_KEY_LENGTH];
-  char *res;
-  int ret;
-
-  unsigned char plain[] = {
-    29, 128, 192, 253, 74, 171, 38, 187, 84, 219, 76, 76, 209, 118, 33, 249,
-    172, 124, 96, 9, 157, 110, 8, 215, 200, 63, 69, 230, 157, 104, 247, 164
-  };
-  unsigned char raw_key_aes[] = {
-    106, 74, 209, 88, 145, 55, 189, 135, 125, 180, 225, 108, 183, 54, 25,
-    169, 129, 188, 131, 75, 227, 245, 105, 10, 225, 15, 115, 159, 148, 184,
-    34, 191
-  };
-  unsigned char raw_key_twofish[] = {
-    145, 55, 189, 135, 125, 180, 225, 108, 183, 54, 25,
-    169, 129, 188, 131, 75, 227, 245, 105, 10, 225, 15, 115, 159, 148, 184,
-    34, 191, 106, 74, 209, 88
-  };
-  unsigned char encrresult[] = {
-    155, 88, 106, 174, 124, 172, 47, 149, 85, 15, 208, 176, 65, 124, 155,
-    74, 215, 25, 177, 231, 162, 109, 165, 4, 133, 165, 93, 44, 213, 77,
-    206, 204, 1
-  };
-
-  res = NULL;
-  ret = 0;
-
-  GNUNET_memcpy (key.aes_key, raw_key_aes, GNUNET_CRYPTO_AES_KEY_LENGTH);
-  GNUNET_memcpy (key.twofish_key, raw_key_twofish,
-                 GNUNET_CRYPTO_AES_KEY_LENGTH);
-  if (GNUNET_CRYPTO_AES_KEY_LENGTH !=
-      GNUNET_CRYPTO_symmetric_encrypt (plain, GNUNET_CRYPTO_AES_KEY_LENGTH,
-                                       &key,
-                                       (const struct
-                                        GNUNET_CRYPTO_SymmetricInitializationVector
-                                        *)
-                                       "testtesttesttesttesttesttesttest",
-                                       result))
-  {
-    printf ("Wrong return value from encrypt block.\n");
-    ret = 1;
-    goto error;
-  }
-
-  if (0 != memcmp (encrresult, result, GNUNET_CRYPTO_AES_KEY_LENGTH))
-  {
-    int i;
-    printf ("Encrypted result wrong.\n");
-    for (i = 0; i < GNUNET_CRYPTO_AES_KEY_LENGTH; i++)
-      printf ("%u, ", (uint8_t) result[i]);
-    ret = 1;
-    goto error;
-  }
-
-  res = GNUNET_malloc (GNUNET_CRYPTO_AES_KEY_LENGTH);
-  if (GNUNET_CRYPTO_AES_KEY_LENGTH !=
-      GNUNET_CRYPTO_symmetric_decrypt (result, GNUNET_CRYPTO_AES_KEY_LENGTH,
-                                       &key,
-                                       (const struct
-                                        GNUNET_CRYPTO_SymmetricInitializationVector
-                                        *)
-                                       "testtesttesttesttesttesttesttest", res))
-  {
-    printf ("Wrong return value from decrypt block.\n");
-    ret = 1;
-    goto error;
-  }
-  if (0 != memcmp (res, plain, GNUNET_CRYPTO_AES_KEY_LENGTH))
-  {
-    printf ("Decrypted result does not match input.\n");
-    ret = 1;
-  }
-error:
-  GNUNET_free (res);
-  return ret;
-}
-
-
 int
 main (int argc, char *argv[])
 {
   int failureCount = 0;
 
-  GNUNET_log_setup ("test-crypto-aes", "WARNING", NULL);
-  GNUNET_assert (strlen (INITVALUE) >
-                 sizeof(struct GNUNET_CRYPTO_SymmetricInitializationVector));
-  failureCount += testSymcipher ();
-  failureCount += verifyCrypto ();
+  GNUNET_log_setup ("test-crypto-symmetric", "WARNING", NULL);
+  failureCount += testAead ();
 
   if (failureCount != 0)
   {
