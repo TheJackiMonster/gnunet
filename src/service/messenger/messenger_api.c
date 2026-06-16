@@ -123,8 +123,8 @@ GNUNET_MESSENGER_create_room_key (union GNUNET_MESSENGER_RoomKey *key,
       input, strlen (input), &(key->hash));
   else
     GNUNET_CRYPTO_random_block (
-      GNUNET_CRYPTO_QUALITY_STRONG,
-      &(key->hash), sizeof (key->hash));
+      &(key->hash),
+      sizeof (key->hash));
 
   key->code.public_bit = GNUNET_YES == is_public? 1 : 0;
   key->code.group_bit = GNUNET_YES == is_group? 1 : 0;

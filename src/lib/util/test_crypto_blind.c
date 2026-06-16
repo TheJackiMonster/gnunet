@@ -43,11 +43,9 @@ main (int argc,
   GNUNET_log_setup ("test-crypto-blind",
                     "WARNING",
                     NULL);
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              &bsec,
+  GNUNET_CRYPTO_random_block (&bsec,
                               sizeof (bsec));
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              &nonce,
+  GNUNET_CRYPTO_random_block (&nonce,
                               sizeof (nonce));
   GNUNET_assert (GNUNET_OK ==
                  GNUNET_CRYPTO_blind_sign_keys_create (&priv,

@@ -324,8 +324,8 @@ run (void *cls,
 
   set1 = GNUNET_SETI_create (cfg);
   set2 = GNUNET_SETI_create (cfg);
-  GNUNET_CRYPTO_hash_create_random (GNUNET_CRYPTO_QUALITY_WEAK,
-                                    &app_id);
+  GNUNET_CRYPTO_random_block (&app_id,
+                              sizeof app_id);
 
   /* test the real set reconciliation */
   init_set1 ();

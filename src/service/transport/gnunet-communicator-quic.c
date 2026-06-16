@@ -1073,7 +1073,7 @@ mq_init (void *cls, const struct GNUNET_PeerIdentity *peer_id, const
   /**
    * Before setting up peer mq, initiate a quic connection to the target (perform handshake w/ quiche)
   */
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG, scid,
+  GNUNET_CRYPTO_random_block (scid,
                               LOCAL_CONN_ID_LEN);
   q_conn = GNUNET_new (struct quic_conn);
   GNUNET_memcpy (q_conn->cid, scid, LOCAL_CONN_ID_LEN);
@@ -1387,7 +1387,7 @@ sock_read (void *cls)
                     quic_header.token, &quic_header.token_len);
 
         uint8_t new_cid[LOCAL_CONN_ID_LEN];
-        GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG, new_cid,
+        GNUNET_CRYPTO_random_block (new_cid,
                                     LOCAL_CONN_ID_LEN);
 
         ssize_t written = quiche_retry (quic_header.scid, quic_header.scid_len,

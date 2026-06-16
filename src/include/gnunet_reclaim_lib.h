@@ -43,7 +43,8 @@ extern "C" {
 
 #include "gnunet_util_lib.h"
 
-enum GNUNET_RECLAIM_AttributeType {
+enum GNUNET_RECLAIM_AttributeType
+{
   /**
    * No value attribute.
    */
@@ -55,7 +56,8 @@ enum GNUNET_RECLAIM_AttributeType {
   GNUNET_RECLAIM_ATTRIBUTE_TYPE_STRING = 1
 };
 
-enum GNUNET_RECLAIM_CredentialType {
+enum GNUNET_RECLAIM_CredentialType
+{
   /**
    * No value credential.
    */
@@ -94,7 +96,8 @@ static const struct GNUNET_RECLAIM_Identifier GNUNET_RECLAIM_ID_ZERO;
 #define GNUNET_RECLAIM_id_is_equal(a,b) ((0 == \
                                           memcmp (a, \
                                                   b, \
-                                                  sizeof (GNUNET_RECLAIM_ID_ZERO))) \
+                                                  sizeof (GNUNET_RECLAIM_ID_ZERO \
+                                                          ))) \
                                          ? \
                                          GNUNET_YES : GNUNET_NO)
 
@@ -104,9 +107,8 @@ static const struct GNUNET_RECLAIM_Identifier GNUNET_RECLAIM_ID_ZERO;
                                                                  GNUNET_RECLAIM_ID_ZERO)
 
 #define GNUNET_RECLAIM_id_generate(id) \
-  (GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG, \
-                               id, \
-                               sizeof (GNUNET_RECLAIM_ID_ZERO)))
+        (GNUNET_CRYPTO_random_block (id, \
+                                     sizeof (GNUNET_RECLAIM_ID_ZERO)))
 
 /**
  * An attribute.
@@ -222,7 +224,6 @@ struct GNUNET_RECLAIM_Presentation
 };
 
 
-
 /**
  * A list of GNUNET_RECLAIM_Attribute structures.
  */
@@ -331,7 +332,6 @@ struct GNUNET_RECLAIM_PresentationListEntry
   struct GNUNET_RECLAIM_Presentation *presentation;
 
 };
-
 
 
 /**
@@ -573,7 +573,7 @@ GNUNET_RECLAIM_credential_list_serialize (
  */
 struct GNUNET_RECLAIM_CredentialList *
 GNUNET_RECLAIM_credential_list_deserialize (const char *data,
-                                             size_t data_size);
+                                            size_t data_size);
 
 
 /**
@@ -621,9 +621,9 @@ GNUNET_RECLAIM_credential_deserialize (const char *data, size_t data_size);
  */
 struct GNUNET_RECLAIM_Credential *
 GNUNET_RECLAIM_credential_new (const char *name,
-                                uint32_t type,
-                                const void *data,
-                                size_t data_size);
+                               uint32_t type,
+                               const void *data,
+                               size_t data_size);
 
 /**
  * Convert the 'claim' of an credential to a string
@@ -635,8 +635,8 @@ GNUNET_RECLAIM_credential_new (const char *name,
  */
 char *
 GNUNET_RECLAIM_credential_value_to_string (uint32_t type,
-                                            const void *data,
-                                            size_t data_size);
+                                           const void *data,
+                                           size_t data_size);
 
 /**
  * Convert human-readable version of a 'claim' of an credential to the binary
@@ -650,9 +650,9 @@ GNUNET_RECLAIM_credential_value_to_string (uint32_t type,
  */
 int
 GNUNET_RECLAIM_credential_string_to_value (uint32_t type,
-                                            const char *s,
-                                            void **data,
-                                            size_t *data_size);
+                                           const char *s,
+                                           void **data,
+                                           size_t *data_size);
 
 /**
  * Convert an credential type number to the corresponding credential type string
@@ -680,16 +680,16 @@ GNUNET_RECLAIM_credential_typename_to_number (const char *typename);
  */
 struct GNUNET_RECLAIM_AttributeList*
 GNUNET_RECLAIM_credential_get_attributes (const struct
-                                           GNUNET_RECLAIM_Credential *cred);
+                                          GNUNET_RECLAIM_Credential *cred);
 
 char*
 GNUNET_RECLAIM_credential_get_issuer (const struct
-                                       GNUNET_RECLAIM_Credential *cred);
+                                      GNUNET_RECLAIM_Credential *cred);
 
 int
 GNUNET_RECLAIM_credential_get_expiration (const struct
-                                           GNUNET_RECLAIM_Credential *cred,
-                                           struct GNUNET_TIME_Absolute *exp);
+                                          GNUNET_RECLAIM_Credential *cred,
+                                          struct GNUNET_TIME_Absolute *exp);
 
 /**
  * Get required size for serialization buffer
@@ -826,16 +826,16 @@ GNUNET_RECLAIM_presentation_typename_to_number (const char *typename);
 
 struct GNUNET_RECLAIM_AttributeList*
 GNUNET_RECLAIM_presentation_get_attributes (const struct
-                                           GNUNET_RECLAIM_Presentation *cred);
+                                            GNUNET_RECLAIM_Presentation *cred);
 
 char*
 GNUNET_RECLAIM_presentation_get_issuer (const struct
-                                       GNUNET_RECLAIM_Presentation *cred);
+                                        GNUNET_RECLAIM_Presentation *cred);
 
 int
 GNUNET_RECLAIM_presentation_get_expiration (const struct
-                                           GNUNET_RECLAIM_Presentation *cred,
-                                           struct GNUNET_TIME_Absolute *exp);
+                                            GNUNET_RECLAIM_Presentation *cred,
+                                            struct GNUNET_TIME_Absolute *exp);
 
 
 /**
@@ -861,9 +861,9 @@ GNUNET_RECLAIM_presentation_list_dup (
  */
 int
 GNUNET_RECLAIM_credential_get_presentation (
-                              const struct GNUNET_RECLAIM_Credential *cred,
-                              const struct GNUNET_RECLAIM_AttributeList *attrs,
-                              struct GNUNET_RECLAIM_Presentation **presentation);
+  const struct GNUNET_RECLAIM_Credential *cred,
+  const struct GNUNET_RECLAIM_AttributeList *attrs,
+  struct GNUNET_RECLAIM_Presentation **presentation);
 
 struct GNUNET_RECLAIM_CredentialList *
 GNUNET_RECLAIM_credential_list_dup (

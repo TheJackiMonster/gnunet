@@ -214,7 +214,7 @@ process_record (struct Request *req,
              rec->data.srv->weight,
              rec->data.srv->port);
     break;
-  
+
   case GNUNET_DNSPARSER_TYPE_URI:
     fprintf (stdout,
              "%s URI \"%s\" %u %u\n",
@@ -532,8 +532,7 @@ queue (const char *hostname)
           sizeof(p));
   p.num_queries = 1;
   p.queries = &q;
-  p.id = (uint16_t) GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                              UINT16_MAX);
+  p.id = (uint16_t) GNUNET_CRYPTO_random_u32 (UINT16_MAX);
   ret = GNUNET_DNSPARSER_pack (&p,
                                UINT16_MAX,
                                &raw,

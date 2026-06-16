@@ -293,8 +293,7 @@ postgres_plugin_put (void *cls,
 
   {
     uint32_t utype = (uint32_t) type;
-    uint64_t rvalue = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                                UINT64_MAX);
+    uint64_t rvalue = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
     struct GNUNET_PQ_QueryParam params[] = {
       GNUNET_PQ_query_param_uint32 (&replication),
       GNUNET_PQ_query_param_uint32 (&utype),
@@ -507,8 +506,7 @@ postgres_plugin_get_key (void *cls,
 
   if (random)
   {
-    rvalue = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                       UINT64_MAX);
+    rvalue = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
     next_uid = 0;
   }
   else

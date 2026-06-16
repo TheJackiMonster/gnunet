@@ -28,7 +28,7 @@
 #include "gnunet_util_lib.h"
 
 #define LOG(kind, ...) \
-  GNUNET_log_from (kind, "util-container-multiuuidmap", __VA_ARGS__)
+        GNUNET_log_from (kind, "util-container-multiuuidmap", __VA_ARGS__)
 
 /**
  * Maximum recursion depth for callbacks of
@@ -796,7 +796,7 @@ GNUNET_CONTAINER_multiuuidmap_get_random (
     return 0;
   if (NULL == it)
     return 1;
-  off = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE, map->size);
+  off = GNUNET_CRYPTO_random_u32 (map->size);
   for (unsigned int idx = 0; idx < map->map_length; idx++)
   {
     me = map->map[idx];

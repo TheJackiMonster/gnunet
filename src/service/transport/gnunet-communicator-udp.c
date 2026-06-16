@@ -2612,7 +2612,8 @@ do_pad (gcry_cipher_hd_t out_cipher, char *dgram, size_t pad_size)
 {
   char pad[pad_size];
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK, pad, sizeof(pad));
+  GNUNET_CRYPTO_random_block (pad,
+                              sizeof(pad));
   if (sizeof(pad) > sizeof(struct GNUNET_MessageHeader))
   {
     struct GNUNET_MessageHeader hdr =
@@ -3376,7 +3377,7 @@ ifc_broadcast (void *cls)
 
   delay = BROADCAST_FREQUENCY;
   delay.rel_value_us =
-    GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, delay.rel_value_us);
+    GNUNET_CRYPTO_random_u64 (delay.rel_value_us);
   bi->broadcast_task =
     GNUNET_SCHEDULER_add_delayed (delay, &ifc_broadcast, bi);
 

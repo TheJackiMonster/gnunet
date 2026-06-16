@@ -374,8 +374,7 @@ choose_exit ()
     /* no channels available, or only a very bad one... */
     return exit_head;
   }
-  selected_offset = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                              total_transmitted);
+  selected_offset = GNUNET_CRYPTO_random_u64 (total_transmitted);
   total_transmitted = 0;
   for (pos = exit_head; NULL != pos; pos = pos->next)
   {
@@ -1069,8 +1068,7 @@ try_open_exit ()
                 "No DNS exits available yet.\n");
     return;
   }
-  candidate_selected = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                                 candidate_count);
+  candidate_selected = GNUNET_CRYPTO_random_u32 (candidate_count);
   candidate_count = 0;
   for (pos = exit_head; NULL != pos; pos = pos->next)
     if (NULL == pos->cadet_channel)

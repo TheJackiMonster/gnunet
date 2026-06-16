@@ -490,7 +490,7 @@ get_delay_randomization (uint32_t matching_bits)
               "Randomizing flood using latencies up to %s\n",
               GNUNET_STRINGS_relative_time_to_string (ret, GNUNET_YES));
   ret.rel_value_us =
-    GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, i + 1);
+    GNUNET_CRYPTO_random_u32 (i + 1);
   return ret;
 #else
   return GNUNET_TIME_UNIT_ZERO;
@@ -548,7 +548,7 @@ get_transmit_delay (int round_offset)
     /* previous round is randomized between 0 and 50 ms */
 #if USE_RANDOM_DELAYS
     ret.rel_value_us =
-      GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, 50);
+      GNUNET_CRYPTO_random_u64 (50);
 #else
     ret = GNUNET_TIME_UNIT_ZERO;
 #endif

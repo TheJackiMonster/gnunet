@@ -454,8 +454,7 @@ void
 GNUNET_CRYPTO_ecdhe_key_create (struct GNUNET_CRYPTO_EcdhePrivateKey *pk)
 {
   BENCHMARK_START (ecdhe_key_create);
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              pk,
+  GNUNET_CRYPTO_random_block (pk,
                               sizeof (struct GNUNET_CRYPTO_EcdhePrivateKey));
   BENCHMARK_END (ecdhe_key_create);
 }
@@ -465,8 +464,7 @@ void
 GNUNET_CRYPTO_ecdsa_key_create (struct GNUNET_CRYPTO_EcdsaPrivateKey *pk)
 {
   BENCHMARK_START (ecdsa_key_create);
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              pk,
+  GNUNET_CRYPTO_random_block (pk,
                               sizeof (struct GNUNET_CRYPTO_EcdsaPrivateKey));
   pk->d[0] &= 248;
   pk->d[31] &= 127;
@@ -489,8 +487,7 @@ GNUNET_CRYPTO_eddsa_key_create (struct GNUNET_CRYPTO_EddsaPrivateKey *pk)
    * due to properties needed for GNS.  That is a worse/unsafter API, but
    * required for the GNS constructions to work.)
    */
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              pk,
+  GNUNET_CRYPTO_random_block (pk,
                               sizeof (struct GNUNET_CRYPTO_EddsaPrivateKey));
   BENCHMARK_END (eddsa_key_create);
 }

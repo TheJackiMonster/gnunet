@@ -91,7 +91,6 @@ skip_room_state:
 
   if (door_index == 0)
     door_index = (peer_index + GNUNET_CRYPTO_random_u32 (
-                    GNUNET_CRYPTO_QUALITY_WEAK,
                     sss->topology->peer_amount - 1
                     ) + 1) % sss->topology->peer_amount;
   else

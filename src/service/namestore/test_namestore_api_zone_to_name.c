@@ -201,16 +201,15 @@ run (void *cls,
   GNUNET_SCHEDULER_add_shutdown (&end,
                                  NULL);
   GNUNET_asprintf (&s_name, "dummy");
-  privkey.type = htonl (GNUNET_GNSRECORD_TYPE_PKEY);
-  GNUNET_CRYPTO_ecdsa_key_create (&privkey.ecdsa_key);
+  privkey.type = htonl (GNUNET_GNSRECORD_TYPE_EDKEY);
+  GNUNET_CRYPTO_eddsa_key_create (&privkey.eddsa_key);
   /* get public key */
   GNUNET_CRYPTO_blindable_key_get_public (&privkey,
                                           &pubkey);
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              &s_zone_value,
+  GNUNET_CRYPTO_random_block (&s_zone_value,
                               sizeof(s_zone_value));
-  s_zone_value.type = htonl (GNUNET_GNSRECORD_TYPE_PKEY);
+  s_zone_value.type = htonl (GNUNET_GNSRECORD_TYPE_EDKEY);
   {
     struct GNUNET_GNSRECORD_Data rd;
 
@@ -255,7 +254,7 @@ main (int argc,
     res = 1;
   }
   GNUNET_OS_purge_cfg_dir (cfg_name,
-                             "GNUNET_TEST_HOME");
+                           "GNUNET_TEST_HOME");
   GNUNET_free (plugin_name);
   GNUNET_free (cfg_name);
   return res;

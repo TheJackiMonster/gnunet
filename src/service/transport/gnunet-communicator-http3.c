@@ -2024,8 +2024,7 @@ rand_cb (uint8_t *dest,
          const ngtcp2_rand_ctx *rand_ctx)
 {
   (void) rand_ctx;
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG,
-                              dest,
+  GNUNET_CRYPTO_random_block (dest,
                               destlen);
 }
 
@@ -2041,12 +2040,10 @@ get_new_connection_id_cb (ngtcp2_conn *conn, ngtcp2_cid *cid,
   (void) conn;
   (void) user_data;
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG,
-                              cid->data,
+  GNUNET_CRYPTO_random_block (cid->data,
                               cidlen);
   cid->datalen = cidlen;
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG,
-                              token,
+  GNUNET_CRYPTO_random_block (token,
                               NGTCP2_STATELESS_RESET_TOKENLEN);
   return GNUNET_NO;
 }
@@ -2432,12 +2429,10 @@ client_quic_init (struct Connection *connection,
 
 
   scid.datalen = NGTCP2_MAX_CIDLEN;
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG,
-                              scid.data,
+  GNUNET_CRYPTO_random_block (scid.data,
                               scid.datalen);
   dcid.datalen = NGTCP2_MAX_CIDLEN;
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG,
-                              dcid.data,
+  GNUNET_CRYPTO_random_block (dcid.data,
                               dcid.datalen);
   ngtcp2_settings_default (&settings);
   settings.initial_ts = timestamp ();
@@ -3399,8 +3394,8 @@ connection_init (struct sockaddr *local_addr,
   ngtcp2_settings_default (&settings);
 
   scid_.datalen = NGTCP2_MAX_CIDLEN;
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG,
-                              &scid_.data, scid_.datalen);
+  GNUNET_CRYPTO_random_block (&scid_.data,
+                              scid_.datalen);
 
   rv = ngtcp2_conn_server_new (&conn,
                                dcid,

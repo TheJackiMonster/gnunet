@@ -39,8 +39,7 @@ get_random_literal ()
   uint32_t ridx;
 
   ridx =
-    GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                              (uint32_t) strlen (ALLOWED_LITERALS));
+    GNUNET_CRYPTO_random_u32 ((uint32_t) strlen (ALLOWED_LITERALS));
 
   return ALLOWED_LITERALS[ridx];
 }
@@ -87,12 +86,12 @@ REGEX_TEST_generate_random_regex (size_t rx_length, char *matching_str)
 
   for (i = 0; i < rx_length; i++)
   {
-    char_op_switch = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 2);
+    char_op_switch = GNUNET_CRYPTO_random_u32 (2);
 
     if ((0 == char_op_switch) && ! last_was_op)
     {
       last_was_op = 1;
-      rx_op = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 4);
+      rx_op = GNUNET_CRYPTO_random_u32 (4);
 
       switch (rx_op)
       {
@@ -161,7 +160,7 @@ REGEX_TEST_generate_random_string (size_t max_len)
   if (1 > max_len)
     return GNUNET_strdup ("");
 
-  len = (size_t) GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, max_len);
+  len = (size_t) GNUNET_CRYPTO_random_u32 (max_len);
   str = GNUNET_malloc (len + 1);
 
   for (i = 0; i < len; i++)

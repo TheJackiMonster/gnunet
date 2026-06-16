@@ -469,8 +469,7 @@ send_bloomfilter (struct Operation *op)
   op->state->local_bf = GNUNET_CONTAINER_bloomfilter_init (NULL,
                                                            bf_size,
                                                            bf_elementbits);
-  op->state->salt = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                              UINT32_MAX);
+  op->state->salt = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
   GNUNET_CONTAINER_multihashmap_iterate (op->state->my_elements,
                                          &iterator_bf_create,
                                          op);
@@ -1163,7 +1162,8 @@ intersection_accept (struct Operation *op)
     = op->set->state->current_set_element_count;
   state->my_elements
     = GNUNET_CONTAINER_multihashmap_create (GNUNET_MIN (state->my_element_count,
-                                                        op->remote_element_count),
+                                                        op->remote_element_count
+                                                        ),
                                             GNUNET_YES);
   op->state = state;
   if (op->remote_element_count < state->my_element_count)

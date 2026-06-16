@@ -197,8 +197,7 @@ GNUNET_BLOCK_GROUP_bf_create (void *cls,
   }
   else
   {
-    nonce = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                      UINT32_MAX);
+    nonce = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
   }
   gi = GNUNET_new (struct BfGroupInternals);
   gi->bf = GNUNET_CONTAINER_bloomfilter_init ((bf_size != raw_data_size) ?

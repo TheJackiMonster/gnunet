@@ -65,8 +65,7 @@ GNUNET_CRYPTO_edx25519_key_create (
   struct GNUNET_CRYPTO_Edx25519PrivateKey *pk)
 {
   char seed[256 / 8];
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              seed,
+  GNUNET_CRYPTO_random_block (seed,
                               sizeof (seed));
   GNUNET_CRYPTO_edx25519_key_create_from_seed (seed,
                                                sizeof(seed),

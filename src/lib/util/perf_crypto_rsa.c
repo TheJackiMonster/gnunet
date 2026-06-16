@@ -64,8 +64,8 @@ eval (unsigned int len)
   private_key = GNUNET_CRYPTO_rsa_private_key_create (len);
   public_key = GNUNET_CRYPTO_rsa_private_key_get_public (private_key);
   for (i = 0; i < 10; i++)
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                                &bsec[i], sizeof(bsec[0]));
+    GNUNET_CRYPTO_random_block (&bsec[i],
+                                sizeof(bsec[0]));
   /*
      start = GNUNET_TIME_absolute_get ();
      for (i=0;i<10;i++)

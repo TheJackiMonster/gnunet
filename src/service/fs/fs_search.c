@@ -451,7 +451,7 @@ GNUNET_FS_search_start_probe_ (struct GNUNET_FS_SearchResult *sr)
     return;
   off = len / DBLOCK_SIZE;
   if (off > 0)
-    off = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, off);
+    off = GNUNET_CRYPTO_random_u32 (off);
   off *= DBLOCK_SIZE;
   if (len - off < DBLOCK_SIZE)
     len = len - off;

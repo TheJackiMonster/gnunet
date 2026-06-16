@@ -74,13 +74,9 @@ test_arithmetic (void)
   struct GNUNET_HashCode h2;
   struct GNUNET_HashCode d;
   struct GNUNET_HashCode s;
-  struct GNUNET_CRYPTO_SymmetricSessionKey skey;
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
 
-  GNUNET_CRYPTO_hash_create_random (GNUNET_CRYPTO_QUALITY_WEAK,
-                                    &h1);
-  GNUNET_CRYPTO_hash_create_random (GNUNET_CRYPTO_QUALITY_WEAK,
-                                    &h2);
+  GNUNET_CRYPTO_random_block (&h1, sizeof h1);
+  GNUNET_CRYPTO_random_block (&h2, sizeof h2);
   if (GNUNET_CRYPTO_hash_distance_u32 (&h1,
                                        &h2) !=
       GNUNET_CRYPTO_hash_distance_u32 (&h2,

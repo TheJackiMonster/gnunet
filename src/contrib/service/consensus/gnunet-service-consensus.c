@@ -1476,8 +1476,7 @@ commit_set (struct ConsensusSession *session,
         if (EVILNESS_SUB_REPLACEMENT == evil.subtype)
         {
           /* Always generate a new element. */
-          GNUNET_CRYPTO_hash_create_random (GNUNET_CRYPTO_QUALITY_WEAK,
-                                            &se.rand);
+          GNUNET_CRYPTO_hash_create_random (&se.rand);
         }
         else if (EVILNESS_SUB_NO_REPLACEMENT == evil.subtype)
         {

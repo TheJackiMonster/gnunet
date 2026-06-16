@@ -50,8 +50,7 @@ main (int argc,
   GNUNET_log_setup ("test-crypto-rsa",
                     "WARNING",
                     NULL);
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              rnd_blk,
+  GNUNET_CRYPTO_random_block (rnd_blk,
                               RND_BLK_SIZE);
   GNUNET_CRYPTO_hash (rnd_blk,
                       RND_BLK_SIZE,
@@ -77,8 +76,7 @@ main (int argc,
     priv = GNUNET_CRYPTO_rsa_private_key_decode (enc,
                                                  size);
     GNUNET_assert (NULL != priv);
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                                enc,
+    GNUNET_CRYPTO_random_block (enc,
                                 size);
     GNUNET_assert (NULL ==
                    GNUNET_CRYPTO_rsa_private_key_decode (enc,
@@ -129,8 +127,7 @@ main (int argc,
     GNUNET_CRYPTO_rsa_signature_free (sig2);
   }
   /* corrupt our hash and see if the signature is still valid */
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              &hash,
+  GNUNET_CRYPTO_random_block (&hash,
                               sizeof(hash));
   GNUNET_assert (GNUNET_OK !=
                  GNUNET_CRYPTO_rsa_verify (&hash,
@@ -142,8 +139,7 @@ main (int argc,
   GNUNET_CRYPTO_rsa_signature_free (sig);
 
   /* test blind signing */
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              &bsec,
+  GNUNET_CRYPTO_random_block (&bsec,
                               sizeof(bsec));
   {
     struct GNUNET_CRYPTO_RsaBlindedMessage bm;

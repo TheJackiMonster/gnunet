@@ -353,8 +353,7 @@ GNUNET_CRYPTO_hpke_elligator_kem_encaps (
   uint8_t random_tweak;
   struct GNUNET_CRYPTO_ElligatorEcdhePrivateKey skE;
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              &random_tweak,
+  GNUNET_CRYPTO_random_block (&random_tweak,
                               sizeof(uint8_t));
 
   // skE, pkE = GenerateElligatorKeyPair()
@@ -561,8 +560,7 @@ GNUNET_CRYPTO_hpke_sender_setup2 (
              GNUNET_CRYPTO_HPKE_KEM_DH_X25519ELLIGATOR_HKDF256)
     {
       uint8_t random_tweak;
-      GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                                  &random_tweak,
+      GNUNET_CRYPTO_random_block (&random_tweak,
                                   sizeof(uint8_t));
       if (GNUNET_OK !=
           GNUNET_CRYPTO_hpke_elligator_kem_encaps_norand (random_tweak,
@@ -1015,8 +1013,7 @@ GNUNET_CRYPTO_hpke_sk_create (enum GNUNET_CRYPTO_HpkeKeyType type,
 {
   char ikm[64];
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              ikm,
+  GNUNET_CRYPTO_random_block (ikm,
                               sizeof(ikm));
 
   return GNUNET_CRYPTO_hpke_sk_create2 (type,

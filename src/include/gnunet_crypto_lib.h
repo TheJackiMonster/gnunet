@@ -79,35 +79,6 @@ struct GNUNET_PeerIdentity;
 
 
 /**
- * Desired quality level for random numbers.
- * @ingroup crypto
- */
-enum GNUNET_CRYPTO_Quality
-{
-  /**
-   * No good quality of the operation is needed (i.e.,
-   * random numbers can be pseudo-random).
-   * @ingroup crypto
-   */
-  GNUNET_CRYPTO_QUALITY_WEAK,
-
-  /**
-   * High-quality operations are desired.
-   * @ingroup crypto
-   */
-  GNUNET_CRYPTO_QUALITY_STRONG,
-
-  /**
-   * Randomness for IVs etc. is required.
-   * NOTE: If your IV/Nonce is too short, collisions
-   * can occur! Consider at least 192 bytes.
-   * @ingroup crypto
-   */
-  GNUNET_CRYPTO_QUALITY_NONCE
-};
-
-
-/**
  * @brief length of the sessionkey in bytes
  */
 #define GNUNET_CRYPTO_AES_KEY_LENGTH (256 / 8)
@@ -784,17 +755,6 @@ struct GNUNET_CRYPTO_CsBlindingNonce
 /* **************** Functions and Macros ************* */
 
 /**
- * @ingroup crypto
- * Seed a weak random generator. Only #GNUNET_CRYPTO_QUALITY_WEAK-mode generator
- * can be seeded.
- *
- * @param seed the seed to use
- */
-void
-GNUNET_CRYPTO_seed_weak_random (int32_t seed);
-
-
-/**
  * @ingroup hash
  * Calculate the checksum of a buffer in one step.
  *
@@ -868,13 +828,11 @@ GNUNET_CRYPTO_zero_keys (void *buffer, size_t length);
  * @ingroup crypto
  * Fill block with a random values.
  *
- * @param mode desired quality of the random number
  * @param[out] buffer the buffer to fill
  * @param length buffer length
  */
 void
-GNUNET_CRYPTO_random_block (enum GNUNET_CRYPTO_Quality mode,
-                            void *buffer,
+GNUNET_CRYPTO_random_block (void *buffer,
                             size_t length);
 
 
@@ -885,49 +843,43 @@ GNUNET_CRYPTO_random_block (enum GNUNET_CRYPTO_Quality mode,
  * to encode a timestamp in milliseconds. So what we return
  * here is not a completely random number.
  *
- * @param mode desired quality of the random number
  * @param[out] uuid the value to fill
  */
 void
-GNUNET_CRYPTO_random_timeflake (enum GNUNET_CRYPTO_Quality mode,
-                                struct GNUNET_Uuid *uuid);
+GNUNET_CRYPTO_random_timeflake (struct GNUNET_Uuid *uuid);
 
 
 /**
  * @ingroup crypto
  * Produce a random value.
  *
- * @param mode desired quality of the random number
- * @param i the upper limit (exclusive) for the random number
+ * @param max the upper limit (exclusive) for the random number
  * @return a random value in the interval [0,@a i) (exclusive).
  */
 uint32_t
-GNUNET_CRYPTO_random_u32 (enum GNUNET_CRYPTO_Quality mode, uint32_t i);
+GNUNET_CRYPTO_random_u32 (uint32_t i);
 
 
 /**
  * @ingroup crypto
  * Generate a random unsigned 64-bit value.
  *
- * @param mode desired quality of the random number
  * @param max value returned will be in range [0,@a max) (exclusive)
  * @return random 64-bit number
  */
 uint64_t
-GNUNET_CRYPTO_random_u64 (enum GNUNET_CRYPTO_Quality mode, uint64_t max);
+GNUNET_CRYPTO_random_u64 (uint64_t max);
 
 
 /**
  * @ingroup crypto
  * Get an array with a random permutation of the
  * numbers 0...n-1.
- * @param mode #GNUNET_CRYPTO_QUALITY_STRONG if the strong (but expensive) PRNG should be used,
- *             #GNUNET_CRYPTO_QUALITY_WEAK or #GNUNET_CRYPTO_QUALITY_NONCE otherwise
  * @param n the size of the array
  * @return the permutation array (allocated from heap)
  */
 unsigned int *
-GNUNET_CRYPTO_random_permute (enum GNUNET_CRYPTO_Quality mode, unsigned int n);
+GNUNET_CRYPTO_random_permute (unsigned int n);
 
 
 /**
@@ -1423,18 +1375,6 @@ GNUNET_CRYPTO_hash_file (enum GNUNET_SCHEDULER_Priority priority,
  */
 void
 GNUNET_CRYPTO_hash_file_cancel (struct GNUNET_CRYPTO_FileHashContext *fhc);
-
-
-/**
- * @ingroup hash
- * Create a random hash code.
- *
- * @param mode desired quality level
- * @param result hash code that is randomized
- */
-void
-GNUNET_CRYPTO_hash_create_random (enum GNUNET_CRYPTO_Quality mode,
-                                  struct GNUNET_HashCode *result);
 
 
 /**

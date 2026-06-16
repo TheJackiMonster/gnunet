@@ -43,8 +43,7 @@ main ()
 
   GNUNET_log_setup ("test-crypto-kdf", "WARNING", NULL);
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              rnd_blk,
+  GNUNET_CRYPTO_random_block (rnd_blk,
                               RND_BLK_SIZE);
 
   /* test full domain hash size */

@@ -288,8 +288,7 @@ namestore_postgres_store_records (
                                                          &pkey));
       break;
     }
-  rvalue = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                     UINT64_MAX);
+  rvalue = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
   data_size = GNUNET_GNSRECORD_records_get_size (rd_count,
                                                  rd);
   if (data_size < 0)

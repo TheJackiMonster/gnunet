@@ -553,7 +553,6 @@ send_find_peer_message (void *cls)
     next_send_time.rel_value_us =
       DHT_MINIMUM_FIND_PEER_INTERVAL.rel_value_us
       + GNUNET_CRYPTO_random_u64 (
-        GNUNET_CRYPTO_QUALITY_WEAK,
         GNUNET_TIME_relative_multiply (
           DHT_AVG_FIND_PEER_INTERVAL,
           1 + 100 * (1 + newly_found_peers) / bucket_size).rel_value_us);
@@ -846,8 +845,7 @@ get_forward_count (uint16_t hop_count,
   forward_count = (uint32_t) target_value;
   /* Subtract forward_count (floor) from target_value (yields value between 0 and 1) */
   target_value = target_value - forward_count;
-  random_value = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                           UINT32_MAX);
+  random_value = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
   if (random_value < (target_value * UINT32_MAX))
     forward_count++;
   return GNUNET_MIN (forward_count,
@@ -1107,8 +1105,7 @@ select_peer (const struct GNUNET_HashCode *key,
     }
 
     /* Now actually choose a peer */
-    selected = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                         total);
+    selected = GNUNET_CRYPTO_random_u32 (total);
     for (unsigned int bc = 0; bc < closest_bucket; bc++)
     {
       unsigned int count = 0;
@@ -2066,8 +2063,7 @@ handle_dht_p2p_put (void *cls,
             8);
       /* average delay = 50% of avg_latency => 50% CPU load from crypto (at most) */
       delta.rel_value_us
-        = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                    avg_latency.rel_value_us > 0
+        = GNUNET_CRYPTO_random_u64 (avg_latency.rel_value_us > 0
                                         ? avg_latency.rel_value_us
                                         : 1LLU);
       next_time = GNUNET_TIME_relative_to_absolute (delta);

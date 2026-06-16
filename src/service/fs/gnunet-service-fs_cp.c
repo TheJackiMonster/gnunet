@@ -678,8 +678,7 @@ get_randomized_delay ()
   ret =
     GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MILLISECONDS,
                                    GNUNET_CRYPTO_random_u32
-                                     (GNUNET_CRYPTO_QUALITY_WEAK,
-                                     2 * GSF_avg_latency.rel_value_us + 1));
+                                     (2 * GSF_avg_latency.rel_value_us + 1));
 #if INSANE_STATISTICS
   GNUNET_STATISTICS_update (GSF_stats,
                             gettext_noop
@@ -1154,8 +1153,7 @@ handle_p2p_get (void *cls,
                        tec.priority);
   /* decrement ttl (always) */
   ttl_decrement =
-    2 * TTL_DECREMENT + GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                                  TTL_DECREMENT);
+    2 * TTL_DECREMENT + GNUNET_CRYPTO_random_u32 (TTL_DECREMENT);
   if ((tec.ttl < 0) &&
       (((int32_t) (tec.ttl - ttl_decrement)) > 0))
   {

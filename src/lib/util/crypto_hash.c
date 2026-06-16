@@ -101,14 +101,6 @@ GNUNET_CRYPTO_hash_distance_u32 (const struct GNUNET_HashCode *a,
 
 
 void
-GNUNET_CRYPTO_hash_create_random (enum GNUNET_CRYPTO_Quality mode,
-                                  struct GNUNET_HashCode *result)
-{
-  GNUNET_CRYPTO_random_block (mode, result, sizeof (*result));
-}
-
-
-void
 GNUNET_CRYPTO_hash_difference (const struct GNUNET_HashCode *a,
                                const struct GNUNET_HashCode *b,
                                struct GNUNET_HashCode *result)

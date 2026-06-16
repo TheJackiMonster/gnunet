@@ -70,16 +70,14 @@ test_dlog (struct GNUNET_CRYPTO_EccDlogContext *edc,
     int x;
 
     fprintf (stderr, ".");
-    x = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  MAX_FACT);
+    x = GNUNET_CRYPTO_random_u32 (MAX_FACT);
     memset (&n,
             0,
             sizeof (n));
     for (unsigned int j = 0; j < x; j++)
       sodium_increment (n.v,
                         sizeof (n.v));
-    if (0 == GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                       2))
+    if (0 == GNUNET_CRYPTO_random_u32 (2))
     {
       GNUNET_log (GNUNET_ERROR_TYPE_INFO,
                   "Trying negative %d\n",

@@ -152,9 +152,9 @@ do_put (struct CpsRunContext *crc)
   /* most content is 32k */
   size = 32 * 1024;
 
-  if ((0 != i) && (GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 16) ==
+  if ((0 != i) && (GNUNET_CRYPTO_random_u32 (16) ==
                    0) )                                                           /* but some of it is less! */
-    size = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 32 * 1024);
+    size = GNUNET_CRYPTO_random_u32 (32 * 1024);
   size = size - (size & 7);     /* always multiple of 8 */
 
   /* generate random key */
@@ -163,7 +163,7 @@ do_put (struct CpsRunContext *crc)
   if (i > 255)
     memset (value, i - 255, size / 2);
   value[0] = crc->i;
-  prio = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 100);
+  prio = GNUNET_CRYPTO_random_u32 (100);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "putting type %u, anon %u under key %s\n", i + 1, i,
               GNUNET_h2s (&key));
@@ -180,7 +180,7 @@ do_put (struct CpsRunContext *crc)
                      (GNUNET_TIME_UNIT_MILLISECONDS,
                      60 * 60 * 60 * 1000
                      + GNUNET_CRYPTO_random_u32
-                       (GNUNET_CRYPTO_QUALITY_WEAK, 1000))),
+                       (1000))),
                  put_continuation,
                  crc);
   i++;

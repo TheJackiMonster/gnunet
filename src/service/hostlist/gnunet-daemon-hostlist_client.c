@@ -497,7 +497,7 @@ get_bootstrap_server ()
     return NULL;
   }
 
-  urls = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, urls) + 1;
+  urls = GNUNET_CRYPTO_random_u32 (urls) + 1;
   pos = strlen (servers) - 1;
   while (pos > 0)
   {
@@ -554,7 +554,7 @@ download_get_url ()
     return get_bootstrap_server ();
   }
   index =
-    GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, linked_list_size);
+    GNUNET_CRYPTO_random_u32 (linked_list_size);
   counter = 0;
   pos = linked_list_head;
   while (counter < index)

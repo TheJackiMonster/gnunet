@@ -65,8 +65,8 @@ generate_free_member_id (struct GNUNET_ShortHashCode *id,
 
   do
   {
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG, id, sizeof(struct
-                                                                         GNUNET_ShortHashCode));
+    GNUNET_CRYPTO_random_block (id,
+                                sizeof(struct GNUNET_ShortHashCode));
 
     if ((members) && (GNUNET_YES == GNUNET_CONTAINER_multishortmap_contains (
                         members, id)))

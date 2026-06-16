@@ -33,7 +33,7 @@
 #include "gnunet_testbed_service.h"
 
 #define FIND_TIMEOUT \
-  GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 90)
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 90)
 
 /**
  * DLL of operations
@@ -940,8 +940,7 @@ daemon_started (void *cls,
   }
 
   /* Find a peer to look for a string matching the regex announced */
-  search_peer = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                          num_peers);
+  search_peer = GNUNET_CRYPTO_random_u32 (num_peers);
   for (i = 0; peers[search_peer].search_str != NULL; i++)
   {
     search_peer = (search_peer + 1) % num_peers;

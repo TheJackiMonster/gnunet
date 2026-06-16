@@ -956,8 +956,7 @@ GSC_CLIENTS_deliver_message (const struct GNUNET_PeerIdentity *sender,
        and cheap to drop than data traffic.  */qlen = GNUNET_MQ_get_length (c->mq);
     if ((qlen >= HARD_MAX_QUEUE) ||
         ((qlen > SOFT_MAX_QUEUE) &&
-         ((GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                     ntohs (msg->size))) <
+         ((GNUNET_CRYPTO_random_u32 (ntohs (msg->size))) <
           (qlen - SOFT_MAX_QUEUE) * 0x8000
           / (HARD_MAX_QUEUE - SOFT_MAX_QUEUE))))
     {

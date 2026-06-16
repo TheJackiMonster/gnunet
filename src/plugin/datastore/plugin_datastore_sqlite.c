@@ -681,7 +681,7 @@ sqlite_plugin_put (void *cls,
                                               GNUNET_YES),
       GNUNET_STRINGS_absolute_time_to_string (expiration));
     stmt = plugin->insertContent;
-    rvalue = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, UINT64_MAX);
+    rvalue = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
     {
       struct GNUNET_SQ_QueryParam params[] =
       { GNUNET_SQ_query_param_uint32 (&replication),
@@ -904,7 +904,7 @@ sqlite_plugin_get_key (void *cls,
   sqlite3_stmt *stmt = plugin->get[use_rvalue * 4 + use_key * 2 + use_type];
   if (random)
   {
-    rvalue = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, UINT64_MAX);
+    rvalue = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
     next_uid = 0;
   }
   else
@@ -1061,7 +1061,7 @@ sqlite_plugin_get_replication (void *cls,
       GNUNET_SQ_query_param_uint32 (&repl),
       GNUNET_SQ_query_param_end };
     GNUNET_SQ_reset (plugin->dbh, plugin->maxRepl);
-    rvalue = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, UINT64_MAX);
+    rvalue = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
     if (GNUNET_OK != GNUNET_SQ_bind (plugin->selRepl, params_sel_repl))
     {
       proc (proc_cls, NULL, 0, NULL, 0, 0, 0, 0, GNUNET_TIME_UNIT_ZERO_ABS, 0);

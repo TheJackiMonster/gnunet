@@ -1240,8 +1240,7 @@ run (void *cls,
     {
       GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                   "No basic auth secret found... generating\n");
-      secret = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                         UINT64_MAX);
+      secret = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
       basic_auth_secret = GNUNET_STRINGS_data_to_string_alloc (&secret,
                                                                sizeof(secret));
       if (GNUNET_OK !=

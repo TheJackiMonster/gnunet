@@ -850,7 +850,7 @@ encode_message_body (enum GNUNET_MESSENGER_MessageKind kind,
     buffer[offset++] = '\0';
 
     if (padding > used_padding)
-      GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK, buffer + offset,
+      GNUNET_CRYPTO_random_block (buffer + offset,
                                   padding - used_padding);
 
     GNUNET_memcpy (buffer + length - sizeof(padding), &padding,
@@ -1771,8 +1771,7 @@ encrypt_secret_message (struct GNUNET_MESSENGER_Message *message,
   GNUNET_memcpy (&(message->body.secret.identifier), identifier,
                  sizeof (message->body.secret.identifier));
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              &(message->body.secret.iv),
+  GNUNET_CRYPTO_random_block (&(message->body.secret.iv),
                               GNUNET_MESSENGER_SECRET_IV_BYTES);
 
   message->body.secret.data = GNUNET_malloc (padded_length);

@@ -2414,7 +2414,7 @@ allocate_v4_address (struct in_addr *v4)
     }
     /* Pick random IPv4 address within the subnet, except 'addr' or 'mask' itself */
     rnd.s_addr =
-      GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, UINT32_MAX);
+      GNUNET_CRYPTO_random_u32 (UINT32_MAX);
     v4->s_addr = (addr.s_addr | rnd.s_addr) & mask.s_addr;
     get_destination_key_from_ip (AF_INET, v4, &key);
   }
@@ -2468,8 +2468,7 @@ allocate_v6_address (struct in6_addr *v6)
     for (i = 0; i < 16; i++)
     {
       rnd.s6_addr[i] =
-        (unsigned char) GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                                  256);
+        (unsigned char) GNUNET_CRYPTO_random_u32 (256);
       v6->s6_addr[i] = (addr.s6_addr[i] | rnd.s6_addr[i]) & mask.s6_addr[i];
     }
     get_destination_key_from_ip (AF_INET6, v6, &key);
@@ -2943,9 +2942,10 @@ run (void *cls,
   char *binary;
 
   cfg = cfg_;
-  binary = GNUNET_CONFIGURATION_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
-                                           cfg,
-                                           "gnunet-helper-vpn");
+  binary = GNUNET_CONFIGURATION_get_suid_binary_path (
+    GNUNET_OS_project_data_gnunet (),
+    cfg,
+    "gnunet-helper-vpn");
 
   if (GNUNET_YES !=
       GNUNET_OS_check_helper_binary (
@@ -3122,7 +3122,7 @@ run (void *cls,
  * Define "main" method using service macro.
  */
 GNUNET_SERVICE_MAIN (
-  GNUNET_OS_project_data_gnunet(),
+  GNUNET_OS_project_data_gnunet (),
   "vpn",
   GNUNET_SERVICE_OPTION_NONE,
   &run,

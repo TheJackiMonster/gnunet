@@ -35,9 +35,6 @@ static unsigned int csize = 10;
 static unsigned int hash_num = 4;
 static unsigned int ibf_size = 80;
 
-/* FIXME: add parameter for this */
-static enum GNUNET_CRYPTO_Quality random_quality = GNUNET_CRYPTO_QUALITY_WEAK;
-
 static struct GNUNET_CONTAINER_MultiHashMap *set_a;
 static struct GNUNET_CONTAINER_MultiHashMap *set_b;
 /* common elements in a and b */
@@ -140,7 +137,7 @@ run (void *cls,
   i = 0;
   while (i < asize)
   {
-    GNUNET_CRYPTO_hash_create_random (random_quality, &id);
+    GNUNET_CRYPTO_random_block (&id, sizeof id);
     if (GNUNET_YES == GNUNET_CONTAINER_multihashmap_contains (set_a, &id))
       continue;
     GNUNET_break (GNUNET_OK ==
@@ -155,7 +152,7 @@ run (void *cls,
   i = 0;
   while (i < bsize)
   {
-    GNUNET_CRYPTO_hash_create_random (random_quality, &id);
+    GNUNET_CRYPTO_random_block (&id, sizeof id);
     if (GNUNET_YES == GNUNET_CONTAINER_multihashmap_contains (set_a, &id))
       continue;
     if (GNUNET_YES == GNUNET_CONTAINER_multihashmap_contains (set_b, &id))
@@ -172,7 +169,7 @@ run (void *cls,
   i = 0;
   while (i < csize)
   {
-    GNUNET_CRYPTO_hash_create_random (random_quality, &id);
+    GNUNET_CRYPTO_random_block (&id, sizeof id);
     if (GNUNET_YES == GNUNET_CONTAINER_multihashmap_contains (set_a, &id))
       continue;
     if (GNUNET_YES == GNUNET_CONTAINER_multihashmap_contains (set_b, &id))

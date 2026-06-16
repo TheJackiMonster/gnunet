@@ -1235,8 +1235,7 @@ send_responder_hello (struct GSC_KeyExchangeInfo *kx)
                              GNUNET_MESSAGE_TYPE_CORE_RESPONDER_HELLO);
 
   rhm_e->r_R =
-    GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_NONCE,
-                              UINT64_MAX);
+    GNUNET_CRYPTO_random_u64 (UINT64_MAX);
 
   // c_e
   GNUNET_memcpy (&rhm_e->c_e,
@@ -2643,8 +2642,7 @@ send_initiator_hello (struct GSC_KeyExchangeInfo *kx)
   // 2. generate rR (uint64_t) - is this the nonce? Naming seems not quite
   //    consistent
   ihm_e->r_I =
-    GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_NONCE,
-                              UINT64_MAX);
+    GNUNET_CRYPTO_random_u64 (UINT64_MAX);
   // 3. generate sk_e/pk_e - ephemeral key
   GNUNET_CRYPTO_ecdhe_key_create (&kx->sk_e.ecdhe_key);
   GNUNET_CRYPTO_ecdhe_key_get_public (

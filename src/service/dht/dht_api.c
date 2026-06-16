@@ -1041,8 +1041,7 @@ GNUNET_DHT_connect (const struct GNUNET_CONFIGURATION_Handle *cfg,
   handle = GNUNET_new (struct GNUNET_DHT_Handle);
   handle->cfg = cfg;
   handle->uid_gen
-    = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                UINT64_MAX);
+    = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
   handle->active_requests
     = GNUNET_CONTAINER_multihashmap_create (ht_len,
                                             GNUNET_YES);

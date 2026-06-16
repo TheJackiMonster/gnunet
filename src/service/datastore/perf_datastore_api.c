@@ -364,10 +364,8 @@ run_continuation (void *cls)
     /* most content is 32k */
     size = 32 * 1024;
     if (0 ==
-        GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  16))  /* but some of it is less! */
-      size = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                       32 * 1024);
+        GNUNET_CRYPTO_random_u32 (16))  /* but some of it is less! */
+      size = GNUNET_CRYPTO_random_u32 (32 * 1024);
     crc->size = size = size - (size & 7);       /* always multiple of 8 */
     GNUNET_CRYPTO_hash (&key,
                         sizeof(struct GNUNET_HashCode),
@@ -388,15 +386,14 @@ run_continuation (void *cls)
                                          data,
                                          crc->j + 1,
                                          GNUNET_CRYPTO_random_u32
-                                           (GNUNET_CRYPTO_QUALITY_WEAK, 100),
+                                           (100),
                                          crc->j,
                                          0,
                                          GNUNET_TIME_relative_to_absolute
                                            (GNUNET_TIME_relative_multiply
                                              (GNUNET_TIME_UNIT_SECONDS,
                                              GNUNET_CRYPTO_random_u32
-                                               (GNUNET_CRYPTO_QUALITY_WEAK,
-                                               1000))),
+                                               (1000))),
                                          1,
                                          1,
                                          &check_success, crc));
@@ -435,10 +432,8 @@ run_continuation (void *cls)
     /* most content is 32k */
     size = 32 * 1024;
     if (0 ==
-        GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  16))  /* but some of it is less! */
-      size = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                       32 * 1024);
+        GNUNET_CRYPTO_random_u32 (16))  /* but some of it is less! */
+      size = GNUNET_CRYPTO_random_u32 (32 * 1024);
     crc->size = size = size - (size & 7);       /* always multiple of 8 */
     GNUNET_CRYPTO_hash (&key,
                         sizeof(struct GNUNET_HashCode),
@@ -459,16 +454,14 @@ run_continuation (void *cls)
                                          data,
                                          crc->j + 1, /* type */
                                          GNUNET_CRYPTO_random_u32
-                                           (GNUNET_CRYPTO_QUALITY_WEAK,
-                                           100), /* priority */
+                                           (100), /* priority */
                                          crc->j, /* anonymity */
                                          0, /* replication */
                                          GNUNET_TIME_relative_to_absolute
                                            (GNUNET_TIME_relative_multiply
                                              (GNUNET_TIME_UNIT_SECONDS,
                                              GNUNET_CRYPTO_random_u32
-                                               (GNUNET_CRYPTO_QUALITY_WEAK,
-                                               1000))),
+                                               (1000))),
                                          1,
                                          1,
                                          &check_success, crc));

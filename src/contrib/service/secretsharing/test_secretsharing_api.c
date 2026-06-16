@@ -75,7 +75,7 @@ run (void *cls,
 
   GNUNET_log (GNUNET_ERROR_TYPE_INFO, "testing secretsharing api\n");
 
-  GNUNET_CRYPTO_hash_create_random (GNUNET_CRYPTO_QUALITY_WEAK, &session_id);
+  GNUNET_CRYPTO_random_block (&session_id, sizeof session_id);
 
   start = GNUNET_TIME_absolute_get ();
   deadline = GNUNET_TIME_absolute_add (start, GNUNET_TIME_UNIT_SECONDS);

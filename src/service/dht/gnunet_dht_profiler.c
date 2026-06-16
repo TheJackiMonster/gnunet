@@ -32,10 +32,10 @@
 
 
 #define MESSAGE(...)                                       \
-  GNUNET_log (GNUNET_ERROR_TYPE_MESSAGE, __VA_ARGS__)
+        GNUNET_log (GNUNET_ERROR_TYPE_MESSAGE, __VA_ARGS__)
 
 #define DEBUG(...)                                           \
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, __VA_ARGS__)
+        GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, __VA_ARGS__)
 
 /**
  * Number of peers which should perform a PUT out of 100 peers
@@ -529,16 +529,14 @@ delayed_get (void *cls)
   get_ac = NULL;
   while (1)
   {
-    r = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  n_active);
+    r = GNUNET_CRYPTO_random_u32 (n_active);
     get_ac = &a_ac[r];
     if (NULL != get_ac->hash)
       break;
   }
   get_ac->nrefs++;
   ac->get_ac = get_ac;
-  r = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                num_puts_per_peer);
+  r = GNUNET_CRYPTO_random_u32 (num_puts_per_peer);
   DEBUG ("GET_REQUEST_START key %s \n",
          GNUNET_h2s (&get_ac->hash[r]));
   ac->dht_get = GNUNET_DHT_get_start (ac->dht,
@@ -619,11 +617,10 @@ delayed_put (void *cls)
   /* Generate and DHT PUT some random data */
   block_size = 16; /* minimum */
   /* make random payload, reserve 512 - 16 bytes for DHT headers */
-  block_size += GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                          GNUNET_CONSTANTS_MAX_ENCRYPTED_MESSAGE_SIZE
-                                          - 512);
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              block,
+  block_size += GNUNET_CRYPTO_random_u32 (
+    GNUNET_CONSTANTS_MAX_ENCRYPTED_MESSAGE_SIZE
+    - 512);
+  GNUNET_CRYPTO_random_block (block,
                               block_size);
   ac->put_count--;
   GNUNET_CRYPTO_hash (block,
@@ -683,8 +680,7 @@ dht_connected (void *cls,
       struct GNUNET_TIME_Relative peer_delay_put;
 
       peer_delay_put.rel_value_us =
-        GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  delay_put.rel_value_us);
+        GNUNET_CRYPTO_random_u64 (delay_put.rel_value_us);
       ac->put_count = num_puts_per_peer;
       ac->hash = calloc (ac->put_count,
                          sizeof(struct GNUNET_HashCode));
@@ -707,8 +703,7 @@ dht_connected (void *cls,
 
       peer_delay_get.rel_value_us =
         delay_get.rel_value_us
-        + GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                    delay_get.rel_value_us);
+        + GNUNET_CRYPTO_random_u64 (delay_get.rel_value_us);
       ac->delay_task = GNUNET_SCHEDULER_add_delayed (peer_delay_get,
                                                      &delayed_get,
                                                      ac);
@@ -879,8 +874,7 @@ test_run (void *cls,
   ac_cnt = 0;
   for (unsigned int cnt = 0; cnt < num_peers && ac_cnt < n_active; cnt++)
   {
-    if (GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  100) >= put_probability)
+    if (GNUNET_CRYPTO_random_u32 (100) >= put_probability)
       continue;
 
     a_ctx[cnt].ac = &a_ac[ac_cnt];

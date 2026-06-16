@@ -1571,8 +1571,7 @@ GNUNET_async_scope_restore (struct GNUNET_AsyncScopeSave *old_scope)
 void
 GNUNET_async_scope_fresh (struct GNUNET_AsyncScopeId *aid_ret)
 {
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              aid_ret,
+  GNUNET_CRYPTO_random_block (aid_ret,
                               sizeof(struct GNUNET_AsyncScopeId));
 }
 

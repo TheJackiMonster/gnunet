@@ -817,8 +817,7 @@ handle_resolve_result (void *cls,
     size_t packet_size;
     uint16_t dns_id;
 
-    dns_id = (uint16_t) GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                                  UINT16_MAX);
+    dns_id = (uint16_t) GNUNET_CRYPTO_random_u32 (UINT16_MAX);
     if (GNUNET_OK == pack (al->hostname,
                            GNUNET_DNSPARSER_TYPE_AAAA,
                            dns_id,
@@ -894,8 +893,7 @@ resolve_and_cache (const char *hostname,
   uint16_t type;
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "resolve_and_cache `%s'\n", hostname);
-  dns_id = (uint16_t) GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                                UINT16_MAX);
+  dns_id = (uint16_t) GNUNET_CRYPTO_random_u32 (UINT16_MAX);
 
   if (GNUNET_DNSPARSER_TYPE_ALL == record_type)
     type = GNUNET_DNSPARSER_TYPE_A;
@@ -1349,7 +1347,7 @@ disconnect_cb (void *cls, struct GNUNET_SERVICE_Client *c, void *internal_cls)
  * Define "main" method using service macro.
  */
 GNUNET_SERVICE_MAIN (
-  GNUNET_OS_project_data_gnunet(),
+  GNUNET_OS_project_data_gnunet (),
   "resolver",
   GNUNET_SERVICE_OPTION_NONE,
   &init_cb,

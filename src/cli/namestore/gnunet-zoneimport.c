@@ -1818,8 +1818,7 @@ queue (const char *hostname)
 
   req->hostname = (char *) &req[1];
   GNUNET_memcpy (req->hostname, hostname, hlen);
-  req->id = (uint16_t) GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                                 UINT16_MAX);
+  req->id = (uint16_t) GNUNET_CRYPTO_random_u32 (UINT16_MAX);
   GNUNET_CRYPTO_hash (req->hostname, hlen, &hc);
   if (GNUNET_OK != GNUNET_CONTAINER_multihashmap_put (
         ns_pending,

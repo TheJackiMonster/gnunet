@@ -1252,8 +1252,7 @@ output_vectors ()
     struct GNUNET_CRYPTO_Edx25519PublicKey pub2_edx;
     struct GNUNET_HashCode seed;
 
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                                &seed,
+    GNUNET_CRYPTO_random_block (&seed,
                                 sizeof (struct GNUNET_HashCode));
     GNUNET_CRYPTO_edx25519_key_create (&priv1_edx);
     GNUNET_CRYPTO_edx25519_key_get_public (&priv1_edx, &pub1_edx);
@@ -1304,11 +1303,9 @@ output_vectors ()
 
     skey = GNUNET_CRYPTO_rsa_private_key_create (2048);
     pkey = GNUNET_CRYPTO_rsa_private_key_get_public (skey);
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                                &message_hash,
+    GNUNET_CRYPTO_random_block (&message_hash,
                                 sizeof (struct GNUNET_HashCode));
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                                &bks,
+    GNUNET_CRYPTO_random_block (&bks,
                                 sizeof (struct
                                         GNUNET_CRYPTO_RsaBlindingKeySecret));
     GNUNET_assert (GNUNET_YES ==
@@ -1392,8 +1389,7 @@ output_vectors ()
     struct GNUNET_CRYPTO_CsBlindingNonce bnonce;
     struct GNUNET_HashCode message_hash;
 
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                                &message_hash,
+    GNUNET_CRYPTO_random_block (&message_hash,
                                 sizeof (struct GNUNET_HashCode));
 
     GNUNET_CRYPTO_cs_private_key_generate (&priv);

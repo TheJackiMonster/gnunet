@@ -544,7 +544,6 @@ handle_dns_request (void *cls,
   if (channels[ts->specifics.dns.my_id] == ts)
     channels[ts->specifics.dns.my_id] = NULL;
   ts->specifics.dns.my_id = (uint16_t) GNUNET_CRYPTO_random_u32 (
-    GNUNET_CRYPTO_QUALITY_WEAK,
     UINT16_MAX
     + 1);
   channels[ts->specifics.dns.my_id] = ts;
@@ -1194,8 +1193,7 @@ setup_fresh_address (int af,
     local_address->port = 0;
   else
     local_address->port
-      = (uint16_t) 32768 + GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                                     28232);
+      = (uint16_t) 32768 + GNUNET_CRYPTO_random_u32 (28232);
   switch (af)
   {
   case AF_INET:
@@ -1218,8 +1216,7 @@ setup_fresh_address (int af,
       /* Pick random IPv4 address within the subnet, except 'addr' or 'mask' itself */
       do
       {
-        rnd.s_addr = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                               UINT32_MAX);
+        rnd.s_addr = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
         local_address->address.ipv4.s_addr = (addr.s_addr | rnd.s_addr)
                                              & mask.s_addr;
       }
@@ -1255,7 +1252,6 @@ setup_fresh_address (int af,
         for (i = 0; i < 16; i++)
         {
           rnd.s6_addr[i] = (unsigned char) GNUNET_CRYPTO_random_u32 (
-            GNUNET_CRYPTO_QUALITY_WEAK,
             256);
           local_address->address.ipv6.s6_addr[i]
             = (addr.s6_addr[i] | rnd.s6_addr[i]) & mask.s6_addr[i];
@@ -4003,9 +3999,10 @@ run (void *cls,
                                              &max_connections))
     max_connections = 1024;
   parse_ip_options ();
-  binary = GNUNET_CONFIGURATION_get_suid_binary_path (GNUNET_OS_project_data_gnunet (),
-                                           cfg,
-                                           "gnunet-helper-exit");
+  binary = GNUNET_CONFIGURATION_get_suid_binary_path (
+    GNUNET_OS_project_data_gnunet (),
+    cfg,
+    "gnunet-helper-exit");
   if ((ipv4_exit) || (ipv6_exit))
   {
     if (GNUNET_YES !=

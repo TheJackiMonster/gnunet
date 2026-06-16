@@ -335,8 +335,7 @@ GNUNET_GNSRECORD_pow_start (struct GNUNET_GNSRECORD_PowP *pow,
   ttl = GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_YEARS,
                                        epochs);
   pc->pow->ttl = GNUNET_TIME_relative_hton (ttl);
-  pc->current_pow = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                              UINT64_MAX);
+  pc->current_pow = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
   pc->difficulty = difficulty;
   pc->epochs = epochs;
   return pc;

@@ -28,7 +28,7 @@
 #include "gnunet_util_lib.h"
 
 static int
-test (enum GNUNET_CRYPTO_Quality mode)
+test (void)
 {
   int buf[1024];
   unsigned int *b2;
@@ -37,10 +37,10 @@ test (enum GNUNET_CRYPTO_Quality mode)
   struct GNUNET_Uuid tf;
 
   for (i = 0; i < 1024; i++)
-    GNUNET_break (1024 > (buf[i] = GNUNET_CRYPTO_random_u32 (mode, 1024)));
+    GNUNET_break (1024 > (buf[i] = GNUNET_CRYPTO_random_u32 (1024)));
   for (i = 0; i < 10; i++)
   {
-    b2 = GNUNET_CRYPTO_random_permute (mode, 1024);
+    b2 = GNUNET_CRYPTO_random_permute (1024);
     if (0 == memcmp (b2, buf, sizeof(buf)))
     {
       fprintf (stderr, "%s", "!");
@@ -54,9 +54,8 @@ test (enum GNUNET_CRYPTO_Quality mode)
     return 1;                   /* virtually impossible... */
 
   for (n = 10; n < 1024LL * 1024LL * 1024LL; n *= 10)
-    GNUNET_break (n > GNUNET_CRYPTO_random_u64 (mode, n));
-  GNUNET_CRYPTO_random_timeflake (mode,
-                                  &tf);
+    GNUNET_break (n > GNUNET_CRYPTO_random_u64 (n));
+  GNUNET_CRYPTO_random_timeflake (&tf);
   return 0;
 }
 
@@ -65,9 +64,7 @@ int
 main (int argc, char *argv[])
 {
   GNUNET_log_setup ("test-crypto-random", "WARNING", NULL);
-  if (0 != test (GNUNET_CRYPTO_QUALITY_WEAK))
-    return 1;
-  if (0 != test (GNUNET_CRYPTO_QUALITY_STRONG))
+  if (0 != test ())
     return 1;
 
   return 0;

@@ -52,8 +52,7 @@ RPS_sampler_elem_reinit (struct RPS_SamplerElement *sampler_elem)
   sampler_elem->is_empty = EMPTY;
 
   // I guess I don't need to call GNUNET_CRYPTO_hmac_derive_key()...
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_STRONG,
-                              &(sampler_elem->auth_key.key),
+  GNUNET_CRYPTO_random_block (&(sampler_elem->auth_key.key),
                               GNUNET_CRYPTO_HASH_LENGTH);
 
   sampler_elem->last_client_request = GNUNET_TIME_UNIT_FOREVER_ABS;

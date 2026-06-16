@@ -275,8 +275,7 @@ plan (struct PeerPlan *pp,
       GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS,
                                      8 + (1LL << 24));
   delay.rel_value_us =
-    GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                              delay.rel_value_us + 1);
+    GNUNET_CRYPTO_random_u32 (delay.rel_value_us + 1);
   /* Add 0.01 to avg_delay to avoid division-by-zero later */
   avg_delay = (((avg_delay * (N - 1.0)) + delay.rel_value_us) / N) + 0.01;
 

@@ -30,7 +30,7 @@
  * Timeout for retrying DNS queries.
  */
 #define DNS_RETRANSMIT_DELAY \
-  GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MILLISECONDS, 250)
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MILLISECONDS, 250)
 
 
 /**
@@ -248,8 +248,7 @@ get_request_socket (struct GNUNET_DNSSTUB_Context *ctx)
 
   for (unsigned int i = 0; i < 256; i++)
   {
-    rs = &ctx->sockets[GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                                 ctx->num_sockets)];
+    rs = &ctx->sockets[GNUNET_CRYPTO_random_u32 (ctx->num_sockets)];
     if (NULL == rs->rc)
       break;
   }
@@ -334,8 +333,8 @@ do_dns_read (struct GNUNET_DNSSTUB_RequestSocket *rs,
 
 
         if ((0 == memcmp (&v4->sin_addr,
-                         &ds_v4->sin_addr,
-                         sizeof(struct sockaddr_in))) &&
+                          &ds_v4->sin_addr,
+                          sizeof(struct sockaddr_in))) &&
             (v4->sin_port == ds_v4->sin_port))
         {
           found = GNUNET_YES;
@@ -670,7 +669,7 @@ GNUNET_DNSSTUB_add_dns_sa (struct GNUNET_DNSSTUB_Context *ctx,
   ds = GNUNET_new (struct DnsServer);
   switch (sa->sa_family)
   {
-  case AF_INET :
+  case AF_INET:
     GNUNET_memcpy (&ds->ss, sa, sizeof(struct sockaddr_in));
     break;
 

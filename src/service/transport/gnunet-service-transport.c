@@ -4504,7 +4504,7 @@ pick_random_dv_hops (const struct DistanceVector *dv,
     while (GNUNET_NO == ok)
     {
       choices[i] =
-        GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, num_dv);
+        GNUNET_CRYPTO_random_u64 (num_dv);
       ok = GNUNET_YES;
       for (unsigned int j = 0; j < i; j++)
         if (choices[i] == choices[j])
@@ -5034,11 +5034,11 @@ route_via_neighbour (const struct Neighbour *n,
   }
 
   rtt = GNUNET_TIME_UNIT_FOREVER_REL;
-  sel1 = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, candidates);
+  sel1 = GNUNET_CRYPTO_random_u32 (candidates);
   if (0 == (options & RMO_REDUNDANT))
     sel2 = candidates; /* picks none! */
   else
-    sel2 = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, candidates);
+    sel2 = GNUNET_CRYPTO_random_u32 (candidates);
   candidates = 0;
   for (struct Queue *pos = n->queue_head; NULL != pos;
        pos = pos->next_neighbour)
@@ -5279,8 +5279,7 @@ encapsulate_for_dv (struct DistanceVector *dv,
   box_hdr.ephemeral_key = dv->ephemeral_key;
   payload_hdr.sender_sig = dv->sender_sig;
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              &box_hdr.iv,
+  GNUNET_CRYPTO_random_block (&box_hdr.iv,
                               sizeof(box_hdr.iv));
   // We are creating this key, so this must work.
   // FIXME: Possibly also add return values here. We are processing
@@ -5437,7 +5436,7 @@ route_control_message_without_fc (struct VirtualLink *vl,
      flip a coin for the choice between the two; for now 50/50 */
   if ((NULL != n) && (NULL != dv) && (0 == (options & RMO_REDUNDANT)))
   {
-    if (0 == GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 2))
+    if (0 == GNUNET_CRYPTO_random_u32 (2))
       n = NULL;
     else
       dv = NULL;
@@ -7688,7 +7687,7 @@ activate_core_visible_dv_path (struct DistanceVectorHop *hop)
     vl->burst_addr = NULL;
     vl->confirmed = GNUNET_YES;
     vl->message_uuid_ctr =
-      GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, UINT64_MAX);
+      GNUNET_CRYPTO_random_u64 (UINT64_MAX);
     vl->target = dv->target;
     vl->core_recv_window = RECV_WINDOW_SIZE;
     vl->available_fc_window_size = DEFAULT_WINDOW_SIZE;
@@ -8342,7 +8341,7 @@ calculate_fork_degree (unsigned int hops_taken,
      when floor()ing to rnd */
   left = target_total - (double) rnd;
   if (UINT32_MAX * left >
-      GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, UINT32_MAX))
+      GNUNET_CRYPTO_random_u64 (UINT32_MAX))
     rnd++; /* round up */
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Forwarding DV learn message of %u hops %u(/%u/%u) times\n",
@@ -8720,7 +8719,7 @@ handle_dv_learn (void *cls, const struct TransportDVLearnMessage *dvl)
       nsc.selections[i] =
         (nsc.num_selections == n_cnt)
         ? i   /* all were selected, avoid collisions by chance */
-        : GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, n_cnt);
+        : GNUNET_CRYPTO_random_u32 (n_cnt);
     nsc.num_eligible = 0;
     GNUNET_CONTAINER_multipeermap_iterate (neighbours,
                                            &dv_neighbour_transmission,
@@ -9498,8 +9497,7 @@ update_next_challenge_time (struct ValidationState *vs,
     GNUNET_SCHEDULER_cancel (validation_task);
   /* randomize a bit */
   delta.rel_value_us =
-    GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                              MIN_DELAY_ADDRESS_VALIDATION.rel_value_us);
+    GNUNET_CRYPTO_random_u64 (MIN_DELAY_ADDRESS_VALIDATION.rel_value_us);
   new_time = GNUNET_TIME_absolute_add (new_time, delta);
   validation_task =
     GNUNET_SCHEDULER_add_at (new_time, &validation_start_cb, NULL);
@@ -9549,8 +9547,7 @@ start_address_validation (const struct GNUNET_PeerIdentity *pid,
     GNUNET_TIME_relative_to_absolute (ADDRESS_VALIDATION_LIFETIME);
   vs->first_challenge_use = now;
   vs->validation_rtt = GNUNET_TIME_UNIT_FOREVER_REL;
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              &vs->challenge,
+  GNUNET_CRYPTO_random_block (&vs->challenge,
                               sizeof(vs->challenge));
   vs->address = GNUNET_strdup (address);
   GNUNET_CRYPTO_hash (vs->address, strlen (vs->address), &vs->hc);
@@ -10039,8 +10036,7 @@ handle_validation_response (
                                 ADDRESS_VALIDATION_LIFETIME));
   vs->validation_rtt = GNUNET_TIME_absolute_get_duration (origin_time);
   vs->challenge_backoff = GNUNET_TIME_UNIT_ZERO;
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              &vs->challenge,
+  GNUNET_CRYPTO_random_block (&vs->challenge,
                               sizeof(vs->challenge));
   vs->first_challenge_use = GNUNET_TIME_absolute_subtract (
     vs->validated_until,
@@ -10127,7 +10123,7 @@ handle_validation_response (
     vl->burst_addr = NULL;
     vl->confirmed = GNUNET_YES;
     vl->message_uuid_ctr =
-      GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, UINT64_MAX);
+      GNUNET_CRYPTO_random_u64 (UINT64_MAX);
     vl->target = n->pid;
     vl->core_recv_window = RECV_WINDOW_SIZE;
     vl->available_fc_window_size = DEFAULT_WINDOW_SIZE;
@@ -10484,7 +10480,7 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
     vl->burst_addr = NULL;
     vl->confirmed = GNUNET_NO;
     vl->message_uuid_ctr =
-      GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, UINT64_MAX);
+      GNUNET_CRYPTO_random_u64 (UINT64_MAX);
     vl->target = cmc->im.sender;
     vl->core_recv_window = RECV_WINDOW_SIZE;
     vl->available_fc_window_size = DEFAULT_WINDOW_SIZE;
@@ -10589,8 +10585,7 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
               (unsigned long long) vl->outbound_fc_window_size,
               (long long) vl->incoming_fc_window_size_loss);
   wnd = GNUNET_ntohll (fc->outbound_window_size);
-  random = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                     UINT32_MAX);
+  random = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
   if ((GNUNET_YES == vl->confirmed) && ((wnd < vl->incoming_fc_window_size
                                          + vl->incoming_fc_window_size_used
                                          + vl->incoming_fc_window_size_loss) ||
@@ -10759,8 +10754,7 @@ prepare_pending_acknowledgement (struct Queue *queue,
   pa->pm = pm;
   do
   {
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                                &pa->ack_uuid,
+    GNUNET_CRYPTO_random_block (&pa->ack_uuid,
                                 sizeof(pa->ack_uuid));
   }
   while (GNUNET_YES != GNUNET_CONTAINER_multiuuidmap_put (
@@ -12289,7 +12283,7 @@ sign_dv_init_cb (void *cls,
   dvl.challenge = lle->challenge;
 
   qqc.quality_count = 0;
-  qqc.k = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, qqc.num_queues);
+  qqc.k = GNUNET_CRYPTO_random_u32 (qqc.num_queues);
   qqc.num_queues = 0;
   qqc.q = NULL;
   GNUNET_CONTAINER_multipeermap_iterate (neighbours,
@@ -12370,8 +12364,7 @@ start_dv_learn (void *cls)
   }
   /* setup data structure for learning */
   lle = GNUNET_new (struct LearnLaunchEntry);
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              &lle->challenge,
+  GNUNET_CRYPTO_random_block (&lle->challenge,
                               sizeof(lle->challenge));
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Starting launch DV learn with challenge %s\n",

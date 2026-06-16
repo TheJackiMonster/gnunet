@@ -957,7 +957,7 @@ store_handle_encryption_key (const struct GNUNET_MESSENGER_Handle *handle,
       return GNUNET_SYSERR;
 
     GNUNET_memcpy (&(record.key), room_key, sizeof (record.key));
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE, record.nonce_data,
+    GNUNET_CRYPTO_random_block (record.nonce_data,
                                 GNUNET_MESSENGER_ENCRYPTION_KEY_NONCE_BYTES);
 
     if (GNUNET_YES != GNUNET_CRYPTO_hkdf_gnunet (
@@ -994,7 +994,7 @@ store_handle_encryption_key (const struct GNUNET_MESSENGER_Handle *handle,
 
     record.encrypted_key_length = encryption_key_len;
 
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK, encryption_key_data
+    GNUNET_CRYPTO_random_block (encryption_key_data
                                 + encryption_key_len,
                                 sizeof (encryption_key_data)
                                 - encryption_key_len);

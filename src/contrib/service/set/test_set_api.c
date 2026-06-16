@@ -369,7 +369,7 @@ run (void *cls,
               "Created sets %p and %p for union operation\n",
               set1,
               set2);
-  GNUNET_CRYPTO_hash_create_random (GNUNET_CRYPTO_QUALITY_WEAK, &app_id);
+  GNUNET_CRYPTO_random_block (&app_id, sizeof app_id);
 
   /* test if canceling an uncommitted request works! */
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,

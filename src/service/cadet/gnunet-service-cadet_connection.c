@@ -970,7 +970,7 @@ GCC_create (struct CadetPeer *destination,
 {
   struct GNUNET_CADET_ConnectionTunnelIdentifier cid;
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE, &cid, sizeof(cid));
+  GNUNET_CRYPTO_random_block (&cid, sizeof(cid));
   return connection_create (destination,
                             path,
                             off,

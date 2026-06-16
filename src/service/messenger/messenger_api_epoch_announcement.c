@@ -39,8 +39,7 @@ random_epoch_announcement_identifier (union GNUNET_MESSENGER_EpochIdentifier *
 {
   GNUNET_assert (identifier);
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              identifier,
+  GNUNET_CRYPTO_random_block (identifier,
                               sizeof (*identifier));
 
   identifier->code.group_bit = 0;

@@ -326,8 +326,7 @@ get_any (void *cls,
   }
   cnt = 0;
   block.key = *key;
-  off = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  total);
+  off = GNUNET_CRYPTO_random_u32 (total);
   {
     struct GNUNET_SQ_QueryParam params_select[] = {
       GNUNET_SQ_query_param_auto_from_type (key),
@@ -503,8 +502,7 @@ get_typed (void *cls,
 
   cnt = 0;
   block.key = *key;
-  off = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  total);
+  off = GNUNET_CRYPTO_random_u32 (total);
   {
     struct GNUNET_SQ_QueryParam params_select[] = {
       GNUNET_SQ_query_param_auto_from_type (key),

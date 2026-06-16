@@ -40,8 +40,7 @@ testAead ()
   enum GNUNET_GenericReturnValue ret;
   unsigned char res[strlen (TESTSTRING) + 1];
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              &nonce,
+  GNUNET_CRYPTO_random_block (&nonce,
                               sizeof nonce);
   GNUNET_CRYPTO_aead_create_key (&key);
   ret =

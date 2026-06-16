@@ -119,8 +119,7 @@ generate_request_id (struct stun_header *req)
 {
   req->magic = htonl (STUN_MAGIC_COOKIE);
   for (unsigned int x = 0; x < 3; x++)
-    req->id.id[x] = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                              UINT32_MAX);
+    req->id.id[x] = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
 }
 
 

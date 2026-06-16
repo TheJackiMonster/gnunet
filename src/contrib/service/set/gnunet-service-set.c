@@ -1108,7 +1108,7 @@ channel_new_cb (void *cls,
   op->peer = *source;
   op->channel = channel;
   op->mq = GNUNET_CADET_get_mq (op->channel);
-  op->salt = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE, UINT32_MAX);
+  op->salt = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
   op->timeout_task = GNUNET_SCHEDULER_add_delayed (INCOMING_CHANNEL_TIMEOUT,
                                                    &incoming_timeout_cb,
                                                    op);
@@ -1528,7 +1528,7 @@ handle_client_evaluate (void *cls, const struct GNUNET_SET_EvaluateMessage *msg)
     GNUNET_SERVICE_client_drop (cs->client);
     return;
   }
-  op->salt = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE, UINT32_MAX);
+  op->salt = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
   op->peer = msg->target_peer;
   op->result_mode = ntohl (msg->result_mode);
   op->client_request_id = ntohl (msg->request_id);
@@ -1922,7 +1922,7 @@ run (void *cls,
  * Define "main" method using service macro.
  */
 GNUNET_SERVICE_MAIN (
-  GNUNET_OS_project_data_gnunet(),
+  GNUNET_OS_project_data_gnunet (),
   "set",
   GNUNET_SERVICE_OPTION_NONE,
   &run,

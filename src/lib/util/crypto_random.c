@@ -75,21 +75,6 @@ glibc_weak_rand32 ()
 #endif
 
 
-/** These are our weak seeds for lesser quality random data **/
-static unsigned char weak_seed[crypto_stream_chacha20_KEYBYTES];
-static unsigned char weak_nonce[crypto_stream_chacha20_NONCEBYTES];
-
-void
-GNUNET_CRYPTO_seed_weak_random (int32_t seed)
-{
-#ifdef OPENBSD
-  srandom_deterministic (seed);
-#else
-  srandom (seed);
-#endif
-}
-
-
 /**
  * @ingroup crypto
  * Zero out @a buffer, securely against compiler optimizations.
@@ -113,87 +98,26 @@ GNUNET_CRYPTO_zero_keys (void *buffer, size_t length)
 }
 
 
-/**
- * @ingroup crypto
- * Fill block with a random values.
- *
- * @param mode desired quality of the random number
- * @param buffer the buffer to fill
- * @param length buffer length
- */
 void
-GNUNET_CRYPTO_random_block (enum GNUNET_CRYPTO_Quality mode,
-                            void *buffer,
+GNUNET_CRYPTO_random_block (void *buffer,
                             size_t length)
 {
-  switch (mode)
-  {
-  case GNUNET_CRYPTO_QUALITY_STRONG:
-  case GNUNET_CRYPTO_QUALITY_NONCE:
-    randombytes_buf (buffer,
-                     length);
-
-  case GNUNET_CRYPTO_QUALITY_WEAK:
-    crypto_stream_chacha20 ((unsigned char *) buffer,
-                            length,
-                            weak_nonce,
-                            weak_seed);
-    sodium_increment (weak_nonce,
-                      sizeof (weak_nonce));
-    return;
-
-  default:
-    GNUNET_assert (0);
-  }
+  randombytes_buf (buffer,
+                   length);
 }
 
 
-/**
- * Produce a random unsigned 32-bit number modulo @a i.
- *
- * @param mode desired quality of the random number
- * @param max the upper limit (exclusive) for the random number
- * @return a random value in the interval [0,i[.
- */
 uint32_t
-GNUNET_CRYPTO_random_u32 (enum GNUNET_CRYPTO_Quality mode,
-                          uint32_t max)
+GNUNET_CRYPTO_random_u32 (uint32_t max)
 {
   GNUNET_assert (max > 0);
 
-  switch (mode)
-  {
-  case GNUNET_CRYPTO_QUALITY_STRONG:
-  case GNUNET_CRYPTO_QUALITY_NONCE:
-    return randombytes_uniform (max);
-
-  case GNUNET_CRYPTO_QUALITY_WEAK:
-    {
-      uint32_t rand_val;
-      GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  &rand_val,
-                                  sizeof (rand_val));
-      /* Modulo-Bias protection */
-      return rand_val % max;
-    }
-  default:
-    GNUNET_assert (0);
-  }
-  return 0;
+  return randombytes_uniform (max);
 }
 
 
-/**
- * Get an array with a random permutation of the
- * numbers 0...n-1.
- * @param mode #GNUNET_RANDOM_QUALITY_STRONG if the strong (but expensive)
- *        PRNG should be used, #GNUNET_RANDOM_QUALITY_WEAK otherwise
- * @param n the size of the array
- * @return the permutation array (allocated from heap)
- */
 unsigned int *
-GNUNET_CRYPTO_random_permute (enum GNUNET_CRYPTO_Quality mode,
-                              unsigned int n)
+GNUNET_CRYPTO_random_permute (unsigned int n)
 {
   unsigned int *ret;
   unsigned int i;
@@ -206,7 +130,7 @@ GNUNET_CRYPTO_random_permute (enum GNUNET_CRYPTO_Quality mode,
     ret[i] = i;
   for (i = n - 1; i > 0; i--)
   {
-    x = GNUNET_CRYPTO_random_u32 (mode, i + 1);
+    x = GNUNET_CRYPTO_random_u32 (i + 1);
     tmp = ret[x];
     ret[x] = ret[i];
     ret[i] = tmp;
@@ -216,55 +140,22 @@ GNUNET_CRYPTO_random_permute (enum GNUNET_CRYPTO_Quality mode,
 
 
 uint64_t
-GNUNET_CRYPTO_random_u64 (enum GNUNET_CRYPTO_Quality mode,
-                          uint64_t max)
+GNUNET_CRYPTO_random_u64 (uint64_t max)
 {
   GNUNET_assert (max > 0);
-  switch (mode)
-  {
-  case GNUNET_CRYPTO_QUALITY_STRONG:
-  case GNUNET_CRYPTO_QUALITY_NONCE:
-    return randombytes_uniform (max);
-
-  case GNUNET_CRYPTO_QUALITY_WEAK:
-    {
-      /* Schnelle mathematische Reduzierung ohne klassischen System-Zufall. */
-      uint64_t rand_val;
-      GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  &rand_val,
-                                  sizeof (rand_val));
-
-      /* Modulo-Bias protection */
-      return rand_val % max;
-    }
-  default:
-    GNUNET_assert (0);
-  }
-  return 0;
+  return randombytes_uniform (max);
 }
 
 
-/**
- * @ingroup crypto
- * Fill UUID with a timeflake pseudo-random value.  Note that
- * timeflakes use only 80 bits of randomness and 48 bits
- * to encode a timestamp in milliseconds. So what we return
- * here is not a completely random number.
- *
- * @param mode desired quality of the random number
- * @param uuid the value to fill
- */
 void
-GNUNET_CRYPTO_random_timeflake (enum GNUNET_CRYPTO_Quality mode,
-                                struct GNUNET_Uuid *uuid)
+GNUNET_CRYPTO_random_timeflake (struct GNUNET_Uuid *uuid)
 {
   struct GNUNET_TIME_Absolute now;
   uint64_t ms;
   uint64_t be;
   char *base;
 
-  GNUNET_CRYPTO_random_block (mode,
-                              uuid,
+  GNUNET_CRYPTO_random_block (uuid,
                               sizeof (struct GNUNET_Uuid));
   now = GNUNET_TIME_absolute_get ();
   ms = now.abs_value_us / GNUNET_TIME_UNIT_MILLISECONDS.rel_value_us;
@@ -286,11 +177,6 @@ void __attribute__ ((constructor))
 GNUNET_CRYPTO_random_init ()
 {
   GNUNET_assert (-1 != sodium_init ());
-
-  randombytes_buf (weak_seed,
-                   sizeof (weak_seed));
-  randombytes_buf (weak_nonce,
-                   sizeof (weak_nonce));
 }
 
 

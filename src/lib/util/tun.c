@@ -92,7 +92,7 @@ GNUNET_TUN_initialize_ipv4_header (struct GNUNET_TUN_IPv4Header *ip,
   ip->total_length =
     htons (sizeof(struct GNUNET_TUN_IPv4Header) + payload_length);
   ip->identification =
-    (uint16_t) GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 65536);
+    (uint16_t) GNUNET_CRYPTO_random_u32 (65536);
   ip->ttl = FRESH_TTL;
   ip->protocol = protocol;
   ip->source_address = *src;

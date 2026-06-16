@@ -37,8 +37,7 @@ random_epoch_group_identifier (uint32_t level,
 {
   GNUNET_assert (identifier);
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                              identifier,
+  GNUNET_CRYPTO_random_block (identifier,
                               sizeof (*identifier));
 
   identifier->code.group_bit = 1;

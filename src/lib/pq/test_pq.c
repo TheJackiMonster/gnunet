@@ -218,8 +218,7 @@ run_queries (struct GNUNET_PQ_Context *db_)
   u32 = 32;
   u64 = 64;
   for (int i = 0; i < 3; i++)
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
-                                &ahc[i],
+    GNUNET_CRYPTO_random_block (&ahc[i],
                                 sizeof(ahc[i]));
 
   /* FIXME: test GNUNET_PQ_result_spec_variable_size */

@@ -1214,8 +1214,7 @@ recursive_dns_resolution (struct GNS_ResolverHandle *rh)
   p = GNUNET_new (struct GNUNET_DNSPARSER_Packet);
   p->queries = query;
   p->num_queries = 1;
-  p->id = (uint16_t) GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                               UINT16_MAX);
+  p->id = (uint16_t) GNUNET_CRYPTO_random_u32 (UINT16_MAX);
   p->flags.opcode = GNUNET_TUN_DNS_OPCODE_QUERY;
   p->flags.recursion_desired = 1;
   ret = GNUNET_DNSPARSER_pack (p,

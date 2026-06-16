@@ -260,8 +260,7 @@ shuffle_answers (struct Request *request)
 
   while (0 != idx)
   {
-    r_idx = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                      request->packet->num_answers);
+    r_idx = GNUNET_CRYPTO_random_u32 (request->packet->num_answers);
     idx--;
     tmp_answer = request->packet->answers[idx];
     memcpy (&request->packet->answers[idx], &request->packet->answers[r_idx],

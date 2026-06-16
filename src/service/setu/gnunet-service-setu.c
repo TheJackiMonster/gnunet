@@ -2329,7 +2329,6 @@ send_full_set (struct Operation *op)
   op->set->content->elements_randomized = GNUNET_CONTAINER_multihashmap_create (
     32,GNUNET_NO);
   op->set->content->elements_randomized_salt = GNUNET_CRYPTO_random_u64 (
-    GNUNET_CRYPTO_QUALITY_NONCE,
     UINT64_MAX);
   (void) GNUNET_CONTAINER_multihashmap_iterate (op->set->content->elements,
                                                 &
@@ -4669,8 +4668,7 @@ channel_new_cb (void *cls,
   op->peer = *source;
   op->channel = channel;
   op->mq = GNUNET_CADET_get_mq (op->channel);
-  op->salt = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                       UINT32_MAX);
+  op->salt = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
   op->timeout_task = GNUNET_SCHEDULER_add_delayed (INCOMING_CHANNEL_TIMEOUT,
                                                    &incoming_timeout_cb,
                                                    op);
@@ -5065,8 +5063,7 @@ handle_client_evaluate (void *cls,
     GNUNET_SERVICE_client_drop (cs->client);
     return;
   }
-  op->salt = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE,
-                                       UINT32_MAX);
+  op->salt = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
   op->peer = msg->target_peer;
   op->client_request_id = ntohl (msg->request_id);
   op->byzantine = msg->byzantine;

@@ -582,10 +582,8 @@ compute_service_response (struct BobServiceSession *session)
   count = session->used_element_count;
   a = session->e_a;
   b = session->sorted_elements;
-  q = GNUNET_CRYPTO_random_permute (GNUNET_CRYPTO_QUALITY_WEAK,
-                                    count);
-  p = GNUNET_CRYPTO_random_permute (GNUNET_CRYPTO_QUALITY_WEAK,
-                                    count);
+  q = GNUNET_CRYPTO_random_permute (count);
+  p = GNUNET_CRYPTO_random_permute (count);
   rand = GNUNET_malloc (sizeof(gcry_mpi_t) * count);
   for (i = 0; i < count; i++)
     GNUNET_assert (NULL != (rand[i] = gcry_mpi_new (0)));
@@ -597,8 +595,7 @@ compute_service_response (struct BobServiceSession *session)
   {
     int32_t svalue;
 
-    svalue = (int32_t) GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                                 UINT32_MAX);
+    svalue = (int32_t) GNUNET_CRYPTO_random_u32 (UINT32_MAX);
     // long to gcry_mpi_t
     if (svalue < 0)
       gcry_mpi_sub_ui (rand[i],
@@ -1362,8 +1359,8 @@ run (void *cls,
  * Define "main" method using service macro.
  */
 GNUNET_SERVICE_MAIN
-(GNUNET_OS_project_data_gnunet(),
- "scalarproduct-bob",
+  (GNUNET_OS_project_data_gnunet (),
+  "scalarproduct-bob",
   GNUNET_SERVICE_OPTION_NONE,
   &run,
   &client_connect_cb,

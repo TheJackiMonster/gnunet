@@ -535,8 +535,7 @@ GSF_pending_request_get_message_ (struct GSF_PendingRequest *pr)
                              GNUNET_MESSAGE_TYPE_FS_GET);
   gm->type = htonl (pr->public_data.type);
   if (do_route)
-    prio = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                     pr->public_data.priority + 1);
+    prio = GNUNET_CRYPTO_random_u32 (pr->public_data.priority + 1);
   else
     prio = 0;
   pr->public_data.priority -= prio;
@@ -986,8 +985,7 @@ put_migration_continuation (void *cls,
       ppd->migration_delay =
         GNUNET_TIME_relative_min (GNUNET_TIME_UNIT_HOURS, ppd->migration_delay);
       mig_pause.rel_value_us =
-        GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                  ppd->migration_delay.rel_value_us);
+        GNUNET_CRYPTO_random_u64 (ppd->migration_delay.rel_value_us);
       ppd->migration_delay =
         GNUNET_TIME_relative_saturating_multiply (ppd->migration_delay, 2);
       GNUNET_log (
@@ -1626,7 +1624,8 @@ called_from_on_demand:
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Load too high, done with request\n");
     GNUNET_STATISTICS_update (GSF_stats,
                               gettext_noop (
-                                "# Datastore lookups concluded (load too high)"),
+                                "# Datastore lookups concluded (load too high)")
+                              ,
                               1,
                               GNUNET_NO);
     call_continuation (pr);
@@ -1812,11 +1811,10 @@ handle_p2p_put (void *cls,
        (putl > 2.5 * (1 + prq.priority))))
   {
     if (GNUNET_YES != active_to_migration)
-      putl = 1.0 + GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 5);
+      putl = 1.0 + GNUNET_CRYPTO_random_u32 (5);
     block_time = GNUNET_TIME_relative_multiply (
       GNUNET_TIME_UNIT_MILLISECONDS,
-      5000 + GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                       (unsigned int) (60000 * putl * putl)));
+      5000 + GNUNET_CRYPTO_random_u32 ((unsigned int) (60000 * putl * putl)));
     GNUNET_log (
       GNUNET_ERROR_TYPE_DEBUG,
       "Asking to stop migration for %s because of load %f and events %d/%d\n",

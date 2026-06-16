@@ -652,14 +652,14 @@ tofile_ (const char *file_name, const char *line)
  * This function is used to facilitate writing important information to disk
  */
 #define tofile(file_name, ...) do { \
-    char tmp_buf[512]; \
-    int size; \
-    size = GNUNET_snprintf (tmp_buf, sizeof(tmp_buf), __VA_ARGS__); \
-    if (0 > size) \
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING, \
-                "Failed to create tmp_buf\n"); \
-    else \
-    tofile_ (file_name, tmp_buf); \
+          char tmp_buf[512]; \
+          int size; \
+          size = GNUNET_snprintf (tmp_buf, sizeof(tmp_buf), __VA_ARGS__); \
+          if (0 > size) \
+          GNUNET_log (GNUNET_ERROR_TYPE_WARNING, \
+                      "Failed to create tmp_buf\n"); \
+          else \
+          tofile_ (file_name, tmp_buf); \
 } while (0);
 
 
@@ -1774,8 +1774,7 @@ manage_service_wrapper (unsigned int i, unsigned int j,
     return;
   }
 
-  prob = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                   UINT32_MAX);
+  prob = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "%u. selected peer (%u: %s) is %s.\n",
               i,
@@ -1846,8 +1845,7 @@ churn (void *cls)
               "Probability of a selected online peer to go offline: %f\n",
               prob_go_offline);
 
-  permut = GNUNET_CRYPTO_random_permute (GNUNET_CRYPTO_QUALITY_WEAK,
-                                         (unsigned int) num_peers);
+  permut = GNUNET_CRYPTO_random_permute ((unsigned int) num_peers);
 
   /* Go over 50% randomly chosen peers */
   for (i = 0; i < .5 * num_peers; i++)

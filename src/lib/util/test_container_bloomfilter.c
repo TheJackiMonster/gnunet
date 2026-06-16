@@ -114,7 +114,8 @@ main (int argc, char *argv[])
 
   for (i = 0; i < 200; i++)
   {
-    GNUNET_CRYPTO_hash_create_random (GNUNET_CRYPTO_QUALITY_WEAK, &tmp[i]);
+    GNUNET_CRYPTO_random_block (&tmp[i],
+                                sizeof (struct GNUNET_HashCode));
     GNUNET_CONTAINER_bloomfilter_add (bf, &tmp[i]);
   }
   ok1 = 0;

@@ -239,8 +239,7 @@ sampler_get_rand_peer (void *cls)
    * Choose the r_index of the peer we want to return
    * at random from the interval of the gossip list
    */
-  r_index = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_STRONG,
-                                      sampler->sampler_size);
+  r_index = GNUNET_CRYPTO_random_u64 (sampler->sampler_size);
 
   if (EMPTY == sampler->sampler_elements[r_index]->is_empty)
   {

@@ -236,8 +236,7 @@ create_message_announcement (const union GNUNET_MESSENGER_EpochIdentifier *
   GNUNET_CRYPTO_ecdhe_key_get_public (
     private_key, &(message->body.announcement.key));
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              message->body.announcement.nonce.data.nonce,
+  GNUNET_CRYPTO_random_block (message->body.announcement.nonce.data.nonce,
                               GNUNET_MESSENGER_EPOCH_NONCE_BYTES);
 
   message->body.announcement.timeout = GNUNET_TIME_relative_hton (timeout);
@@ -349,8 +348,7 @@ create_message_revolution (const union GNUNET_MESSENGER_EpochIdentifier *
   GNUNET_memcpy (&(message->body.revolution.identifier), identifier,
                  sizeof (message->body.revolution.identifier));
 
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              message->body.revolution.nonce.data.nonce,
+  GNUNET_CRYPTO_random_block (message->body.revolution.nonce.data.nonce,
                               GNUNET_MESSENGER_EPOCH_NONCE_BYTES);
 
   if (GNUNET_YES != sign_message_by_key (message, shared_key))

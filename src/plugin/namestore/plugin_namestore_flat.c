@@ -461,8 +461,7 @@ namestore_flat_store_records (void *cls,
   struct GNUNET_HashCode hkey;
   struct FlatFileEntry *entry;
 
-  rvalue = GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                     UINT64_MAX);
+  rvalue = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
   hash_pkey_and_label (zone_key,
                        label,
                        &hkey);

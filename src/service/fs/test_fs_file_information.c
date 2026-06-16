@@ -81,7 +81,7 @@ run (void *cls, char *const *args, const char *cfgfile,
   fn1 = GNUNET_DISK_mktemp ("gnunet-file_information-test-dst");
   buf = GNUNET_malloc (FILESIZE);
   for (i = 0; i < FILESIZE; i++)
-    buf[i] = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 256);
+    buf[i] = GNUNET_CRYPTO_random_u32 (256);
   (void) GNUNET_DISK_directory_remove (fn1);
   GNUNET_assert (GNUNET_OK ==
                  GNUNET_DISK_fn_write (fn1, buf, FILESIZE,
@@ -92,7 +92,7 @@ run (void *cls, char *const *args, const char *cfgfile,
   fn2 = GNUNET_DISK_mktemp ("gnunet-file_information-test-dst");
   buf = GNUNET_malloc (FILESIZE);
   for (i = 0; i < FILESIZE; i++)
-    buf[i] = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK, 256);
+    buf[i] = GNUNET_CRYPTO_random_u32 (256);
   (void) GNUNET_DISK_directory_remove (fn2);
   GNUNET_assert (GNUNET_OK ==
                  GNUNET_DISK_fn_write (fn2, buf, FILESIZE,

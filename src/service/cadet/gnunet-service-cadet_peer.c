@@ -577,8 +577,7 @@ should_I_drop (void)
 {
   if (0 == drop_percent)
     return GNUNET_NO;
-  if (GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                101) < drop_percent)
+  if (GNUNET_CRYPTO_random_u32 (101) < drop_percent)
     return GNUNET_YES;
   return GNUNET_NO;
 }

@@ -810,10 +810,10 @@ get_random_peer_from_peermap (struct GNUNET_CONTAINER_MultiPeerMap *valid_peers)
   const struct GNUNET_PeerIdentity *ret;
 
   iterator_cls = GNUNET_new (struct GetRandPeerIteratorCls);
-  iterator_cls->index = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                                  GNUNET_CONTAINER_multipeermap_size
-                                                  (
-                                                    valid_peers));
+  iterator_cls->index = GNUNET_CRYPTO_random_u32 (
+    GNUNET_CONTAINER_multipeermap_size
+    (
+      valid_peers));
   (void) GNUNET_CONTAINER_multipeermap_iterate (valid_peers,
                                                 get_rand_peer_iterator,
                                                 iterator_cls);
@@ -3899,8 +3899,7 @@ compute_rand_delay (struct GNUNET_TIME_Relative mean,
    * Compute random value between (0 and 1) * round_interval
    * via multiplying round_interval with a 'fraction' (0 to value)/value
    */
-  rand_delay = GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                                         max_rand_delay);
+  rand_delay = GNUNET_CRYPTO_random_u32 (max_rand_delay);
   ret = GNUNET_TIME_relative_saturating_multiply (mean, rand_delay);
   ret = GNUNET_TIME_relative_divide (ret, max_rand_delay);
   ret = GNUNET_TIME_relative_add (ret, half_interval);
@@ -4331,8 +4330,7 @@ do_round (void *cls)
   /* Send pushes and pull requests */
   if (0 < View_size (sub->view))
   {
-    permut = GNUNET_CRYPTO_random_permute (GNUNET_CRYPTO_QUALITY_STRONG,
-                                           View_size (sub->view));
+    permut = GNUNET_CRYPTO_random_permute (View_size (sub->view));
 
     /* Send PUSHes */
     a_peers = ceil (alpha * View_size (sub->view));
@@ -4419,8 +4417,7 @@ do_round (void *cls)
          final_size);
 
     /* Update view with peers received through PUSHes */
-    permut = GNUNET_CRYPTO_random_permute (GNUNET_CRYPTO_QUALITY_STRONG,
-                                           CustomPeerMap_size (sub->push_map));
+    permut = GNUNET_CRYPTO_random_permute (CustomPeerMap_size (sub->push_map));
     for (i = 0; i < first_border; i++)
     {
       int inserted;
@@ -4445,8 +4442,7 @@ do_round (void *cls)
     permut = NULL;
 
     /* Update view with peers received through PULLs */
-    permut = GNUNET_CRYPTO_random_permute (GNUNET_CRYPTO_QUALITY_STRONG,
-                                           CustomPeerMap_size (sub->pull_map));
+    permut = GNUNET_CRYPTO_random_permute (CustomPeerMap_size (sub->pull_map));
     for (i = first_border; i < second_border; i++)
     {
       int inserted;

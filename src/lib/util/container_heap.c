@@ -246,8 +246,7 @@ GNUNET_CONTAINER_heap_walk_get_next (struct GNUNET_CONTAINER_Heap *heap)
   element = pos->element;
   heap->walk_pos =
     (0 ==
-     GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_WEAK,
-                               2)) ? pos->right_child : pos->left_child;
+     GNUNET_CRYPTO_random_u32 (2)) ? pos->right_child : pos->left_child;
   return element;
 }
 

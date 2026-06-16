@@ -855,7 +855,7 @@ setup_out_cipher (struct Queue *queue, struct GNUNET_ShortHashCode *dh)
   setup_cipher (dh, &queue->target, &queue->out_cipher, &queue->out_hmac);
   queue->rekey_time = GNUNET_TIME_relative_to_absolute (rekey_interval);
   queue->rekey_left_bytes =
-    GNUNET_CRYPTO_random_u64 (GNUNET_CRYPTO_QUALITY_WEAK, rekey_max_bytes);
+    GNUNET_CRYPTO_random_u64 (rekey_max_bytes);
 }
 
 
@@ -2000,8 +2000,7 @@ transmit_kx (struct Queue *queue,
   tc.sender = my_identity;
   tc.monotonic_time =
     GNUNET_TIME_absolute_hton (GNUNET_TIME_absolute_get_monotonic (cfg));
-  GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                              &tc.challenge,
+  GNUNET_CRYPTO_random_block (&tc.challenge,
                               sizeof(tc.challenge));
   ths.purpose.purpose = htonl (
     GNUNET_SIGNATURE_PURPOSE_COMMUNICATOR_TCP_HANDSHAKE);
@@ -2974,8 +2973,7 @@ load_ikm ()
   {
     /* File does not exist - generate a new initial secret key and save it */
     // TODO consider the case that the file exists and ist not readable
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                                ikm,
+    GNUNET_CRYPTO_random_block (ikm,
                                 sizeof ikm);
     if (GNUNET_OK != GNUNET_DISK_directory_create_for_file (filename))
     {
