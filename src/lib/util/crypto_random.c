@@ -32,7 +32,7 @@
 #define LOG(kind, ...) GNUNET_log_from (kind, "util-crypto-random", __VA_ARGS__)
 
 #define LOG_STRERROR(kind, syscall) \
-  GNUNET_log_from_strerror (kind, "util-crypto-random", syscall)
+        GNUNET_log_from_strerror (kind, "util-crypto-random", syscall)
 
 
 /* TODO: ndurner, move this to plibc? */
@@ -356,11 +356,12 @@ w_check (const void *p)
   return 0; /* not secure memory */
 }
 
+
 void
 GNUNET_CRYPTO_random_init (void);
 
 /**
- * Initialize libgcrypt.
+ * Initialize libgcrypt and sodium.
  */
 void __attribute__ ((constructor))
 GNUNET_CRYPTO_random_init ()
@@ -395,7 +396,10 @@ GNUNET_CRYPTO_random_init ()
   GNUNET_CRYPTO_seed_weak_random (
     time (NULL)
     ^ GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE, UINT32_MAX));
+
+  GNUNET_assert (-1 != sodium_init ());
 }
+
 
 void
 GNUNET_CRYPTO_random_fini (void);
