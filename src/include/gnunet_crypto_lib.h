@@ -1141,7 +1141,7 @@ GNUNET_CRYPTO_aead_create_key (struct GNUNET_CRYPTO_AeadSecretKey *key);
  * @param key the key to use
  * @param nonce the initialization vector to use
  * @param mac the mac to use
- * @param pt buffer to store the plaintext result at
+ * @param pt buffer to store the plaintext result at. Must be at least ct_len
  * @return GNUNET_OK on success, else the mac was invalid
  */
 enum GNUNET_GenericReturnValue
@@ -1175,7 +1175,7 @@ GNUNET_CRYPTO_aead_decrypt (
  * @param aad the additional data (may be NULL)
  * @param key the key to use
  * @param nonce the initialization vector to use
- * @param ct buffer to store the ciphertext result at
+ * @param ct buffer to store the ciphertext result at. Must be at least pt_len.
  * @param mac buffer to store the mac result at
  * @return GNUNET_OK on success
  */
