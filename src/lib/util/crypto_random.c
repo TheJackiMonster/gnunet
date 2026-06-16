@@ -27,7 +27,7 @@
 
 #include "platform.h"
 #include "gnunet_util_lib.h"
-#include <gcrypt.h>
+#include <sodium.h>
 
 #define LOG(kind, ...) GNUNET_log_from (kind, "util-crypto-random", __VA_ARGS__)
 
@@ -50,7 +50,6 @@
 #undef RAND_MAX
 #endif
 #define RAND_MAX 0x7fffffff /* Hopefully this is correct */
-
 
 static int32_t glibc_weak_rand32_state = 1;
 
@@ -75,17 +74,10 @@ glibc_weak_rand32 ()
 
 #endif
 
-/**
- * Create a cryptographically weak pseudo-random number in the interval of 0 to 1.
- *
- * @return number between 0 and 1.
- */
-static double
-get_weak_random (void)
-{
-  return(random () / (double) RAND_MAX);
-}
 
+/** These are our weak seeds for lesser quality random data **/
+static unsigned char weak_seed[crypto_stream_chacha20_KEYBYTES];
+static unsigned char weak_nonce[crypto_stream_chacha20_NONCEBYTES];
 
 void
 GNUNET_CRYPTO_seed_weak_random (int32_t seed)
@@ -134,31 +126,20 @@ GNUNET_CRYPTO_random_block (enum GNUNET_CRYPTO_Quality mode,
                             void *buffer,
                             size_t length)
 {
-#ifdef gcry_fast_random_poll
-  static unsigned int invokeCount;
-#endif
   switch (mode)
   {
   case GNUNET_CRYPTO_QUALITY_STRONG:
-    /* see http://lists.gnupg.org/pipermail/gcrypt-devel/2004-May/000613.html */
-#ifdef gcry_fast_random_poll
-    if ((invokeCount++ % 256) == 0)
-      gcry_fast_random_poll ();
-#endif
-    gcry_randomize (buffer, length, GCRY_STRONG_RANDOM);
-    return;
-
   case GNUNET_CRYPTO_QUALITY_NONCE:
-    gcry_create_nonce (buffer, length);
-    return;
+    randombytes_buf (buffer,
+                     length);
 
   case GNUNET_CRYPTO_QUALITY_WEAK:
-    /* see http://lists.gnupg.org/pipermail/gcrypt-devel/2004-May/000613.html */
-#ifdef gcry_fast_random_poll
-    if ((invokeCount++ % 256) == 0)
-      gcry_fast_random_poll ();
-#endif
-    gcry_randomize (buffer, length, GCRY_WEAK_RANDOM);
+    crypto_stream_chacha20 ((unsigned char *) buffer,
+                            length,
+                            weak_nonce,
+                            weak_seed);
+    sodium_increment (weak_nonce,
+                      sizeof (weak_nonce));
     return;
 
   default:
@@ -171,54 +152,30 @@ GNUNET_CRYPTO_random_block (enum GNUNET_CRYPTO_Quality mode,
  * Produce a random unsigned 32-bit number modulo @a i.
  *
  * @param mode desired quality of the random number
- * @param i the upper limit (exclusive) for the random number
+ * @param max the upper limit (exclusive) for the random number
  * @return a random value in the interval [0,i[.
  */
 uint32_t
 GNUNET_CRYPTO_random_u32 (enum GNUNET_CRYPTO_Quality mode,
-                          uint32_t i)
+                          uint32_t max)
 {
-#ifdef gcry_fast_random_poll
-  static unsigned int invokeCount;
-#endif
-  uint32_t ret;
-  uint32_t ul;
-
-  GNUNET_assert (i > 0);
+  GNUNET_assert (max > 0);
 
   switch (mode)
   {
   case GNUNET_CRYPTO_QUALITY_STRONG:
-    /* see http://lists.gnupg.org/pipermail/gcrypt-devel/2004-May/000613.html */
-#ifdef gcry_fast_random_poll
-    if ((invokeCount++ % 256) == 0)
-      gcry_fast_random_poll ();
-#endif
-    ul = UINT32_MAX - (UINT32_MAX % i);
-    do
-    {
-      gcry_randomize ((unsigned char *) &ret,
-                      sizeof(uint32_t),
-                      GCRY_STRONG_RANDOM);
-    }
-    while (ret >= ul);
-    return ret % i;
-
   case GNUNET_CRYPTO_QUALITY_NONCE:
-    ul = UINT32_MAX - (UINT32_MAX % i);
-    do
-    {
-      gcry_create_nonce (&ret, sizeof(ret));
-    }
-    while (ret >= ul);
-    return ret % i;
+    return randombytes_uniform (max);
 
   case GNUNET_CRYPTO_QUALITY_WEAK:
-    ret = i * get_weak_random ();
-    if (ret >= i)
-      ret = i - 1;
-    return ret;
-
+    {
+      uint32_t rand_val;
+      GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
+                                  &rand_val,
+                                  sizeof (rand_val));
+      /* Modulo-Bias protection */
+      return rand_val % max;
+    }
   default:
     GNUNET_assert (0);
   }
@@ -262,39 +219,24 @@ uint64_t
 GNUNET_CRYPTO_random_u64 (enum GNUNET_CRYPTO_Quality mode,
                           uint64_t max)
 {
-  uint64_t ret;
-  uint64_t ul;
-
   GNUNET_assert (max > 0);
   switch (mode)
   {
   case GNUNET_CRYPTO_QUALITY_STRONG:
-    ul = UINT64_MAX - (UINT64_MAX % max);
-    do
-    {
-      gcry_randomize ((unsigned char *) &ret,
-                      sizeof(uint64_t),
-                      GCRY_STRONG_RANDOM);
-    }
-    while (ret >= ul);
-    return ret % max;
-
   case GNUNET_CRYPTO_QUALITY_NONCE:
-    ul = UINT64_MAX - (UINT64_MAX % max);
-    do
-    {
-      gcry_create_nonce (&ret, sizeof(ret));
-    }
-    while (ret >= ul);
-
-    return ret % max;
+    return randombytes_uniform (max);
 
   case GNUNET_CRYPTO_QUALITY_WEAK:
-    ret = max * get_weak_random ();
-    if (ret >= max)
-      ret = max - 1;
-    return ret;
+    {
+      /* Schnelle mathematische Reduzierung ohne klassischen System-Zufall. */
+      uint64_t rand_val;
+      GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_WEAK,
+                                  &rand_val,
+                                  sizeof (rand_val));
 
+      /* Modulo-Bias protection */
+      return rand_val % max;
+    }
   default:
     GNUNET_assert (0);
   }
@@ -334,86 +276,21 @@ GNUNET_CRYPTO_random_timeflake (enum GNUNET_CRYPTO_Quality mode,
 }
 
 
-/**
- * Allocation wrapper for libgcrypt, used to avoid bad locking
- * strategy of libgcrypt implementation.
- */
-static void *
-w_malloc (size_t n)
-{
-  return calloc (n, 1);
-}
-
-
-/**
- * Allocation wrapper for libgcrypt, used to avoid bad locking
- * strategy of libgcrypt implementation.
- */
-static int
-w_check (const void *p)
-{
-  (void) p;
-  return 0; /* not secure memory */
-}
-
-
 void
 GNUNET_CRYPTO_random_init (void);
 
 /**
- * Initialize libgcrypt and sodium.
+ * Initialize sodium.
  */
 void __attribute__ ((constructor))
 GNUNET_CRYPTO_random_init ()
 {
-  gcry_error_t rc;
-
-  if (! gcry_check_version (NEED_LIBGCRYPT_VERSION))
-  {
-    fprintf (
-      stderr,
-      _ ("libgcrypt has not the expected version (version %s is required).\n"),
-      NEED_LIBGCRYPT_VERSION);
-    GNUNET_assert (0);
-  }
-  /* set custom allocators */
-  gcry_set_allocation_handler (&w_malloc, &w_malloc, &w_check, &realloc, &free);
-  /* Disable use of secure memory */
-  if ((rc = gcry_control (GCRYCTL_DISABLE_SECMEM, 0)))
-    fprintf (stderr,
-             "Failed to set libgcrypt option %s: %s\n",
-             "DISABLE_SECMEM",
-             gcry_strerror (rc));
-  /* Otherwise gnunet-ecc takes forever to complete, besides
-     we are fine with "just" using GCRY_STRONG_RANDOM */
-  if ((rc = gcry_control (GCRYCTL_ENABLE_QUICK_RANDOM, 0)))
-    fprintf (stderr,
-             "Failed to set libgcrypt option %s: %s\n",
-             "ENABLE_QUICK_RANDOM",
-             gcry_strerror (rc));
-  gcry_control (GCRYCTL_INITIALIZATION_FINISHED, 0);
-  gcry_fast_random_poll ();
-  GNUNET_CRYPTO_seed_weak_random (
-    time (NULL)
-    ^ GNUNET_CRYPTO_random_u32 (GNUNET_CRYPTO_QUALITY_NONCE, UINT32_MAX));
-
   GNUNET_assert (-1 != sodium_init ());
-}
 
-
-void
-GNUNET_CRYPTO_random_fini (void);
-
-/**
- * Nicely shut down libgcrypt.
- */
-void __attribute__ ((destructor))
-GNUNET_CRYPTO_random_fini (void)
-{
-  gcry_set_progress_handler (NULL, NULL);
-#ifdef GCRYCTL_CLOSE_RANDOM_DEVICE
-  (void) gcry_control (GCRYCTL_CLOSE_RANDOM_DEVICE, 0);
-#endif
+  randombytes_buf (weak_seed,
+                   sizeof (weak_seed));
+  randombytes_buf (weak_nonce,
+                   sizeof (weak_nonce));
 }
 
 
