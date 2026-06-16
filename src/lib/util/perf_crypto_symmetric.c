@@ -32,23 +32,34 @@ static void
 perfEncrypt ()
 {
   unsigned int i;
-  char buf[64 * 1024];
-  char rbuf[64 * 1024];
-  struct GNUNET_CRYPTO_SymmetricSessionKey sk;
-  struct GNUNET_CRYPTO_SymmetricInitializationVector iv;
+  unsigned char buf[64 * 1024];
+  unsigned char rbuf[64 * 1024];
+  struct GNUNET_CRYPTO_AeadSecretKey sk;
+  struct GNUNET_CRYPTO_AeadNonce iv;
+  struct GNUNET_CRYPTO_AeadMac mac;
 
-  GNUNET_CRYPTO_symmetric_create_session_key (&sk);
+  GNUNET_CRYPTO_aead_create_key (&sk);
 
   memset (buf, 1, sizeof(buf));
   for (i = 0; i < 1024; i++)
   {
     memset (&iv, (int8_t) i, sizeof(iv));
-    GNUNET_CRYPTO_symmetric_encrypt (buf, sizeof(buf),
-                                     &sk, &iv,
-                                     rbuf);
-    GNUNET_CRYPTO_symmetric_decrypt (rbuf, sizeof(buf),
-                                     &sk, &iv,
-                                     buf);
+    GNUNET_CRYPTO_aead_encrypt (sizeof buf,
+                                buf,
+                                0,
+                                NULL,
+                                &sk,
+                                &iv,
+                                rbuf,
+                                &mac);
+    GNUNET_CRYPTO_aead_decrypt (sizeof(buf),
+                                rbuf,
+                                0,
+                                NULL,
+                                &sk,
+                                &iv,
+                                &mac,
+                                buf);
   }
   memset (rbuf, 1, sizeof(rbuf));
   GNUNET_assert (0 == memcmp (rbuf, buf, sizeof(buf)));
@@ -70,4 +81,4 @@ main (int argc, char *argv[])
 }
 
 
-/* end of perf_crypto_aes.c */
+/* end of perf_crypto_symmetric.c */
