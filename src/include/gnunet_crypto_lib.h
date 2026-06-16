@@ -99,6 +99,8 @@ enum GNUNET_CRYPTO_Quality
 
   /**
    * Randomness for IVs etc. is required.
+   * NOTE: If your IV/Nonce is too short, collisions
+   * can occur! Consider at least 192 bytes.
    * @ingroup crypto
    */
   GNUNET_CRYPTO_QUALITY_NONCE
