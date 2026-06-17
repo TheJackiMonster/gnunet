@@ -812,14 +812,14 @@ struct TransportDVBoxMessage
    * #EPHEMERAL_VALIDITY time to avoid re-signing it all the time.
    * Intermediaries must not change this value.
    */
-  struct GNUNET_ShortHashCode iv;
+  struct GNUNET_CRYPTO_AeadNonce iv;
 
   /**
    * HMAC over the ciphertext of the encrypted, variable-size body
    * that follows.  Verified via DH of target and @e ephemeral_key.
    * Intermediaries must not change this value.
    */
-  struct GNUNET_HashCode hmac;
+  struct GNUNET_CRYPTO_AeadMac mac;
 
   /**
    * Size this msg had initially. This is needed to calculate the hmac at the target.
@@ -5065,151 +5065,6 @@ route_via_neighbour (const struct Neighbour *n,
 
 
 /**
- * Structure of the key material used to encrypt backchannel messages.
- */
-struct DVKeyState
-{
-  /**
-   * State of our block cipher.
-   */
-  gcry_cipher_hd_t cipher;
-
-  /**
-   * Actual key material.
-   */
-  struct
-  {
-    /**
-     * Key used for HMAC calculations (via #GNUNET_CRYPTO_hmac()).
-     */
-    struct GNUNET_CRYPTO_AuthKey hmac_key;
-
-    /**
-     * Symmetric key to use for encryption.
-     */
-    char aes_key[256 / 8];
-
-    /**
-     * Counter value to use during setup.
-     */
-    char aes_ctr[128 / 8];
-  } material;
-};
-
-
-/**
- * Given the key material in @a km and the initialization vector
- * @a iv, setup the key material for the backchannel in @a key.
- *
- * @param km raw master secret
- * @param iv initialization vector
- * @param[out] key symmetric cipher and HMAC state to generate
- */
-static void
-dv_setup_key_state_from_km (const struct GNUNET_ShortHashCode *km,
-                            const struct GNUNET_ShortHashCode *iv,
-                            struct DVKeyState *key)
-{
-  /* must match what we defive from decapsulated key */
-  GNUNET_assert (GNUNET_YES ==
-                 GNUNET_CRYPTO_hkdf_expand (
-                   &key->material,
-                   sizeof(key->material),
-                   km,
-                   GNUNET_CRYPTO_kdf_arg_string ("gnunet-transport-dv-key"),
-                   GNUNET_CRYPTO_kdf_arg_auto (km),
-                   GNUNET_CRYPTO_kdf_arg_auto (iv)));
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Deriving backchannel key based on KM %s and IV %s\n",
-              GNUNET_sh2s (km),
-              GNUNET_sh2s (iv));
-  GNUNET_assert (0 == gcry_cipher_open (&key->cipher,
-                                        GCRY_CIPHER_AES256 /* low level: go for speed */
-                                        ,
-                                        GCRY_CIPHER_MODE_CTR,
-                                        0 /* flags */));
-  GNUNET_assert (0 == gcry_cipher_setkey (key->cipher,
-                                          &key->material.aes_key,
-                                          sizeof(key->material.aes_key)));
-  gcry_cipher_setctr (key->cipher,
-                      &key->material.aes_ctr,
-                      sizeof(key->material.aes_ctr));
-}
-
-
-/**
- * Do HMAC calculation for backchannel messages over @a data using key
- * material from @a key.
- *
- * @param key key material (from DH)
- * @param[out] hmac set to the HMAC
- * @param data data to perform HMAC calculation over
- * @param data_size number of bytes in @a data
- */
-static void
-dv_hmac (const struct DVKeyState *key,
-         struct GNUNET_HashCode *hmac,
-         const void *data,
-         size_t data_size)
-{
-  GNUNET_CRYPTO_hmac (&key->material.hmac_key, data, data_size, hmac);
-}
-
-
-/**
- * Perform backchannel encryption using symmetric secret in @a key
- * to encrypt data from @a in to @a dst.
- *
- * @param[in,out] key key material to use
- * @param dst where to write the result
- * @param in input data to encrypt (plaintext)
- * @param in_size number of bytes of input in @a in and available at @a dst
- */
-static void
-dv_encrypt (struct DVKeyState *key, const void *in, void *dst, size_t in_size)
-{
-  GNUNET_assert (0 ==
-                 gcry_cipher_encrypt (key->cipher, dst, in_size, in, in_size));
-}
-
-
-/**
- * Perform backchannel encryption using symmetric secret in @a key
- * to encrypt data from @a in to @a dst.
- *
- * @param[in,out] key key material to use
- * @param ciph cipher text to decrypt
- * @param[out] out output data to generate (plaintext)
- * @param out_size number of bytes of input in @a ciph and available in @a out
- * @return GNUNET_OK on success
- */
-static enum GNUNET_GenericReturnValue
-dv_decrypt (struct DVKeyState *key,
-            void *out,
-            const void *ciph,
-            size_t out_size)
-{
-  return (0 ==
-          gcry_cipher_decrypt (key->cipher,
-                               out, out_size,
-                               ciph, out_size)) ? GNUNET_OK : GNUNET_SYSERR;
-}
-
-
-/**
- * Clean up key material in @a key.
- *
- * @param key key material to clean up (memory must not be free'd!)
- */
-static void
-dv_key_clean (struct DVKeyState *key)
-{
-  gcry_cipher_close (key->cipher);
-  GNUNET_CRYPTO_zero_keys (&key->material, sizeof(key->material));
-}
-
-
-/**
  * Function to call to further operate on the now DV encapsulated
  * message @a hdr, forwarding it via @a next_hop under respect of
  * @a options.
@@ -5250,17 +5105,19 @@ encapsulate_for_dv (struct DistanceVector *dv,
 {
   const struct GNUNET_PeerIdentity *my_identity;
   struct TransportDVBoxMessage box_hdr;
-  struct TransportDVBoxPayloadP payload_hdr;
-  uint16_t enc_body_size = ntohs (hdr->size);
-  char enc[sizeof(struct TransportDVBoxPayloadP) + enc_body_size] GNUNET_ALIGN;
-  struct DVKeyState *key;
+  struct TransportDVBoxPayloadP *payload_hdr;
+  uint16_t body_len_hbo = ntohs (hdr->size);
+  unsigned char pt[sizeof(struct TransportDVBoxPayloadP) + body_len_hbo]
+  GNUNET_ALIGN;
+  unsigned char ct[sizeof(struct TransportDVBoxPayloadP) + body_len_hbo]
+  GNUNET_ALIGN;
   struct GNUNET_TIME_Relative rtt;
-  struct GNUNET_ShortHashCode km;
+  struct GNUNET_CRYPTO_AeadSecretKey km;
 
+  payload_hdr = (struct TransportDVBoxPayloadP*) pt;
   my_identity = GNUNET_PILS_get_identity (pils);
   GNUNET_assert (my_identity);
 
-  key = GNUNET_new (struct DVKeyState);
   /* Encrypt payload */
   box_hdr.header.type = htons (GNUNET_MESSAGE_TYPE_TRANSPORT_DV_BOX);
   box_hdr.total_hops = htons (0);
@@ -5271,29 +5128,26 @@ encapsulate_for_dv (struct DistanceVector *dv,
   {
     GNUNET_CRYPTO_eddsa_kem_encaps (&dv->target.public_key,
                                     &dv->ephemeral_key,
-                                    &km);
+                                    (struct GNUNET_ShortHashCode*) &km);
     dv->km = GNUNET_new (struct GNUNET_ShortHashCode);
     GNUNET_memcpy (dv->km, &km, sizeof(struct GNUNET_ShortHashCode));
     sign_ephemeral (dv);
   }
   box_hdr.ephemeral_key = dv->ephemeral_key;
-  payload_hdr.sender_sig = dv->sender_sig;
-
+  payload_hdr->sender_sig = dv->sender_sig;
+  memcpy (&payload_hdr[1], hdr, body_len_hbo);
   GNUNET_CRYPTO_random_block (&box_hdr.iv,
                               sizeof(box_hdr.iv));
-  // We are creating this key, so this must work.
-  // FIXME: Possibly also add return values here. We are processing
-  // Input from other peers...
-  dv_setup_key_state_from_km (dv->km, &box_hdr.iv, key);
-  payload_hdr.sender = *my_identity;
-  payload_hdr.monotonic_time = GNUNET_TIME_absolute_hton (dv->monotime);
-  dv_encrypt (key, &payload_hdr, enc, sizeof(payload_hdr));
-  dv_encrypt (key,
-              hdr,
-              &enc[sizeof(struct TransportDVBoxPayloadP)],
-              enc_body_size);
-  dv_hmac (key, &box_hdr.hmac, enc, sizeof(enc));
-  dv_key_clean (key);
+  payload_hdr->sender = *my_identity;
+  payload_hdr->monotonic_time = GNUNET_TIME_absolute_hton (dv->monotime);
+  GNUNET_CRYPTO_aead_encrypt (sizeof pt,
+                              pt,
+                              0,
+                              NULL,
+                              &km,
+                              &box_hdr.iv,
+                              ct,
+                              &box_hdr.mac);
   rtt = GNUNET_TIME_UNIT_FOREVER_REL;
   /* For each selected path, take the pre-computed header and body
      and add the path in the middle of the message; then send it. */
@@ -5304,7 +5158,7 @@ encapsulate_for_dv (struct DistanceVector *dv,
     char buf[sizeof(struct TransportDVBoxMessage)
              + sizeof(struct GNUNET_PeerIdentity) * num_hops
              + sizeof(struct TransportDVBoxPayloadP)
-             + enc_body_size] GNUNET_ALIGN;
+             + body_len_hbo] GNUNET_ALIGN;
     struct GNUNET_PeerIdentity *dhops;
 
     box_hdr.header.size = htons (sizeof(buf));
@@ -5339,12 +5193,11 @@ encapsulate_for_dv (struct DistanceVector *dv,
       GNUNET_free (path);
     }
     rtt = GNUNET_TIME_relative_min (rtt, dvh->pd.aged_rtt);
-    memcpy (&dhops[num_hops], enc, sizeof(enc));
+    memcpy (&dhops[num_hops], ct, sizeof(ct));
     use (use_cls,
          dvh->next_hop,
          (const struct GNUNET_MessageHeader *) buf,
          options);
-    GNUNET_free (key);
   }
   return rtt;
 }
@@ -9105,10 +8958,9 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
   struct DecapsDvBoxCls *decaps_dv_box_cls = cls;
   struct CommunicatorMessageContext *cmc = decaps_dv_box_cls->cmc;
   const struct TransportDVBoxMessage *dvb = decaps_dv_box_cls->dvb;
-  struct DVKeyState key;
-  const char *hdr;
+  const unsigned char *hdr;
   size_t hdr_len;
-  struct GNUNET_HashCode hmac;
+  struct GNUNET_CRYPTO_AeadSecretKey *key;
 
   decaps_dv_box_cls->pr->op = NULL;
   GNUNET_CONTAINER_DLL_remove (pils_requests_head,
@@ -9121,31 +8973,33 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
     finish_cmc_handling (cmc);
     return;
   }
-  dv_setup_key_state_from_km (km, &dvb->iv, &key);
-  hdr = (const char *) &dvb[1];
+  key = (struct GNUNET_CRYPTO_AeadSecretKey*) km;
+  hdr = (const unsigned char *) &dvb[1];
   hdr_len = ntohs (dvb->orig_size) - sizeof(*dvb) - sizeof(struct
                                                            GNUNET_PeerIdentity)
             * ntohs (dvb->total_hops);
 
-  dv_hmac (&key, &hmac, hdr, hdr_len);
-  if (0 != GNUNET_memcmp (&hmac, &dvb->hmac))
-  {
-    /* HMAC mismatch, discard! */
-    GNUNET_break_op (0);
-    finish_cmc_handling (cmc);
-    return;
-  }
   /* begin actual decryption */
   {
     struct Backtalker *b;
     struct GNUNET_TIME_Absolute monotime;
-    struct TransportDVBoxPayloadP ppay = { 0 };
-    char body[hdr_len - sizeof(ppay)] GNUNET_ALIGN;
+    struct TransportDVBoxPayloadP *ppay;
+    unsigned char pt[hdr_len + sizeof *ppay] GNUNET_ALIGN;
+    unsigned char *body;
     const struct GNUNET_MessageHeader *mh;
 
+    ppay = (struct TransportDVBoxPayloadP *) pt;
+    body = &pt[sizeof *ppay];
     GNUNET_assert (hdr_len >=
-                   sizeof(ppay) + sizeof(struct GNUNET_MessageHeader));
-    if (GNUNET_OK != dv_decrypt (&key, &ppay, hdr, sizeof(ppay)))
+                   sizeof(*ppay) + sizeof(struct GNUNET_MessageHeader));
+    if (GNUNET_OK != GNUNET_CRYPTO_aead_decrypt (hdr_len,
+                                                 hdr,
+                                                 0,
+                                                 NULL,
+                                                 key,
+                                                 &dvb->iv,
+                                                 &dvb->mac,
+                                                 pt))
     {
       GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                   "Error decrypting DV payload header\n");
@@ -9153,17 +9007,7 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
       finish_cmc_handling (cmc);
       return;
     }
-    if (GNUNET_OK != dv_decrypt (&key, body,
-                                 &hdr[sizeof(ppay)], hdr_len - sizeof(ppay)))
-    {
-      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                  "Error decrypting DV payload\n");
-      GNUNET_break_op (0);
-      finish_cmc_handling (cmc);
-      return;
-    }
     mh = (const struct GNUNET_MessageHeader *) body;
-    dv_key_clean (&key);
     if (ntohs (mh->size) != sizeof(body))
     {
       GNUNET_break_op (0);
@@ -9187,11 +9031,12 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
       /* permitted, continue */
       break;
     }
-    monotime = GNUNET_TIME_absolute_ntoh (ppay.monotonic_time);
+    monotime = GNUNET_TIME_absolute_ntoh (ppay->monotonic_time);
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Decrypted backtalk from %s\n",
-                GNUNET_i2s (&ppay.sender));
-    b = GNUNET_CONTAINER_multipeermap_get (backtalkers, &ppay.sender);
+                GNUNET_i2s (&ppay->sender));
+    b = GNUNET_CONTAINER_multipeermap_get (backtalkers,
+                                           &ppay->sender);
     if ((NULL != b) && (monotime.abs_value_us < b->monotonic_time.abs_value_us))
     {
       GNUNET_STATISTICS_update (
@@ -9216,14 +9061,14 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
       ec.target = *my_identity;
       ec.ephemeral_key = dvb->ephemeral_key;
       ec.purpose.size =  htonl (sizeof(ec));
-      ec.sender_monotonic_time = ppay.monotonic_time;
+      ec.sender_monotonic_time = ppay->monotonic_time;
       if (
         GNUNET_OK !=
         GNUNET_CRYPTO_eddsa_verify (
           GNUNET_SIGNATURE_PURPOSE_TRANSPORT_EPHEMERAL,
           &ec,
-          &ppay.sender_sig,
-          &ppay.sender.public_key))
+          &ppay->sender_sig,
+          &ppay->sender.public_key))
       {
         /* Signature invalid, discard! */
         GNUNET_break_op (0);
@@ -9234,9 +9079,9 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
     /* Update sender, we now know the real origin! */
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "DVBox received for me from %s via %s\n",
-                GNUNET_i2s2 (&ppay.sender),
+                GNUNET_i2s2 (&ppay->sender),
                 GNUNET_i2s (&cmc->im.sender));
-    cmc->im.sender = ppay.sender;
+    cmc->im.sender = ppay->sender;
 
     if (NULL != b)
     {
@@ -9252,10 +9097,10 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
     }
     /* setup data structure to cache signature AND check
        monotonic time with PEERSTORE before forwarding backchannel payload */
-    b = GNUNET_malloc (sizeof(struct Backtalker) + sizeof(body));
-    b->pid = ppay.sender;
-    b->body_size = sizeof(body);
-    memcpy (&b[1], body, sizeof(body));
+    b = GNUNET_malloc (sizeof(struct Backtalker) + sizeof(hdr_len));
+    b->pid = ppay->sender;
+    b->body_size = hdr_len;
+    memcpy (&b[1], body, hdr_len);
     GNUNET_assert (GNUNET_YES ==
                    GNUNET_CONTAINER_multipeermap_put (
                      backtalkers,
