@@ -32,6 +32,7 @@
 #ifndef GNUNET_MESSENGER_SERVICE_H
 #define GNUNET_MESSENGER_SERVICE_H
 
+#include "gnunet_common.h"
 #ifdef __cplusplus
 extern "C" {
 #if 0 /* keep Emacsens' auto-indent happy */
@@ -683,16 +684,16 @@ struct GNUNET_MESSENGER_MessageText
 
 /**
  * A file message body.
- * This allows sending necessary details about an uploaded encrypted file to allow access to it.
+ * This allows sending necessary details about an uploaded file to allow access to it.
  *
- * Message-body-size: 383+ bytes
+ * Message-body-size: 256+ bytes
  */
 struct GNUNET_MESSENGER_MessageFile
 {
   /**
-   * The symmetric key to decrypt the file.
+   * The name of the file.
    */
-  struct GNUNET_CRYPTO_SymmetricSessionKey key;
+  char name[NAME_MAX];
 
   /**
    * The hash of the original file.
@@ -700,12 +701,7 @@ struct GNUNET_MESSENGER_MessageFile
   struct GNUNET_HashCode hash;
 
   /**
-   * The name of the original file.
-   */
-  char name[NAME_MAX];
-
-  /**
-   * The uri of the encrypted file.
+   * The uri of the file.
    */
   char *uri;
 };

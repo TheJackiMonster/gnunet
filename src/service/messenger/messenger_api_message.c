@@ -349,7 +349,6 @@ get_message_body_kind_size (enum GNUNET_MESSENGER_MessageKind kind)
     length += member_size (struct GNUNET_MESSENGER_Message, body.invite.key);
     break;
   case GNUNET_MESSENGER_KIND_FILE:
-    length += member_size (struct GNUNET_MESSENGER_Message, body.file.key);
     length += member_size (struct GNUNET_MESSENGER_Message, body.file.hash);
     length += member_size (struct GNUNET_MESSENGER_Message, body.file.name);
     break;
@@ -726,7 +725,6 @@ encode_message_body (enum GNUNET_MESSENGER_MessageKind kind,
         min (length - offset, strlen (body->text.text)));
     break;
   case GNUNET_MESSENGER_KIND_FILE:
-    encode_step (buffer, offset, &(body->file.key));
     encode_step (buffer, offset, &(body->file.hash));
     encode_step_ext (buffer, offset, body->file.name, sizeof(body->file.name));
     if (body->file.uri)
@@ -1054,7 +1052,6 @@ decode_message_body (enum GNUNET_MESSENGER_MessageKind *kind,
       body->text.text = NULL;
     break;
   case GNUNET_MESSENGER_KIND_FILE:
-    decode_step (buffer, offset, &(body->file.key));
     decode_step (buffer, offset, &(body->file.hash));
     decode_step_ext (buffer, offset, body->file.name, sizeof(body->file.name));
     if (length > offset)

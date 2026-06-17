@@ -732,8 +732,7 @@ store_handle_epoch_key (const struct GNUNET_MESSENGER_Handle *handle,
                                                    identifier)))
       return GNUNET_SYSERR;
 
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                                &(record.nonce),
+    GNUNET_CRYPTO_random_block (&(record.nonce),
                                 sizeof (record.nonce));
 
     if (GNUNET_OK != GNUNET_CRYPTO_aead_encrypt (sizeof (*shared_key),
@@ -900,8 +899,7 @@ store_handle_encryption_key (const struct GNUNET_MESSENGER_Handle *handle,
                                                    room_key)))
       return GNUNET_SYSERR;
 
-    GNUNET_CRYPTO_random_block (GNUNET_CRYPTO_QUALITY_NONCE,
-                                &(record.nonce),
+    GNUNET_CRYPTO_random_block (&(record.nonce),
                                 sizeof (record.nonce));
 
     if (GNUNET_OK != GNUNET_CRYPTO_aead_encrypt (sizeof (encryption_key_data),
