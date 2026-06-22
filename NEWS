@@ -1,3 +1,15 @@
+v0.28.0:
+  - util:
+    - Added new GNUNET_CRYPTO_aead_* APIs for symmetric encryption.
+    - Removed usage of deprecated GNUNET_CRYPTO_symmetric_* APIs.
+    - Removed GNUNET_CRYPTO_QUALITY_* randomness modifier from APIs.
+    - Removed GNUNET_CRYPTO_hash_create_random (was an alias to GNUNET_CRYPTO_random_block)
+    - Removed GNUNET_CRYPTO_hash_to_aes_key API
+    - Changed various implementations of cryptographic primitives to use libsodium instead of gcrypt
+    - Deprecate xsalsa20poly1305 and AES-CTR APIs.
+    - Deprecate ECDSA crypto (was non-standard Curve25519 Frankenstein) and converted services to use EdDSA, where applicable
+  - gnsrecord: New Seal/Open API for safer use
+
 v0.27.0:
   - util: Removed GNUNET_CRYPTO_symmetric_derive_iv API
   - util: Deprecate GNUNET_CRYPTO_symmetric_* APIs
