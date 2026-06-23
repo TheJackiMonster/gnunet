@@ -1,6 +1,6 @@
 /*
      This file is part of GNUnet.
-     Copyright (C) 2009-2011 GNUnet e.V.
+     Copyright (C) 2009-2011, 2026 GNUnet e.V.
 
      GNUnet is free software: you can redistribute it and/or modify it
      under the terms of the GNU Affero General Public License as published
@@ -324,7 +324,7 @@ GNUNET_FS_tree_encoder_next (struct GNUNET_FS_TreeEncoder *te)
   uint16_t pt_size;
   uint16_t ct_size;
   char iob[DBLOCK_SIZE];
-  char enc[DBLOCK_SIZE];
+  char enc[DBLOCK_SIZE + sizeof (struct GNUNET_CRYPTO_AeadMac)];
   struct GNUNET_CRYPTO_AeadSecretKey sk;
   struct GNUNET_CRYPTO_AeadNonce iv;
   unsigned int off;
