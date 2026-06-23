@@ -1546,6 +1546,9 @@ iterate_update_member_sessions (void *cls,
 
   GNUNET_assert ((cls) && (session));
 
+  if (GNUNET_YES == is_member_session_completed (session))
+    return GNUNET_YES;
+
   update = cls;
 
   update_member_session_history (session, update->message, update->hash);
@@ -1554,10 +1557,18 @@ iterate_update_member_sessions (void *cls,
   {
     struct GNUNET_MESSENGER_SrvMemberSessionCompletion *element;
 
+    element = GNUNET_new (struct GNUNET_MESSENGER_SrvMemberSessionCompletion);
+
+    if (! element)
+    {
+      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                  "Adding member session completion to queue failed!\n");
+      return GNUNET_YES;
+    }
+
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Add member session completion to queue!\n");
 
-    element = GNUNET_new (struct GNUNET_MESSENGER_SrvMemberSessionCompletion);
     element->session = session;
 
     GNUNET_CONTAINER_DLL_insert_tail (update->head, update->tail, element);

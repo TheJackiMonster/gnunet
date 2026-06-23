@@ -533,6 +533,9 @@ iterate_member_sessions_it (void *cls,
   iterate = cls;
   session = value;
 
+  if (! iterate->it)
+    return GNUNET_YES;
+
   return iterate->it (iterate->cls, get_member_session_public_key (session),
                       session);
 }
