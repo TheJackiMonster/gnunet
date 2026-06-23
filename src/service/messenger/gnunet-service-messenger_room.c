@@ -710,6 +710,19 @@ sign_srv_room_message (struct GNUNET_MESSENGER_SrvRoom *room,
     return GNUNET_SYSERR;
   }
 
+  if (GNUNET_YES == GNUNET_CONTAINER_multihashmap_contains (room->signatures,
+                                                            &(signature->hash)))
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Signature operation already queued: %s\n",
+                GNUNET_h2s (&(signature->hash)));
+
+    destroy_message (signature->message);
+    GNUNET_free (signature->envelope);
+    GNUNET_free (signature);
+    return GNUNET_SYSERR;
+  }
+
   signature->callback = callback;
   signature->closure = closure;
 
@@ -1408,6 +1421,14 @@ update_room_message (struct GNUNET_MESSENGER_SrvRoom *room,
 
   operation_store = get_srv_room_operation_store (room);
 
+  if (! operation_store)
+  {
+    destroy_message (message);
+
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Operation store invalid!\n");
+    return GNUNET_NO;
+  }
+
   requested = (GNUNET_MESSENGER_OP_REQUEST ==
                get_store_operation_type (operation_store, hash)?
                GNUNET_YES : GNUNET_NO);
@@ -1416,6 +1437,14 @@ update_room_message (struct GNUNET_MESSENGER_SrvRoom *room,
     cancel_store_operation (operation_store, hash);
 
   message_store = get_srv_room_message_store (room);
+
+  if (! message_store)
+  {
+    destroy_message (message);
+
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Message store invalid!\n");
+    return GNUNET_NO;
+  }
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Handle a message in room (%s).\n",
               GNUNET_h2s (get_srv_room_key (room)));
