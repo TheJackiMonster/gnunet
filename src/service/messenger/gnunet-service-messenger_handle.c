@@ -54,6 +54,8 @@ create_srv_handle (struct GNUNET_MESSENGER_Service *service,
   handle->service = service;
   handle->mq = mq;
 
+  handle->key = NULL;
+
   handle->member_ids = GNUNET_CONTAINER_multihashmap_create (8, GNUNET_NO);
   handle->next_ids = GNUNET_CONTAINER_multihashmap_create (4, GNUNET_NO);
   handle->routing = GNUNET_CONTAINER_multihashmap_create (4, GNUNET_NO);
@@ -115,6 +117,9 @@ destroy_srv_handle (struct GNUNET_MESSENGER_SrvHandle *handle)
   GNUNET_CONTAINER_multihashmap_destroy (handle->member_ids);
   GNUNET_CONTAINER_multihashmap_destroy (handle->routing);
   GNUNET_CONTAINER_multihashmap_destroy (handle->syncing);
+
+  if (handle->key)
+    GNUNET_free (handle->key);
 
   GNUNET_free (handle);
 }

@@ -289,7 +289,18 @@ switch_member_session (struct GNUNET_MESSENGER_SrvMemberSession *session,
     }
   }
   else
+  {
+    if (! session->member)
+    {
+      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                  "Failed to switch member session\n");
+
+      GNUNET_free (next);
+      return NULL;
+    }
+
     next->member = session->member;
+  }
 
   if (GNUNET_MESSENGER_KIND_KEY == message->header.kind)
     GNUNET_memcpy (&(next->public_key), &(message->body.key.key),
@@ -581,7 +592,12 @@ update_member_session_history (struct GNUNET_MESSENGER_SrvMemberSession *session
   GNUNET_assert ((session) && (message) && (hash));
 
   if (GNUNET_YES == is_member_session_completed (session))
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Updating session history (%s) failed: Session already completed!\n",
+                GNUNET_sh2s (get_member_session_id (session)));
     return;
+  }
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Updating sessions history (%s) += (%s)\n",

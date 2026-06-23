@@ -140,6 +140,12 @@ clear_message_store (struct GNUNET_MESSENGER_MessageStore *store)
   GNUNET_CONTAINER_multihashmap_destroy (store->discourses);
   GNUNET_CONTAINER_multihashmap_destroy (store->epochs);
 
+  store->entries = NULL;
+  store->messages = NULL;
+  store->links = NULL;
+  store->discourses = NULL;
+  store->epochs = NULL;
+
   if (store->directory)
   {
     GNUNET_free (store->directory);
@@ -458,13 +464,13 @@ load_message_store (struct GNUNET_MESSENGER_MessageStore *store)
     load_message_store_entries (store, filename);
 
   GNUNET_free (filename);
-
   GNUNET_asprintf (&filename,
                    "%s%s", store->directory, "links.store");
 
   if (GNUNET_YES == GNUNET_DISK_file_test (filename))
     load_message_store_links (store, filename);
 
+  GNUNET_free (filename);
   GNUNET_asprintf (&filename,
                    "%s%s", store->directory, "epochs.store");
 
