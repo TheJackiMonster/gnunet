@@ -42,7 +42,8 @@
         "gnunet-messenger-secret-key-}xJ(eTuk[+xu{S"
 
 #define GNUNET_MESSENGER_MAX_MESSAGE_SIZE (GNUNET_MAX_MESSAGE_SIZE \
-                                           - GNUNET_MIN_MESSAGE_SIZE)
+                                           - GNUNET_MIN_MESSAGE_SIZE \
+                                           - sizeof(uint64_t))
 
 #define GNUNET_MESSENGER_PADDING_MIN (sizeof(uint16_t) + sizeof(char))
 #define GNUNET_MESSENGER_PADDING_LEVEL0 (512)
