@@ -189,7 +189,7 @@ check_patch_applied (struct GNUNET_PQ_Context *db,
   size_t slen = strlen (load_path) + 10;
   char patch_name[slen];
 
-  if (GNUNET_OK !=
+  if (GNUNET_SYSERR ==
       check_versioning_ok (db))
   {
     GNUNET_break (0);
