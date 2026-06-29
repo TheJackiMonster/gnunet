@@ -638,6 +638,12 @@ GNUNET_HELLO_get_expiration_time_from_msg (const struct
   {
     const struct HelloUriMessage *h = (const struct HelloUriMessage *) msg;
     const struct BlockHeader *bh = (const struct BlockHeader *) &h[1];
+    if (ntohs (msg->size) <=
+        sizeof (struct HelloUriMessage) + sizeof (struct BlockHeader))
+    {
+      GNUNET_break (0);
+      return GNUNET_TIME_UNIT_ZERO_ABS;
+    }
 
     et = GNUNET_TIME_absolute_ntoh (bh->expiration_time);
     return et;
@@ -646,6 +652,11 @@ GNUNET_HELLO_get_expiration_time_from_msg (const struct
   {
     const struct DhtHelloMessage *dht_hello
       = (const struct DhtHelloMessage *) msg;
+    if (ntohs (msg->size) < sizeof (struct DhtHelloMessage))
+    {
+      GNUNET_break (0);
+      return GNUNET_TIME_UNIT_ZERO_ABS;
+    }
 
     et = GNUNET_TIME_absolute_ntoh (dht_hello->expiration_time);
     return et;
@@ -719,7 +730,7 @@ GNUNET_HELLO_parser_from_url (const char *url)
     return NULL;
   }
   s2 = strchr (s1 + 1, '/');
-  if (NULL == s1)
+  if (NULL == s2)
   {
     GNUNET_break_op (0);
     return NULL;
@@ -909,7 +920,7 @@ GNUNET_HELLO_parser_to_block (const struct GNUNET_HELLO_Parser *parser,
     needed += a->uri_len;
   }
   if ( (NULL == block) ||
-       (needed < *block_size) )
+       (needed > *block_size) )
   {
     *block_size = needed;
     return GNUNET_NO;
@@ -1224,6 +1235,7 @@ GNUNET_HELLO_parser_to_dht_hello_msg (const struct GNUNET_HELLO_Parser *parser)
                                     &msg[1],
                                     &block_size))
   {
+    GNUNET_free (msg);
     return NULL;
   }
   block = (struct BlockHeader*) &msg[1];
