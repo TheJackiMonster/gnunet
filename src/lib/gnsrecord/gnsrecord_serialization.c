@@ -313,7 +313,7 @@ GNUNET_GNSRECORD_record_data_to_rdata (
   struct GNUNET_GNSRECORD_Data rdc[GNUNET_NZL (rd_count)];
   struct GNUNET_TIME_Absolute now;
 
-  if (rdata_len < 0)
+  if (rdata_len_expected < 0)
   {
     GNUNET_break (0);
     return GNUNET_SYSERR;
