@@ -74,12 +74,6 @@
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 10)
 
 /**
- * What is the minimum frequency for a heartbeat message?
- */
-#define MIN_HEARTBEAT_FREQUENCY \
-        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 5)
-
-/**
  * What is the minimum frequency for a HEARTBEAT message?
  */
 #define MIN_HEARTBEAT_FREQUENCY \
@@ -1901,7 +1895,7 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
   }
   if (NULL != kx->resend_env)
   {
-    GNUNET_free (kx->resend_env);
+    GNUNET_MQ_discard (kx->resend_env);
     kx->resend_env = NULL;
   }
 
@@ -2408,7 +2402,7 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
       restart_kx (kx);
       return;
     }
-    for (int i = kx->their_max_epoch; i < epoch; i++)
+    for (uint64_t i = kx->their_max_epoch; i < epoch; i++)
     {
       derive_next_ats (&new_ats[i % MAX_EPOCHS],
                        &new_ats[(i + 1) % MAX_EPOCHS]);
@@ -2459,7 +2453,7 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
               m->sequence_number);
   /* We are the initiator and as we are going to receive,
    * we are using the responder key material */
-  derive_per_message_secrets (&new_ats[epoch],
+  derive_per_message_secrets (&new_ats[epoch % MAX_EPOCHS],
                               m_seq,
                               enc_key,
                               enc_nonce);
