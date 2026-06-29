@@ -246,7 +246,7 @@ GSC_SVCI_remove (struct GSC_ServicesInfo *services,
   {
     if (services->entries[i].name_len != name_len)
       continue;
-    if (0 == memcmp (&services->entries[i].name, name, name_len))
+    if (0 == memcmp (services->entries[i].name, name, name_len))
     {
       entry = &services->entries[i];
       i_entry = i;

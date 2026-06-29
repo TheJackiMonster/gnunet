@@ -971,7 +971,7 @@ generate_per_record_nonce (
           AEAD_NONCE_BYTES);
   byte_offset =
     AEAD_NONCE_BYTES - sizeof (uint64_t);
-  write_iv_ptr = (uint64_t*) (write_iv + byte_offset);
+  write_iv_ptr = (uint64_t*) (per_record_write_iv + byte_offset);
   *write_iv_ptr ^= seq_nbo;
 }
 
