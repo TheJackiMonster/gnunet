@@ -480,7 +480,11 @@ block_decrypt_ecdsa (
     GNUNET_break_op (0);
     return GNUNET_SYSERR;
   }
-  GNUNET_assert (payload_len <= UINT16_MAX);
+  if (payload_len > UINT16_MAX)
+  {
+    GNUNET_break_op (0);
+    return GNUNET_SYSERR;
+  }
   GNR_derive_block_aes_key (ctr,
                             key,
                             label,
@@ -607,6 +611,11 @@ block_decrypt_eddsa (const struct GNUNET_GNSRECORD_Block *block,
     GNUNET_break_op (0);
     return GNUNET_SYSERR;
   }
+  if (payload_len > UINT16_MAX)
+  {
+    GNUNET_break_op (0);
+    return GNUNET_SYSERR;
+  }
   GNR_derive_block_xsalsa_key (&nonce,
                                &skey,
                                label,
@@ -617,13 +626,17 @@ block_decrypt_eddsa (const struct GNUNET_GNSRECORD_Block *block,
     char payload[payload_len];
     unsigned int rd_count;
 
-    GNUNET_assert (GNUNET_OK ==
-                   GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
-                     payload_len,
-                     (unsigned char*) &block[1],
-                     &skey,
-                     &nonce,
-                     payload));
+    if (GNUNET_OK !=
+        GNUNET_CRYPTO_xsalsa20poly1305_decrypt (
+          payload_len,
+          (unsigned char*) &block[1],
+          &skey,
+          &nonce,
+          payload))
+    {
+      GNUNET_break_op (0);
+      return GNUNET_SYSERR;
+    }
     payload_len -= crypto_secretbox_MACBYTES;
     rd_count = GNUNET_GNSRECORD_records_deserialize_get_size (payload_len,
                                                               payload);
