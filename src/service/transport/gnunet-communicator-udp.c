@@ -1771,6 +1771,11 @@ try_handle_plaintext (struct SenderAddress *sender,
   {
   case GNUNET_MESSAGE_TYPE_COMMUNICATOR_UDP_REKEY:
     rekey = (struct UDPRekey*) buf_pos;
+    if (ntohs (hdr->size) < sizeof (struct UDPRekey))
+    {
+      GNUNET_break_op (0);
+      return;
+    }
     ss_rekey = setup_shared_secret_dec (&rekey->ephemeral);
     ss_rekey->sender = sender;
     GNUNET_CONTAINER_DLL_insert (sender->ss_head, sender->ss_tail, ss_rekey);
@@ -1818,6 +1823,11 @@ try_handle_plaintext (struct SenderAddress *sender,
   case GNUNET_MESSAGE_TYPE_COMMUNICATOR_UDP_ACK:
     /* lookup master secret by 'cmac', then update sequence_max */
     ack = (struct UDPAck*) buf_pos;
+    if (ntohs (hdr->size) < sizeof (struct UDPAck))
+    {
+      GNUNET_break_op (0);
+      return;
+    }
     GNUNET_CONTAINER_multihashmap_get_multiple (receivers,
                                                 &sender->key,
                                                 &handle_ack,
@@ -1992,7 +2002,7 @@ setup_sender (const struct GNUNET_PeerIdentity *target,
     GNUNET_CONTAINER_MULTIHASHMAPOPTION_MULTIPLE);
   GNUNET_STATISTICS_set (stats,
                          "# senders active",
-                         GNUNET_CONTAINER_multihashmap_size (receivers),
+                         GNUNET_CONTAINER_multihashmap_size (senders),
                          GNUNET_NO);
   sender->timeout =
     GNUNET_TIME_relative_to_absolute (GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT);
@@ -2403,7 +2413,14 @@ sock_read (void *cls)
       struct sockaddr *addr = (struct sockaddr*) &sa;
       char *address = sockaddr_to_udpaddr_string (addr, sizeof (*addr));
 
-      GNUNET_assert (0 == bm->local_port);
+      if (0 != bm->local_port)
+      {
+        GNUNET_break_op (0);
+        GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                    "Received a burst message on port %u\n",
+                    bm->local_port);
+        return;
+      }
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                   "Received a burst message for default port\n");
       create_receiver (&bm->peer,
@@ -3504,7 +3521,7 @@ iface_proc (void *cls,
 
   if ((AF_INET6 == addr->sa_family) && (NULL == broadcast_addr))
     return GNUNET_OK; /* broadcast_addr is required for IPv6! */
-  if ((AF_INET6 == addr->sa_family) && (NULL != default_v6_sock))
+  if ((AF_INET6 == addr->sa_family) && (NULL == default_v6_sock))
     return GNUNET_OK; /* not using IPv6 */
 
   bi = GNUNET_new (struct BroadcastInterface);
@@ -3615,6 +3632,7 @@ try_connection_reversal (void *cls,
 static void
 udp_socket_notify (struct GNUNET_UdpSocketInfo *sock_info)
 {
+  // FIXME: This sizeof application truncates IPv6 addresses!
   char *address = sockaddr_to_udpaddr_string (sock_info->actual_address,
                                               sizeof (*sock_info->actual_address
                                                       ));

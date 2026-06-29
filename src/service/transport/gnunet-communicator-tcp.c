@@ -3152,7 +3152,7 @@ proto_read_kx (void *cls)
     queue->cs = GNUNET_TRANSPORT_CS_OUTBOUND;
     read_task = &queue_read_kx;
   }
-  else if (pq->ibuf_off > sizeof(pq->ibuf))
+  else if (pq->ibuf_off < sizeof(pq->ibuf))
   {
     /* read more */
     pq->read_task =

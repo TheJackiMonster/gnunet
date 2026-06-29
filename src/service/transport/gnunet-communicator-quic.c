@@ -451,6 +451,7 @@ create_conn (uint8_t *scid, size_t scid_len,
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "error while creating connection, scid length too short: %zu\n",
                 scid_len);
+    GNUNET_free (conn);
     return NULL;
   }
 
@@ -466,6 +467,7 @@ create_conn (uint8_t *scid, size_t scid_len,
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "quiche failed to create connection after call to quiche_accept\n");
+    GNUNET_free (conn);
     return NULL;
   }
   conn->conn = q_conn;
@@ -1222,13 +1224,9 @@ sock_read (void *cls)
   struct GNUNET_HashCode addr_key;
 
   (void) cls;
-  quic_header.scid_len = sizeof(quic_header.scid);
-  quic_header.dcid_len = sizeof(quic_header.dcid);
-  quic_header.odcid_len = sizeof(quic_header.odcid);
-  quic_header.token_len = sizeof(quic_header.token);
   /**
-   * Get local_addr, in_len for quiche
-  */
+    * Get local_addr, in_len for quiche
+   */
   char *bindto;
   socklen_t in_len;
   if (GNUNET_OK !=
@@ -1250,6 +1248,10 @@ sock_read (void *cls)
                                              NULL);
   while (1)
   {
+    quic_header.scid_len = sizeof(quic_header.scid);
+    quic_header.dcid_len = sizeof(quic_header.dcid);
+    quic_header.odcid_len = sizeof(quic_header.odcid);
+    quic_header.token_len = sizeof(quic_header.token);
     rcvd = GNUNET_NETWORK_socket_recvfrom (udp_sock,
                                            buf,
                                            sizeof(buf),
