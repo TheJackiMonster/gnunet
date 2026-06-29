@@ -1070,6 +1070,7 @@ try_old_ax_keys (struct CadetTunnelAxolotl *ax,
                                   &plaintext_header))
     {
       valid_HK = &key->HK;
+      break;
     }
   }
   if (NULL == key)
@@ -2144,7 +2145,7 @@ GCT_handle_kx_auth (struct CadetTConnection *ct,
 static struct GNUNET_CADET_ChannelTunnelNumber
 get_next_free_ctn (struct CadetTunnel *t)
 {
-#define HIGH_BIT 0x8000000
+#define HIGH_BIT 0x08000000
   const struct GNUNET_PeerIdentity *my_identity;
   struct GNUNET_CADET_ChannelTunnelNumber ret;
   uint32_t ctn;

@@ -655,7 +655,7 @@ dir_ready_cb (void *cls, int ready)
   }
   odir = (dir == &route->next) ? &route->prev : &route->next;
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Sending BROKEN due to MQ going down\n");
-  send_broken (&route->next, &route->cid, GCP_get_id (odir->hop), my_identity);
+  send_broken (odir, &route->cid, GCP_get_id (odir->hop), my_identity);
   destroy_route (route);
 }
 

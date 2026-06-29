@@ -131,6 +131,8 @@ dht_get_id_handler (void *cls, struct GNUNET_TIME_Absolute exp,
                           put_path_length);
 
 
+  if (0 == put_path_length)
+    return;
   peer = GCP_get (&put_path[0].pred,
                   GNUNET_YES);
   LOG (GNUNET_ERROR_TYPE_DEBUG,

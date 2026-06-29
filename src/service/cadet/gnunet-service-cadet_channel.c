@@ -765,7 +765,6 @@ GCCH_channel_incoming_new (struct CadetTunnel *t,
   ch->out_of_order = GNUNET_NO;
   ch->max_pending_messages =
     (ch->nobuffer) ? 1 : 4; /* FIXME: 4!? Do not hardcode! */
-  GNUNET_STATISTICS_update (stats, "# channels", 1, GNUNET_NO);
 
   op = GNUNET_CONTAINER_multihashmap_get (open_ports, h_port);
   if (NULL == op)
@@ -1263,7 +1262,7 @@ GCCH_handle_channel_plaintext_data (
       if ((GNUNET_YES == ch->out_of_order) && (GNUNET_NO == ch->reliable))
       {
         /* possibly shift by more if we skipped messages */
-        uint64_t d = htonl (msg->mid.mid) - 1 - ntohl (ch->mid_recv.mid);
+        uint64_t d = ntohl (msg->mid.mid) - 1 - ntohl (ch->mid_recv.mid);
 
         if (d > 63)
           ch->mid_futures = 0;

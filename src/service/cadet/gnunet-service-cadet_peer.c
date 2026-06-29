@@ -995,7 +995,7 @@ GCP_attach_path (struct CadetPeer *cp,
   /* Consider maybe dropping other paths because of the new one */
   if ((GNUNET_CONTAINER_heap_get_size (cp->path_heap) >=
        2 * DESIRED_CONNECTIONS_PER_TUNNEL) &&
-      (NULL != cp->heap_cleanup_task))
+      (NULL == cp->heap_cleanup_task))
     cp->heap_cleanup_task = GNUNET_SCHEDULER_add_now (&path_heap_cleanup,
                                                       cp);
   return hn;

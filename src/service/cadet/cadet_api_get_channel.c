@@ -217,7 +217,8 @@ GNUNET_CADET_get_channel (const struct GNUNET_CONFIGURATION_Handle *cfg,
 {
   struct GNUNET_CADET_ChannelMonitor *cm;
 
-  if (NULL == callback)
+  if ((NULL == callback) ||
+      (NULL == peer))
   {
     GNUNET_break (0);
     return NULL;

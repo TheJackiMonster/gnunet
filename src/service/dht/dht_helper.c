@@ -129,7 +129,7 @@ GDS_helper_put_message_get_size (size_t *msize_out,
                               block_expiration_time,
                               trunc_peer,
                               put_path_in,
-                              put_path_len_in, bb
+                              put_path_len_in,
                               NULL, 0,    /* get_path */
                               my_identity);
   if (0 != failure_offset)
@@ -192,7 +192,7 @@ GDS_helper_put_message_get_size (size_t *msize_out,
     }
     /* compute maximum length of path we can keep */
     ppl = mlen / sizeof (struct GNUNET_DHT_PathElement);
-    GNUNET_assert (*put_path_len_out - ppl > 0);
+    GNUNET_assert (*put_path_len_out > ppl);
     *trunc_peer_out = put_path_out[*put_path_len_out - ppl - 1].pred;
     put_path_out = &put_path_out[*put_path_len_out - ppl];
     *put_path_len_out = ppl;
