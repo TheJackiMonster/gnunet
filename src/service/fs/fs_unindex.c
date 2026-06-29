@@ -499,7 +499,7 @@ process_kblock_for_unindex (void *cls,
     return;
   }
   GNUNET_assert (GNUNET_BLOCK_TYPE_FS_UBLOCK == type);
-  if (size < sizeof(struct UBlock))
+  if (size < sizeof(struct UBlock) + sizeof (struct GNUNET_CRYPTO_AeadMac))
   {
     GNUNET_break (0);
     goto get_next;

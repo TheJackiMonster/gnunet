@@ -73,10 +73,13 @@ GNUNET_FS_ublock_decrypt_ (const void *input,
   struct GNUNET_CRYPTO_AeadSecretKey skey;
   struct GNUNET_CRYPTO_AeadMac *mac;
 
+  if (input_len < sizeof *mac)
+    return;
   derive_ublock_encryption_key (&skey, &iv,
                                 label, ns);
-  mac = (struct GNUNET_CRYPTO_AeadMac*) (((char*) input) + input_len - sizeof *
-                                         mac);
+  mac = (struct GNUNET_CRYPTO_AeadMac*) (((char*) input)
+                                         + input_len
+                                         - sizeof *mac);
   GNUNET_CRYPTO_aead_decrypt (input_len - sizeof (*mac),
                               input,
                               0,
@@ -239,8 +242,8 @@ GNUNET_FS_publish_ublock_ (struct GNUNET_FS_Handle *h,
   {
     struct GNUNET_CRYPTO_AeadMac *mac;
     ub_enc = GNUNET_malloc (size);
-    mac = (struct GNUNET_CRYPTO_AeadMac*) (((char*) &ub_enc[1]) + size - sizeof
-                                           *mac);
+    mac = (struct GNUNET_CRYPTO_AeadMac*) (((char*) ub_enc) + size - sizeof *mac
+                                           );
     GNUNET_CRYPTO_aead_encrypt (ulen + slen + mdsize,
                                 (unsigned char*) &ub_plain[1],
                                 0,

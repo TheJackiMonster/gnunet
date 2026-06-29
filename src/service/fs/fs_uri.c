@@ -1465,10 +1465,9 @@ normalize_metadata (enum EXTRACTOR_MetaFormat format,
   if (format == EXTRACTOR_METAFORMAT_UTF8)
   {
     free_str = (uint8_t *) u8_check ((const uint8_t *) data, data_len);
-    if (free_str == NULL)
-      free_str = NULL;
-    else
+    if (free_str != NULL)
       format = EXTRACTOR_METAFORMAT_C_STRING;
+    free_str = NULL;
   }
   if (format == EXTRACTOR_METAFORMAT_C_STRING)
   {
@@ -1477,6 +1476,7 @@ normalize_metadata (enum EXTRACTOR_MetaFormat format,
                                          iconveh_escape_sequence);
     if (free_str == NULL)
       return NULL;
+    str_to_normalize = free_str;
   }
 
   normalized = u8_tolower (str_to_normalize,

@@ -252,7 +252,7 @@ encrypt_existing_match (struct GNUNET_FS_DownloadContext *dc,
   /* already got it! */
   prc.dc = dc;
   prc.data = enc;
-  prc.size = len;
+  prc.size = sizeof enc;
   prc.type = (0 == dr->depth) ? GNUNET_BLOCK_TYPE_FS_DBLOCK
              : GNUNET_BLOCK_TYPE_FS_IBLOCK;
   prc.query = chk->query;
@@ -444,7 +444,7 @@ try_match_block (struct GNUNET_FS_DownloadContext *dc,
 {
   struct GNUNET_FS_ProgressInfo pi;
   unsigned int i;
-  char enc[DBLOCK_SIZE];
+  char enc[DBLOCK_SIZE + sizeof (struct GNUNET_CRYPTO_AeadMac)];
   struct ContentHashKey chks[CHK_PER_INODE];
   struct ContentHashKey in_chk;
   struct GNUNET_CRYPTO_AeadSecretKey sk;
@@ -1035,7 +1035,6 @@ process_result_with_request (void *cls,
   struct GNUNET_DISK_FileHandle *fh = NULL;
   struct GNUNET_CRYPTO_AeadSecretKey skey;
   struct GNUNET_CRYPTO_AeadNonce iv;
-  char pt[prc->size - sizeof (struct GNUNET_CRYPTO_AeadMac)];
   struct GNUNET_FS_ProgressInfo pi;
   uint64_t off;
   size_t bs;
@@ -1051,239 +1050,250 @@ process_result_with_request (void *cls,
     dr->depth,
     (unsigned long long) dr->offset,
     (unsigned long long) GNUNET_ntohll (dc->uri->data.chk.file_length));
+  if (prc->size < sizeof (struct GNUNET_CRYPTO_AeadMac))
+  {
+    GNUNET_break (0);
+    dc->emsg = GNUNET_strdup (_ ("invalid message size"));
+    goto signal_error;
+  }
   bs = GNUNET_FS_tree_calculate_block_size (GNUNET_ntohll (
                                               dc->uri->data.chk.file_length),
                                             dr->offset,
                                             dr->depth);
-  if (prc->size != bs)
   {
-    GNUNET_asprintf (
-      &dc->emsg,
-      "Internal error or bogus download URI (expected %llu bytes at depth %u and offset %llu/%llu, got %llu bytes)",
-      (unsigned long long) bs,
-      dr->depth,
-      (unsigned long long) dr->offset,
-      (unsigned long long) GNUNET_ntohll (dc->uri->data.chk.file_length),
-      (unsigned long long) prc->size);
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "%s\n", dc->emsg);
-    while (NULL != dr->parent)
-    {
-      dr->state = BRS_ERROR;
-      dr = dr->parent;
-    }
-    dr->state = BRS_ERROR;
-    goto signal_error;
-  }
-
-  (void) GNUNET_CONTAINER_multihashmap_remove (dc->active, &prc->query, dr);
-  GNUNET_FS_hash_to_symmetric_key (&dr->chk.key, &skey, &iv);
-  if (GNUNET_OK !=
-      GNUNET_CRYPTO_aead_decrypt (prc->size,
-                                  prc->data,
-                                  0,
-                                  NULL,
-                                  &skey,
-                                  &iv,
-                                  prc->data + prc->size,
-                                  pt))
-  {
-    GNUNET_break (0);
-    dc->emsg = GNUNET_strdup (_ ("internal error decrypting content"));
-    goto signal_error;
-  }
-  off = compute_disk_offset (GNUNET_ntohll (dc->uri->data.chk.file_length),
-                             dr->offset,
-                             dr->depth);
-  /* save to disk */
-  if ((GNUNET_YES == prc->do_store) &&
-      ((NULL != dc->filename) || (is_recursive_download (dc))) &&
-      ((dr->depth == dc->treedepth) ||
-       (0 == (dc->options & GNUNET_FS_DOWNLOAD_NO_TEMPORARIES))))
-  {
-    fh = GNUNET_DISK_file_open (NULL != dc->filename ? dc->filename
-                                : dc->temp_filename,
-                                GNUNET_DISK_OPEN_READWRITE
-                                | GNUNET_DISK_OPEN_CREATE,
-                                GNUNET_DISK_PERM_USER_READ
-                                | GNUNET_DISK_PERM_USER_WRITE
-                                | GNUNET_DISK_PERM_GROUP_READ
-                                | GNUNET_DISK_PERM_OTHER_READ);
-    if (NULL == fh)
-    {
-      GNUNET_asprintf (&dc->emsg,
-                       _ ("Download failed: could not open file `%s': %s"),
-                       dc->filename,
-                       strerror (errno));
-      goto signal_error;
-    }
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Saving decrypted block to disk at offset %llu\n",
-                (unsigned long long) off);
-    if ((off != GNUNET_DISK_file_seek (fh, off, GNUNET_DISK_SEEK_SET)))
-    {
-      GNUNET_asprintf (&dc->emsg,
-                       _ ("Failed to seek to offset %llu in file `%s': %s"),
-                       (unsigned long long) off,
-                       dc->filename,
-                       strerror (errno));
-      goto signal_error;
-    }
-    if (prc->size != GNUNET_DISK_file_write (fh, pt, prc->size))
+    char pt[prc->size - sizeof (struct GNUNET_CRYPTO_AeadMac)];
+    if (sizeof pt != bs)
     {
       GNUNET_asprintf (
         &dc->emsg,
-        _ ("Failed to write block of %u bytes at offset %llu in file `%s': %s"),
-        (unsigned int) prc->size,
-        (unsigned long long) off,
-        dc->filename,
-        strerror (errno));
+        "Internal error or bogus download URI (expected %llu bytes at depth %u and offset %llu/%llu, got %llu bytes)",
+        (unsigned long long) bs,
+        dr->depth,
+        (unsigned long long) dr->offset,
+        (unsigned long long) GNUNET_ntohll (dc->uri->data.chk.file_length),
+        (unsigned long long) prc->size);
+      GNUNET_log (GNUNET_ERROR_TYPE_WARNING, "%s\n", dc->emsg);
+      while (NULL != dr->parent)
+      {
+        dr->state = BRS_ERROR;
+        dr = dr->parent;
+      }
+      dr->state = BRS_ERROR;
       goto signal_error;
     }
-    GNUNET_break (GNUNET_OK == GNUNET_DISK_file_close (fh));
-    fh = NULL;
-  }
 
-  if (0 == dr->depth)
-  {
-    /* DBLOCK, update progress and try recursion if applicable */
-    app = prc->size;
-    if (dr->offset < dc->offset)
+    (void) GNUNET_CONTAINER_multihashmap_remove (dc->active, &prc->query, dr);
+    GNUNET_FS_hash_to_symmetric_key (&dr->chk.key, &skey, &iv);
+    if (GNUNET_OK !=
+        GNUNET_CRYPTO_aead_decrypt (prc->size,
+                                    prc->data,
+                                    0,
+                                    NULL,
+                                    &skey,
+                                    &iv,
+                                    prc->data + prc->size,
+                                    pt))
     {
-      /* starting offset begins in the middle of pt,
-       * do not count first bytes as progress */
-      GNUNET_assert (app > (dc->offset - dr->offset));
-      app -= (dc->offset - dr->offset);
+      GNUNET_break (0);
+      dc->emsg = GNUNET_strdup (_ ("internal error decrypting content"));
+      goto signal_error;
     }
-    if (dr->offset + prc->size > dc->offset + dc->length)
+    off = compute_disk_offset (GNUNET_ntohll (dc->uri->data.chk.file_length),
+                               dr->offset,
+                               dr->depth);
+    /* save to disk */
+    if ((GNUNET_YES == prc->do_store) &&
+        ((NULL != dc->filename) || (is_recursive_download (dc))) &&
+        ((dr->depth == dc->treedepth) ||
+         (0 == (dc->options & GNUNET_FS_DOWNLOAD_NO_TEMPORARIES))))
     {
-      /* end of block is after relevant range,
-      * do not count last bytes as progress */
-      GNUNET_assert (app >
-                     (dr->offset + prc->size) - (dc->offset + dc->length));
-      app -= (dr->offset + prc->size) - (dc->offset + dc->length);
+      fh = GNUNET_DISK_file_open (NULL != dc->filename ? dc->filename
+                                : dc->temp_filename,
+                                  GNUNET_DISK_OPEN_READWRITE
+                                  | GNUNET_DISK_OPEN_CREATE,
+                                  GNUNET_DISK_PERM_USER_READ
+                                  | GNUNET_DISK_PERM_USER_WRITE
+                                  | GNUNET_DISK_PERM_GROUP_READ
+                                  | GNUNET_DISK_PERM_OTHER_READ);
+      if (NULL == fh)
+      {
+        GNUNET_asprintf (&dc->emsg,
+                         _ ("Download failed: could not open file `%s': %s"),
+                         dc->filename,
+                         strerror (errno));
+        goto signal_error;
+      }
+      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                  "Saving decrypted block to disk at offset %llu\n",
+                  (unsigned long long) off);
+      if ((off != GNUNET_DISK_file_seek (fh, off, GNUNET_DISK_SEEK_SET)))
+      {
+        GNUNET_asprintf (&dc->emsg,
+                         _ ("Failed to seek to offset %llu in file `%s': %s"),
+                         (unsigned long long) off,
+                         dc->filename,
+                         strerror (errno));
+        goto signal_error;
+      }
+      if (prc->size != GNUNET_DISK_file_write (fh, pt, prc->size))
+      {
+        GNUNET_asprintf (
+          &dc->emsg,
+          _ (
+            "Failed to write block of %u bytes at offset %llu in file `%s': %s")
+          ,
+          (unsigned int) prc->size,
+          (unsigned long long) off,
+          dc->filename,
+          strerror (errno));
+        goto signal_error;
+      }
+      GNUNET_break (GNUNET_OK == GNUNET_DISK_file_close (fh));
+      fh = NULL;
     }
-    dc->completed += app;
 
-    /* do recursive download if option is set and either meta data
-     * says it is a directory or if no meta data is given AND filename
-     * ends in '.gnd' (top-level case) */
-    if (is_recursive_download (dc))
-      GNUNET_FS_directory_list_contents (prc->size,
-                                         pt,
-                                         off,
-                                         &trigger_recursive_download,
-                                         dc);
-  }
-  GNUNET_assert (dc->completed <= dc->length);
-  dr->state = BRS_DOWNLOAD_DOWN;
-  pi.status = GNUNET_FS_STATUS_DOWNLOAD_PROGRESS;
-  pi.value.download.specifics.progress.data = pt;
-  pi.value.download.specifics.progress.offset = dr->offset;
-  pi.value.download.specifics.progress.data_len = prc->size;
-  pi.value.download.specifics.progress.depth = dr->depth;
-  pi.value.download.specifics.progress.respect_offered = prc->respect_offered;
-  pi.value.download.specifics.progress.num_transmissions =
-    prc->num_transmissions;
-  if (prc->last_transmission.abs_value_us !=
-      GNUNET_TIME_UNIT_FOREVER_ABS.abs_value_us)
-    pi.value.download.specifics.progress.block_download_duration =
-      GNUNET_TIME_absolute_get_duration (prc->last_transmission);
-  else
-    pi.value.download.specifics.progress.block_download_duration =
-      GNUNET_TIME_UNIT_ZERO; /* found locally */
-  GNUNET_FS_download_make_status_ (&pi, dc);
-  if (0 == dr->depth)
-    propagate_up (dr);
-
-  if (dc->completed == dc->length)
-  {
-    /* download completed, signal */
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Download completed, truncating file to desired length %llu\n",
-                (unsigned long long) GNUNET_ntohll (
-                  dc->uri->data.chk.file_length));
-    /* truncate file to size (since we store IBlocks at the end) */
-    if (NULL != dc->filename)
+    if (0 == dr->depth)
     {
-      if (0 != truncate (dc->filename,
-                         GNUNET_ntohll (dc->uri->data.chk.file_length)))
-        GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_WARNING,
-                                  "truncate",
-                                  dc->filename);
+      /* DBLOCK, update progress and try recursion if applicable */
+      app = prc->size;
+      if (dr->offset < dc->offset)
+      {
+        /* starting offset begins in the middle of pt,
+         * do not count first bytes as progress */
+        GNUNET_assert (app > (dc->offset - dr->offset));
+        app -= (dc->offset - dr->offset);
+      }
+      if (dr->offset + prc->size > dc->offset + dc->length)
+      {
+        /* end of block is after relevant range,
+        * do not count last bytes as progress */
+        GNUNET_assert (app >
+                       (dr->offset + prc->size) - (dc->offset + dc->length));
+        app -= (dr->offset + prc->size) - (dc->offset + dc->length);
+      }
+      dc->completed += app;
+
+      /* do recursive download if option is set and either meta data
+       * says it is a directory or if no meta data is given AND filename
+       * ends in '.gnd' (top-level case) */
+      if (is_recursive_download (dc))
+        GNUNET_FS_directory_list_contents (prc->size,
+                                           pt,
+                                           off,
+                                           &trigger_recursive_download,
+                                           dc);
     }
-    GNUNET_assert (0 == dr->depth);
-    check_completed (dc);
-  }
-  if (0 == dr->depth)
-  {
-    /* bottom of the tree, no child downloads possible, just sync */
+    GNUNET_assert (dc->completed <= dc->length);
+    dr->state = BRS_DOWNLOAD_DOWN;
+    pi.status = GNUNET_FS_STATUS_DOWNLOAD_PROGRESS;
+    pi.value.download.specifics.progress.data = pt;
+    pi.value.download.specifics.progress.offset = dr->offset;
+    pi.value.download.specifics.progress.data_len = prc->size;
+    pi.value.download.specifics.progress.depth = dr->depth;
+    pi.value.download.specifics.progress.respect_offered = prc->respect_offered;
+    pi.value.download.specifics.progress.num_transmissions =
+      prc->num_transmissions;
+    if (prc->last_transmission.abs_value_us !=
+        GNUNET_TIME_UNIT_FOREVER_ABS.abs_value_us)
+      pi.value.download.specifics.progress.block_download_duration =
+        GNUNET_TIME_absolute_get_duration (prc->last_transmission);
+    else
+      pi.value.download.specifics.progress.block_download_duration =
+        GNUNET_TIME_UNIT_ZERO; /* found locally */
+    GNUNET_FS_download_make_status_ (&pi, dc);
+    if (0 == dr->depth)
+      propagate_up (dr);
+
+    if (dc->completed == dc->length)
+    {
+      /* download completed, signal */
+      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                  "Download completed, truncating file to desired length %llu\n",
+                  (unsigned long long) GNUNET_ntohll (
+                    dc->uri->data.chk.file_length));
+      /* truncate file to size (since we store IBlocks at the end) */
+      if (NULL != dc->filename)
+      {
+        if (0 != truncate (dc->filename,
+                           GNUNET_ntohll (dc->uri->data.chk.file_length)))
+          GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_WARNING,
+                                    "truncate",
+                                    dc->filename);
+      }
+      GNUNET_assert (0 == dr->depth);
+      check_completed (dc);
+    }
+    if (0 == dr->depth)
+    {
+      /* bottom of the tree, no child downloads possible, just sync */
+      GNUNET_FS_download_sync_ (dc);
+      return GNUNET_YES;
+    }
+
+    GNUNET_log (
+      GNUNET_ERROR_TYPE_DEBUG,
+      "Triggering downloads of children (this block was at depth %u and offset %llu)\n",
+      dr->depth,
+      (unsigned long long) dr->offset);
+    GNUNET_assert (0 == (prc->size % sizeof(struct ContentHashKey)));
+    chkarr = (struct ContentHashKey *) pt;
+    for (i = dr->num_children - 1; i >= 0; i--)
+    {
+      drc = dr->children[i];
+      switch (drc->state)
+      {
+      case BRS_INIT:
+        if ((drc->chk_idx + 1) * sizeof(struct ContentHashKey) > prc->size)
+        {
+          /* 'chkarr' does not have enough space for this chk_idx;
+             internal error! */
+          GNUNET_break (0);
+          GNUNET_assert (0);
+          dc->emsg = GNUNET_strdup (_ ("internal error decoding tree"));
+          goto signal_error;
+        }
+        drc->chk = chkarr[drc->chk_idx];
+        drc->state = BRS_CHK_SET;
+        if (GNUNET_YES == dc->issue_requests)
+          schedule_block_download (dc, drc);
+        break;
+
+      case BRS_RECONSTRUCT_DOWN:
+        GNUNET_assert (0);
+        break;
+
+      case BRS_RECONSTRUCT_META_UP:
+        GNUNET_assert (0);
+        break;
+
+      case BRS_RECONSTRUCT_UP:
+        GNUNET_assert (0);
+        break;
+
+      case BRS_CHK_SET:
+        GNUNET_assert (0);
+        break;
+
+      case BRS_DOWNLOAD_DOWN:
+        GNUNET_assert (0);
+        break;
+
+      case BRS_DOWNLOAD_UP:
+        GNUNET_assert (0);
+        break;
+
+      case BRS_ERROR:
+        GNUNET_assert (0);
+        break;
+
+      default:
+        GNUNET_assert (0);
+        break;
+      }
+    }
     GNUNET_FS_download_sync_ (dc);
     return GNUNET_YES;
   }
-
-  GNUNET_log (
-    GNUNET_ERROR_TYPE_DEBUG,
-    "Triggering downloads of children (this block was at depth %u and offset %llu)\n",
-    dr->depth,
-    (unsigned long long) dr->offset);
-  GNUNET_assert (0 == (prc->size % sizeof(struct ContentHashKey)));
-  chkarr = (struct ContentHashKey *) pt;
-  for (i = dr->num_children - 1; i >= 0; i--)
-  {
-    drc = dr->children[i];
-    switch (drc->state)
-    {
-    case BRS_INIT:
-      if ((drc->chk_idx + 1) * sizeof(struct ContentHashKey) > prc->size)
-      {
-        /* 'chkarr' does not have enough space for this chk_idx;
-           internal error! */
-        GNUNET_break (0);
-        GNUNET_assert (0);
-        dc->emsg = GNUNET_strdup (_ ("internal error decoding tree"));
-        goto signal_error;
-      }
-      drc->chk = chkarr[drc->chk_idx];
-      drc->state = BRS_CHK_SET;
-      if (GNUNET_YES == dc->issue_requests)
-        schedule_block_download (dc, drc);
-      break;
-
-    case BRS_RECONSTRUCT_DOWN:
-      GNUNET_assert (0);
-      break;
-
-    case BRS_RECONSTRUCT_META_UP:
-      GNUNET_assert (0);
-      break;
-
-    case BRS_RECONSTRUCT_UP:
-      GNUNET_assert (0);
-      break;
-
-    case BRS_CHK_SET:
-      GNUNET_assert (0);
-      break;
-
-    case BRS_DOWNLOAD_DOWN:
-      GNUNET_assert (0);
-      break;
-
-    case BRS_DOWNLOAD_UP:
-      GNUNET_assert (0);
-      break;
-
-    case BRS_ERROR:
-      GNUNET_assert (0);
-      break;
-
-    default:
-      GNUNET_assert (0);
-      break;
-    }
-  }
-  GNUNET_FS_download_sync_ (dc);
-  return GNUNET_YES;
 
 signal_error:
   if (NULL != fh)

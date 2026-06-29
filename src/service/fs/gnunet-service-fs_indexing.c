@@ -265,7 +265,7 @@ GNUNET_FS_handle_on_demand_block (const struct GNUNET_HashCode *key,
   struct GNUNET_HashCode query;
   ssize_t nsize;
   char ndata[DBLOCK_SIZE];
-  char edata[DBLOCK_SIZE];
+  char edata[DBLOCK_SIZE + sizeof (struct GNUNET_CRYPTO_AeadMac)];
   const char *fn;
   struct GNUNET_DISK_FileHandle *fh;
   uint64_t off;
