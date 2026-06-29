@@ -338,7 +338,11 @@ GNUNET_CRYPTO_blinded_key_signature_verify_ (uint32_t purpose,
                                              pub)
 {
   /* check type matching of 'sig' and 'pub' */
-  GNUNET_assert (ntohl (pub->type) == ntohl (sig->type));
+  if (ntohl (pub->type) != ntohl (sig->type))
+  {
+    GNUNET_break_op (0);
+    return GNUNET_SYSERR;
+  }
   switch (ntohl (pub->type))
   {
   case GNUNET_PUBLIC_KEY_TYPE_ECDSA:
