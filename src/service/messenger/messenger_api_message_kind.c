@@ -109,7 +109,7 @@ create_message_key (const struct GNUNET_CRYPTO_BlindablePrivateKey *key,
   GNUNET_assert (GNUNET_OK == GNUNET_CRYPTO_blindable_key_get_public (
                    key, &(message->body.key.key)));
 
-  GNUNET_memcpy (&(message->body.join.hpke_key), hpke_key,
+  GNUNET_memcpy (&(message->body.key.hpke_key), hpke_key,
                  sizeof (message->body.key.hpke_key));
 
   return message;

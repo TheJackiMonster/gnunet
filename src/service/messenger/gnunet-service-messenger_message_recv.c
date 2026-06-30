@@ -172,7 +172,7 @@ recv_message_peer (struct GNUNET_MESSENGER_SrvRoom *room,
     if (! tunnel->peer_message)
       tunnel->peer_message = GNUNET_new (struct GNUNET_HashCode);
 
-    GNUNET_memcpy (tunnel->peer_message, &hash, sizeof(hash));
+    GNUNET_memcpy (tunnel->peer_message, hash, sizeof(struct GNUNET_HashCode));
   }
 
   update_to_list_tunnels (&(room->basement), &(message->body.peer.peer), hash);

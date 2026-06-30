@@ -1,6 +1,6 @@
 /*
    This file is part of GNUnet.
-   Copyright (C) 2023--2024 GNUnet e.V.
+   Copyright (C) 2023--2024, 2026 GNUnet e.V.
 
    GNUnet is free software: you can redistribute it and/or modify it
    under the terms of the GNU Affero General Public License as published
@@ -76,7 +76,9 @@ enqueue_to_messages (struct GNUNET_MESSENGER_QueueMessages *messages,
   struct GNUNET_MESSENGER_QueueMessage *element;
   enum GNUNET_MESSENGER_MessageKind kind;
 
-  GNUNET_assert ((messages) && (sender) && (transcript_key) && (message));
+  GNUNET_assert (
+    (messages) && (sender) && (transcript_key) && (epoch) &&
+    (message));
 
   element = GNUNET_new (struct GNUNET_MESSENGER_QueueMessage);
   if (! element)
@@ -91,15 +93,6 @@ enqueue_to_messages (struct GNUNET_MESSENGER_QueueMessages *messages,
   GNUNET_memcpy (&(element->transcript_key), transcript_key,
                  sizeof (element->transcript_key));
   GNUNET_memcpy (&(element->epoch), epoch, sizeof (element->epoch));
-
-  if (! element->message)
-  {
-    if (element->transcript)
-      destroy_message (element->transcript);
-
-    GNUNET_free (element);
-    return;
-  }
 
   if (GNUNET_MESSENGER_KIND_JOIN == kind)
     GNUNET_CONTAINER_DLL_insert (messages->head, messages->tail, element);

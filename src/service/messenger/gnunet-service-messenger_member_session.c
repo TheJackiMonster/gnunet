@@ -731,14 +731,17 @@ load_member_session (struct GNUNET_MESSENGER_Member *member,
                                                             "key", &key_data))
       goto destroy_config;
 
-    key_result = GNUNET_CRYPTO_blindable_public_key_from_string (key_data, &key)
-    ;
+    key_result = GNUNET_CRYPTO_blindable_public_key_from_string (key_data,
+                                                                 &key);
     GNUNET_free (key_data);
 
     if (GNUNET_OK != key_result)
       goto destroy_config;
 
     session = create_member_session (member, &key);
+
+    if (! session)
+      goto destroy_config;
 
     if (GNUNET_OK == GNUNET_CONFIGURATION_get_value_number (cfg, "session",
                                                             "start",

@@ -1,6 +1,6 @@
 /*
    This file is part of GNUnet.
-   Copyright (C) 2023--2025 GNUnet e.V.
+   Copyright (C) 2023--2026 GNUnet e.V.
 
    GNUnet is free software: you can redistribute it and/or modify it
    under the terms of the GNU Affero General Public License as published
@@ -338,6 +338,7 @@ get_store_peer_of (struct GNUNET_MESSENGER_PeerStore *store,
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Verification of message with peer identity failed!\n");
+    return NULL;
   }
 
   {
@@ -349,7 +350,6 @@ get_store_peer_of (struct GNUNET_MESSENGER_PeerStore *store,
       GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                   "Initialization of entry in peer store failed: %s\n",
                   GNUNET_sh2s (&peer_id));
-
       return NULL;
     }
 

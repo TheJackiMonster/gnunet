@@ -1,6 +1,6 @@
 /*
    This file is part of GNUnet.
-   Copyright (C) 2021--2025 GNUnet e.V.
+   Copyright (C) 2021--2026 GNUnet e.V.
 
    GNUnet is free software: you can redistribute it and/or modify it
    under the terms of the GNU Affero General Public License as published
@@ -104,7 +104,7 @@ load_operation (struct GNUNET_MESSENGER_OperationStore *store,
 
   {
     unsigned long long type_number;
-    if (GNUNET_OK != GNUNET_CONFIGURATION_get_value_number (cfg, "operation",
+    if (GNUNET_OK == GNUNET_CONFIGURATION_get_value_number (cfg, "operation",
                                                             "type", &type_number
                                                             ))
       switch (type_number)

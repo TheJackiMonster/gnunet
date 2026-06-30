@@ -601,21 +601,21 @@ callback_srv_room_sign_result (void *cls,
                        signature->envelope,
                        &(signature->hash));
 
-  if (GNUNET_YES != GNUNET_CONTAINER_multihashmap_remove (signature->room->
+  if (GNUNET_YES == GNUNET_CONTAINER_multihashmap_remove (signature->room->
                                                           signatures,
                                                           &(signature->hash),
                                                           signature))
   {
-    signature->message = NULL;
-    signature->envelope = NULL;
-
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                "Signature operation could not be removed: %s\n",
-                GNUNET_h2s (&(signature->hash)));
+    GNUNET_free (signature);
     return;
   }
 
-  GNUNET_free (signature);
+  GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+              "Signature operation could not be removed: %s\n",
+              GNUNET_h2s (&(signature->hash)));
+
+  signature->message = NULL;
+  signature->envelope = NULL;
 }
 
 

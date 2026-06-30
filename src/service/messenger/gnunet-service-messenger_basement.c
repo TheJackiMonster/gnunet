@@ -1,6 +1,6 @@
 /*
    This file is part of GNUnet.
-   Copyright (C) 2020--2024 GNUnet e.V.
+   Copyright (C) 2020--2024, 2026 GNUnet e.V.
 
    GNUnet is free software: you can redistribute it and/or modify it
    under the terms of the GNU Affero General Public License as published
@@ -47,6 +47,9 @@ should_connect_tunnel_to (size_t count,
                           size_t src,
                           size_t dst)
 {
+  if (count <= 0)
+    return GNUNET_NO;
+
   if ((src + 1) % count == dst % count)
     return GNUNET_YES;
 

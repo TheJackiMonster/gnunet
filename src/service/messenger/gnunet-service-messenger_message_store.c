@@ -1,6 +1,6 @@
 /*
    This file is part of GNUnet.
-   Copyright (C) 2020--2025 GNUnet e.V.
+   Copyright (C) 2020--2026 GNUnet e.V.
 
    GNUnet is free software: you can redistribute it and/or modify it
    under the terms of the GNU Affero General Public License as published
@@ -1234,6 +1234,8 @@ clear_entry:
     store->rewrite_entries = GNUNET_YES;
 
 clear_memory:
+  GNUNET_CONTAINER_multihashmap_get_multiple (store->messages, hash,
+                                              iterate_destroy_messages, NULL);
   GNUNET_CONTAINER_multihashmap_remove_all (store->messages, hash);
   return GNUNET_OK;
 }
