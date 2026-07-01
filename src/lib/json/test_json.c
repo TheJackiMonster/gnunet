@@ -225,6 +225,47 @@ test_boolean ()
 }
 
 
+static int
+test_pack_conditional ()
+{
+  json_t *j_true;
+  json_t *j_false;
+  json_t *ref_true;
+  json_t *ref_false;
+  bool never_eval_ran = false;
+
+  /* When the condition is true, the field is packed as usual. */
+  j_true = GNUNET_JSON_PACK (
+    GNUNET_JSON_pack_string ("always", "x"),
+    GNUNET_JSON_pack_conditional (true,
+                                  GNUNET_JSON_pack_string ("cond", "y")));
+  ref_true = GNUNET_JSON_PACK (
+    GNUNET_JSON_pack_string ("always", "x"),
+    GNUNET_JSON_pack_string ("cond", "y"));
+  GNUNET_assert (1 == json_equal (j_true, ref_true));
+
+  /* When the condition is false, the field is omitted entirely
+     (not present, not even as JSON null) and @a packer is NOT evaluated. */
+  j_false = GNUNET_JSON_PACK (
+    GNUNET_JSON_pack_string ("always", "x"),
+    GNUNET_JSON_pack_conditional (false,
+                                  GNUNET_JSON_pack_string (
+                                    "cond",
+                                    (never_eval_ran = true, "y"))));
+  ref_false = GNUNET_JSON_PACK (
+    GNUNET_JSON_pack_string ("always", "x"));
+  GNUNET_assert (false == never_eval_ran);
+  GNUNET_assert (NULL == json_object_get (j_false, "cond"));
+  GNUNET_assert (1 == json_equal (j_false, ref_false));
+
+  json_decref (j_true);
+  json_decref (j_false);
+  json_decref (ref_true);
+  json_decref (ref_false);
+  return 0;
+}
+
+
 int
 main (int argc, const char *const argv[])
 {
@@ -238,6 +279,8 @@ main (int argc, const char *const argv[])
   if (0 != test_rsa ())
     return 1;
   if (0 != test_boolean ())
+    return 1;
+  if (0 != test_pack_conditional ())
     return 1;
   /* FIXME: test EdDSA signature conversion... */
   return 0;

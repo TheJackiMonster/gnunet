@@ -742,6 +742,33 @@ GNUNET_JSON_pack_allow_null (struct GNUNET_JSON_PackSpec in);
 
 
 /**
+ * Conditionally pack a JSON field.
+ *
+ * If @a cond is true, the field is packed according to @a packer.  If @a cond
+ * is false, the field is omitted from the generated JSON object entirely; it is
+ * not even serialized as @c null (the resulting object is identical to one that
+ * never mentioned the field).
+ *
+ * Use:
+ * @code
+ * GNUNET_JSON_pack_conditional (is_present,
+ *                               GNUNET_JSON_pack_string ("foo", foo))
+ * @endcode
+ *
+ * @a packer is evaluated only when @a cond is true.
+ *
+ * @param cond condition determining whether to include the field
+ * @param packer packer instruction to use when @a cond is true
+ * @return json pack specification
+ */
+#define GNUNET_JSON_pack_conditional(cond,packer) \
+        ((cond)                                   \
+         ? (packer)                               \
+         : GNUNET_JSON_pack_allow_null (          \
+           GNUNET_JSON_pack_string ("dummy", NULL)))
+
+
+/**
  * Generate packer instruction for a JSON field of type
  * bool.
  *
