@@ -659,6 +659,12 @@ save_message_store (struct GNUNET_MESSENGER_MessageStore *store)
 
   GNUNET_assert (store);
 
+  if (store->writing_task)
+  {
+    GNUNET_SCHEDULER_cancel (store->writing_task);
+    store->writing_task = NULL;
+  }
+
   if (! store->directory)
     return;
 
