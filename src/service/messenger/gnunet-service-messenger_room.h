@@ -47,6 +47,9 @@
 #define GNUNET_MESSENGER_IDLE_DELAY GNUNET_TIME_relative_multiply \
           (GNUNET_TIME_relative_get_second_ (), 5)
 
+#define GNUNET_MESSENGER_SAVE_DELAY GNUNET_TIME_relative_multiply \
+          (GNUNET_TIME_relative_get_second_ (), 2)
+
 #define GNUNET_MESSENGER_REQUEST_DELAY GNUNET_TIME_relative_multiply \
           (GNUNET_TIME_relative_get_minute_ (), 5)
 
@@ -104,7 +107,8 @@ struct GNUNET_MESSENGER_SrvRoom
   struct GNUNET_HashCode *peer_message;
 
   struct GNUNET_MESSENGER_ListMessages handling;
-  struct GNUNET_SCHEDULER_Task *idle;
+  struct GNUNET_SCHEDULER_Task *idle_task;
+  struct GNUNET_SCHEDULER_Task *save_task;
 };
 
 /**

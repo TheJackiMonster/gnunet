@@ -104,12 +104,13 @@ create_srv_room (struct GNUNET_MESSENGER_SrvHandle *handle,
   room->peer_message = NULL;
 
   init_list_messages (&(room->handling));
-  room->idle = NULL;
+  room->idle_task = NULL;
+  room->save_task = NULL;
 
   if (room->service->dir)
     load_srv_room (room);
 
-  room->idle = GNUNET_SCHEDULER_add_with_priority (
+  room->idle_task = GNUNET_SCHEDULER_add_with_priority (
     GNUNET_SCHEDULER_PRIORITY_IDLE, idle_request_room_messages, room);
 
   return room;
@@ -169,10 +170,16 @@ destroy_srv_room (struct GNUNET_MESSENGER_SrvRoom *room,
 {
   GNUNET_assert (room);
 
-  if (room->idle)
+  if (room->save_task)
   {
-    GNUNET_SCHEDULER_cancel (room->idle);
-    room->idle = NULL;
+    GNUNET_SCHEDULER_cancel (room->save_task);
+    room->save_task = NULL;
+  }
+
+  if (room->idle_task)
+  {
+    GNUNET_SCHEDULER_cancel (room->idle_task);
+    room->idle_task = NULL;
   }
 
   close_srv_room (room);
@@ -1162,7 +1169,7 @@ idle_request_room_messages (void *cls)
   GNUNET_assert (cls);
 
   room = cls;
-  room->idle = NULL;
+  room->idle_task = NULL;
 
   operation_store = get_srv_room_operation_store (room);
   hash = get_message_state_merge_hash (&(room->state));
@@ -1176,7 +1183,7 @@ idle_request_room_messages (void *cls)
       GNUNET_MESSENGER_OP_MERGE,
       GNUNET_MESSENGER_MERGE_DELAY);
 
-  room->idle = GNUNET_SCHEDULER_add_delayed_with_priority (
+  room->idle_task = GNUNET_SCHEDULER_add_delayed_with_priority (
     GNUNET_MESSENGER_IDLE_DELAY,
     GNUNET_SCHEDULER_PRIORITY_IDLE,
     idle_request_room_messages,
@@ -1408,6 +1415,20 @@ finish_handling:
 }
 
 
+static void
+autosave_room_messages (void *cls)
+{
+  struct GNUNET_MESSENGER_SrvRoom *room;
+
+  GNUNET_assert (cls);
+
+  room = cls;
+  room->save_task = NULL;
+
+  save_srv_room (room);
+}
+
+
 enum GNUNET_GenericReturnValue
 update_room_message (struct GNUNET_MESSENGER_SrvRoom *room,
                      struct GNUNET_MESSENGER_Message *message,
@@ -1483,6 +1504,12 @@ update_room_message (struct GNUNET_MESSENGER_SrvRoom *room,
                                                              &(message->header.
                                                                previous)))
     cancel_store_operation (operation_store, &(message->header.previous));
+
+  if (! room->save_task)
+    room->save_task = GNUNET_SCHEDULER_add_delayed_with_priority (
+      GNUNET_MESSENGER_SAVE_DELAY,
+      GNUNET_SCHEDULER_PRIORITY_IDLE,
+      autosave_room_messages, room);
 
   return GNUNET_YES;
 }
@@ -1740,6 +1767,9 @@ load_srv_room (struct GNUNET_MESSENGER_SrvRoom *room)
 
   get_room_data_subdir (room, &room_dir);
 
+  if (! room_dir)
+    return;
+
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Load room from directory: %s\n",
               room_dir);
 
@@ -1778,7 +1808,16 @@ save_srv_room (struct GNUNET_MESSENGER_SrvRoom *room)
 
   GNUNET_assert (room);
 
+  if (room->save_task)
+  {
+    GNUNET_SCHEDULER_cancel (room->save_task);
+    room->save_task = NULL;
+  }
+
   get_room_data_subdir (room, &room_dir);
+
+  if (! room_dir)
+    return;
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Save room to directory: %s\n",
               room_dir);
