@@ -502,6 +502,11 @@ iterate_save_epochs (void *cls,
   save = cls;
   epoch = value;
 
+  if (GNUNET_YES == GNUNET_CONTAINER_multihashmap_contains (save->store->
+                                                            discourses,
+                                                            key))
+    return GNUNET_YES;
+
   if ((save_message_store_attribute_failed (save->storage, (*key))) ||
       (save_message_store_attribute_failed (save->storage, (*epoch))))
     return GNUNET_NO;
@@ -1310,9 +1315,10 @@ cleanup_store_discourse_messages_before (struct GNUNET_MESSENGER_MessageStore *
   {
     struct GNUNET_MESSENGER_ListMessage *element;
     for (element = list.head; element; element = element->next)
-      GNUNET_CONTAINER_multihashmap_remove_all (
-        store->discourses,
-        &(element->hash));
+      if (0 < GNUNET_CONTAINER_multihashmap_remove_all (store->discourses,
+                                                        &(element->hash)))
+        GNUNET_CONTAINER_multihashmap_remove_all (
+          store->epochs, &(element->hash));
   }
 
   clear_list_messages (&list);
