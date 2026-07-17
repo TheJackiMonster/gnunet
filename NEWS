@@ -9,6 +9,7 @@ v0.28.0:
     - Deprecate xsalsa20poly1305 and AES-CTR APIs.
     - Deprecate ECDSA crypto (was non-standard Curve25519 Frankenstein) and converted services to use EdDSA, where applicable
   - gnsrecord: New Seal/Open API for safer use
+  - pq: add GNUNET_JSON_pack_conditional
 
 v0.27.0:
   - util: Removed GNUNET_CRYPTO_symmetric_derive_iv API
