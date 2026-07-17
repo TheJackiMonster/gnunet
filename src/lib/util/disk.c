@@ -58,7 +58,7 @@
 #ifndef S_ISLNK
 #define _IFMT 0170000 /* type of file */
 #define _IFLNK 0120000 /* symbolic link */
-#define S_ISLNK(m) (((m)&_IFMT) == _IFLNK)
+#define S_ISLNK(m) (((m) & _IFMT) == _IFLNK)
 #endif
 
 
@@ -380,7 +380,7 @@ GNUNET_DISK_file_backup (const char *fil)
   target = GNUNET_malloc (slen);
   num = 0;
 
-#if HAVE_RENAMEAT2
+#if HAVE_RENAMEAT2 && defined(RENAME_EXCHANGE)
   {
     int fd;
 
