@@ -93,6 +93,9 @@
                 pkgs.syft
                 pkgs.ngtcp2
                 pkgs.nghttp3
+                pkgs.bear
+                pkgs.fd
+                pkgs.gdb
               ];
 
               shellHook = ''

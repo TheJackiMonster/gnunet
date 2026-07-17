@@ -28,6 +28,7 @@
 #include "gnunet_common.h"
 #include <gcrypt.h>
 #include <sodium.h>
+#include <sodium/crypto_sign_ed25519.h>
 #include "gnunet_util_lib.h"
 #include "benchmark.h"
 #include "sodium/crypto_scalarmult.h"
