@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: gnunet 0.9.5a\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-03-19 08:00+0100\n"
+"POT-Creation-Date: 2026-07-17 10:11+0200\n"
 "PO-Revision-Date: 2013-02-23 17:50+0100\n"
 "Last-Translator: Miguel Ángel Arruga Vivas <rosen644835@gmail.com>\n"
 "Language-Team: Spanish <es@li.org>\n"
@@ -1131,7 +1131,7 @@ msgstr "Desindexa un fichero previamente indexado con «gnunet-publish»."
 msgid "`%s' is not a valid DNS domain name\n"
 msgstr "«%s» no es una dirección IP válida.\n"
 
-#: src/cli/gns/gnunet-gns.c:280 src/lib/util/dnsparser.c:273
+#: src/cli/gns/gnunet-gns.c:280 src/lib/util/dnsparser.c:291
 #, c-format
 msgid "Failed to convert DNS IDNA name `%s' to UTF-8: %s\n"
 msgstr ""
@@ -1243,7 +1243,7 @@ msgid ""
 msgstr ""
 
 #: src/cli/identity/gnunet-identity.c:583
-msgid "generate an EdDSA identity. (use together with -C) EXPERIMENTAL"
+msgid "generate an ECDSA identity. (use together with -C) (DEPRECATED)"
 msgstr ""
 
 #: src/cli/identity/gnunet-identity.c:587
@@ -1668,16 +1668,16 @@ msgstr ""
 #: src/cli/namestore/gnunet-zoneimport.c:514
 #: src/cli/namestore/gnunet-zoneimport.c:1548
 #: src/service/gns/gnunet-service-gns_resolver.c:1022
-#: src/service/gns/gnunet-service-gns_resolver.c:1920
+#: src/service/gns/gnunet-service-gns_resolver.c:1919
 #, c-format
 msgid "Name `%s' cannot be converted to IDNA."
 msgstr ""
 
-#: src/cli/namestore/gnunet-zoneimport.c:2128
+#: src/cli/namestore/gnunet-zoneimport.c:2127
 msgid "size to use for the main hash map"
 msgstr ""
 
-#: src/cli/namestore/gnunet-zoneimport.c:2134
+#: src/cli/namestore/gnunet-zoneimport.c:2133
 msgid "minimum expiration time we assume for imported records"
 msgstr ""
 
@@ -2168,19 +2168,19 @@ msgstr "Se produjo un fallo al borrar el fichero de configuración %s\n"
 msgid "Failed to parse configuration, exiting ...\n"
 msgstr "Se produjo un fallo al borrar el fichero de configuración %s\n"
 
-#: src/cli/util/gnunet-config.c:254 src/lib/util/program.c:294
-#: src/lib/util/program.c:321
+#: src/cli/util/gnunet-config.c:254 src/lib/util/program.c:293
+#: src/lib/util/program.c:320
 #, fuzzy, c-format
 msgid "Unreadable configuration file `%s', exiting ...\n"
 msgstr "Se produjo un fallo al borrar el fichero de configuración %s\n"
 
 #: src/cli/util/gnunet-config.c:268 src/cli/util/gnunet-config.c:283
-#: src/lib/util/program.c:306
+#: src/lib/util/program.c:305
 #, fuzzy, c-format
 msgid "Malformed configuration file `%s', exiting ...\n"
 msgstr "Se produjo un fallo al borrar el fichero de configuración %s\n"
 
-#: src/cli/util/gnunet-crypto-tvg.c:1585
+#: src/cli/util/gnunet-crypto-tvg.c:1581
 msgid "verify a test vector from stdin"
 msgstr ""
 
@@ -3067,12 +3067,12 @@ msgstr ""
 msgid "pa_stream_connect_record() failed: %s\n"
 msgstr "No se pudo borrar el registro: %s\n"
 
-#: src/contrib/service/conversation/gnunet-helper-audio-record.c:703
+#: src/contrib/service/conversation/gnunet-helper-audio-record.c:702
 #, fuzzy
 msgid "ogg_stream_init() failed.\n"
 msgstr "stadísticas (%s) falló: %s\n"
 
-#: src/contrib/service/conversation/gnunet-helper-audio-record.c:748
+#: src/contrib/service/conversation/gnunet-helper-audio-record.c:747
 #, fuzzy, c-format
 msgid "Failed to allocate %u bytes for second packet\n"
 msgstr ""
@@ -3174,7 +3174,7 @@ msgstr ""
 #: src/contrib/service/scalarproduct/gnunet-service-scalarproduct-ecc_alice.c:1117
 #: src/contrib/service/scalarproduct/gnunet-service-scalarproduct-ecc_bob.c:1030
 #: src/contrib/service/scalarproduct/gnunet-service-scalarproduct_alice.c:1357
-#: src/contrib/service/scalarproduct/gnunet-service-scalarproduct_bob.c:1354
+#: src/contrib/service/scalarproduct/gnunet-service-scalarproduct_bob.c:1351
 #, fuzzy
 msgid "Connect to CADET failed\n"
 msgstr "Conexión fallida (¿bug?)\n"
@@ -3184,37 +3184,37 @@ msgid "Keys given to SCALARPRODUCT not unique!\n"
 msgstr ""
 
 #: src/contrib/service/set/gnunet-service-set.c:1914
-#: src/service/seti/gnunet-service-seti.c:2468
-#: src/service/setu/gnunet-service-setu.c:5440
+#: src/service/seti/gnunet-service-seti.c:2465
+#: src/service/setu/gnunet-service-setu.c:5437
 #, fuzzy
 msgid "Could not connect to CADET service\n"
 msgstr "¡No se pudo conectar al servicio %s!\n"
 
 # Miguel: Conjunto resta.
-#: src/contrib/service/set/gnunet-set-ibf-profiler.c:268
-#: src/service/setu/gnunet-setu-ibf-profiler.c:268
+#: src/contrib/service/set/gnunet-set-ibf-profiler.c:265
+#: src/service/setu/gnunet-setu-ibf-profiler.c:265
 msgid "number of element in set A-B"
 msgstr "número de elementos en el conjunto A-B"
 
-#: src/contrib/service/set/gnunet-set-ibf-profiler.c:274
-#: src/service/setu/gnunet-setu-ibf-profiler.c:274
+#: src/contrib/service/set/gnunet-set-ibf-profiler.c:271
+#: src/service/setu/gnunet-setu-ibf-profiler.c:271
 msgid "number of element in set B-A"
 msgstr "número de elementos en el conjunto B-A"
 
 # Miguel: Conjunto unión.
-#: src/contrib/service/set/gnunet-set-ibf-profiler.c:281
-#: src/service/setu/gnunet-setu-ibf-profiler.c:281
+#: src/contrib/service/set/gnunet-set-ibf-profiler.c:278
+#: src/service/setu/gnunet-setu-ibf-profiler.c:278
 msgid "number of common elements in A and B"
 msgstr "número de elementos comunes en A y B"
 
 # Miguel: "hash" me tiene un poco frito. ¿Existe alguna traducción buena?
-#: src/contrib/service/set/gnunet-set-ibf-profiler.c:287
-#: src/service/setu/gnunet-setu-ibf-profiler.c:287
+#: src/contrib/service/set/gnunet-set-ibf-profiler.c:284
+#: src/service/setu/gnunet-setu-ibf-profiler.c:284
 msgid "hash num"
 msgstr "número de hash"
 
-#: src/contrib/service/set/gnunet-set-ibf-profiler.c:293
-#: src/service/setu/gnunet-setu-ibf-profiler.c:293
+#: src/contrib/service/set/gnunet-set-ibf-profiler.c:290
+#: src/service/setu/gnunet-setu-ibf-profiler.c:290
 msgid "ibf size"
 msgstr "tamaño ibf"
 
@@ -3415,17 +3415,17 @@ msgstr ""
 "La configuración especifica un valor no válido en la opción «%s» de la "
 "sección «%s»: %s\n"
 
-#: src/lib/util/configuration.c:1107
+#: src/lib/util/configuration.c:1110
 #, fuzzy, c-format
 msgid "Failed to parse configuration file `%s'\n"
 msgstr "Se produjo un fallo al borrar el fichero de configuración %s\n"
 
-#: src/lib/util/configuration.c:1885
+#: src/lib/util/configuration.c:1896
 #, fuzzy
 msgid "Not a valid relative time specification"
 msgstr "Tiempo de expiración no válido para la operación «%s»\n"
 
-#: src/lib/util/configuration.c:1963
+#: src/lib/util/configuration.c:1974
 #, c-format
 msgid ""
 "Configuration value '%s' for '%s' in section '%s' is not in set of legal "
@@ -3434,27 +3434,27 @@ msgstr ""
 "El valor de configuración «%s» para «%s» de la sección «%s» no está dentro "
 "de las opciones legales\n"
 
-#: src/lib/util/configuration.c:2823
+#: src/lib/util/configuration.c:2834
 #, fuzzy, c-format
 msgid "Failed to load config file `%s'"
 msgstr "Se produjo un fallo al borrar el fichero de configuración %s\n"
 
-#: src/lib/util/configuration.c:2835
+#: src/lib/util/configuration.c:2846
 #, c-format
 msgid "The following sections are available:\n"
 msgstr ""
 
-#: src/lib/util/configuration.c:2849
+#: src/lib/util/configuration.c:2860
 #, fuzzy, c-format
 msgid "%s, %s or %s argument is required\n"
 msgstr "el parámetro --section es necesario\n"
 
-#: src/lib/util/configuration.c:2920
+#: src/lib/util/configuration.c:2931
 #, c-format
 msgid "--option argument required to set value\n"
 msgstr "el parámetro --option es necesario para establecer un valor\n"
 
-#: src/lib/util/configuration.c:2963
+#: src/lib/util/configuration.c:2974
 #, fuzzy, c-format
 msgid "failed to load configuration defaults"
 msgstr "Se produjo un fallo al cargar la configuración de %s\n"
@@ -3492,7 +3492,7 @@ msgstr ""
 #. * a failure of the command 'cmd' on file 'filename'
 #. * with the message given by strerror(errno).
 #.
-#: src/lib/util/crypto_ecc.c:82 src/lib/util/crypto_ecc_setup.c:49
+#: src/lib/util/crypto_ecc.c:83 src/lib/util/crypto_ecc_setup.c:49
 #: src/lib/util/crypto_mpi.c:41
 #: src/plugin/datacache/plugin_datacache_sqlite.c:128
 #: src/plugin/datacache/plugin_datacache_sqlite.c:150
@@ -3505,25 +3505,20 @@ msgstr ""
 msgid "`%s' failed at %s:%d with error: %s\n"
 msgstr "«%s» falló en %s: %d con el error: %s\n"
 
-#: src/lib/util/crypto_ecc.c:572
+#: src/lib/util/crypto_ecc.c:593
 #, c-format
 msgid "ECC signing failed at %s:%d: %s\n"
 msgstr "El firmado ECC falló en %s:%d: %s\n"
 
-#: src/lib/util/crypto_ecc.c:695
+#: src/lib/util/crypto_ecc.c:716
 #, fuzzy, c-format
 msgid "ECDSA signature verification failed at %s:%d: %s\n"
 msgstr "La verificación de la firma RSA fallo en %s:%d: %s\n"
 
-#: src/lib/util/crypto_ecc_setup.c:283 src/lib/util/crypto_ecc_setup.c:310
+#: src/lib/util/crypto_ecc_setup.c:230 src/lib/util/crypto_ecc_setup.c:257
 #, fuzzy
 msgid "Could not load peer's private key\n"
 msgstr "No se pudo acceder a la clave de máquina.\n"
-
-#: src/lib/util/crypto_random.c:374
-#, c-format
-msgid "libgcrypt has not the expected version (version %s is required).\n"
-msgstr "libgcrypt no tiene la versión esperada (se necesita la versión %s).\n"
 
 #: src/lib/util/crypto_rsa.c:931
 #, fuzzy, c-format
@@ -3540,7 +3535,7 @@ msgstr "La verificación de la firma RSA fallo en %s:%d: %s\n"
 msgid "Cannot obtain information about user `%s': %s\n"
 msgstr "No se pudo obtener información acerca del usuario «%s»: %s\n"
 
-#: src/lib/util/dnsparser.c:1006
+#: src/lib/util/dnsparser.c:1034
 #, c-format
 msgid "Failed to convert UTF-8 name `%s' to DNS IDNA format: %s\n"
 msgstr ""
@@ -3552,17 +3547,17 @@ msgstr ""
 msgid "Could not bind to any port: %s\n"
 msgstr "No se pudo asociar con ningún puerto: %s\n"
 
-#: src/lib/util/dnsstub.c:371
+#: src/lib/util/dnsstub.c:370
 #, fuzzy, c-format
 msgid "Received DNS response that is too small (%u bytes)\n"
 msgstr "Recibida respuesta DNS demasiado pequeña (%u bytes)"
 
-#: src/lib/util/dnsstub.c:504
+#: src/lib/util/dnsstub.c:503
 #, fuzzy, c-format
 msgid "Failed to send DNS request to %s: %s\n"
 msgstr "Se produjo un fallo al mandar la petición DNS a %s\n"
 
-#: src/lib/util/dnsstub.c:509
+#: src/lib/util/dnsstub.c:508
 #, c-format
 msgid "Sent DNS request to %s\n"
 msgstr "Petición DNS enviada a %s\n"
@@ -3860,12 +3855,12 @@ msgstr ""
 "¡Error lógico interno fatal, el proceso está colgado en «%s» (abortar con "
 "CTRL-C)!\n"
 
-#: src/lib/util/os_installation.c:792
+#: src/lib/util/os_installation.c:758
 #, c-format
 msgid "Could not find binary `%s' in PATH!\n"
 msgstr "¡No se pudo encontrar el programa llamado «%s» en PATH!\n"
 
-#: src/lib/util/os_installation.c:832
+#: src/lib/util/os_installation.c:798
 #, c-format
 msgid "Binary `%s' exists, but is not SUID\n"
 msgstr ""
@@ -3889,23 +3884,23 @@ msgstr "Falló «%s» para la biblioteca «%s» con error: %s\n"
 msgid "Could not determine plugin installation path.\n"
 msgstr "No se pudo determinar la ruta de instalación de los módulos.\n"
 
-#: src/lib/util/program.c:336
+#: src/lib/util/program.c:335
 #, fuzzy
 msgid "Malformed configuration. Exiting ...\n"
 msgstr "Se produjo un fallo al borrar el fichero de configuración %s\n"
 
-#: src/lib/util/program.c:446 src/lib/util/service.c:2055
+#: src/lib/util/program.c:445 src/lib/util/service.c:2055
 msgid "do daemonize (detach from terminal)"
 msgstr "demonizar (desasociar del terminal)"
 
-#: src/lib/util/program.c:502 src/lib/util/program.c:517
+#: src/lib/util/program.c:501 src/lib/util/program.c:516
 #: src/lib/util/service.c:2135 src/lib/util/service.c:2150
 #: src/service/transport/transport-testing-communicator.c:1003
 #, fuzzy, c-format
 msgid "Malformed configuration file `%s', exit ...\n"
 msgstr "Se produjo un fallo al borrar el fichero de configuración %s\n"
 
-#: src/lib/util/program.c:530 src/lib/util/service.c:2162
+#: src/lib/util/program.c:529 src/lib/util/service.c:2162
 #, fuzzy
 msgid "Malformed configuration, exit ...\n"
 msgstr "Se produjo un fallo al borrar el fichero de configuración %s\n"
@@ -4045,78 +4040,78 @@ msgstr ""
 msgid "Attempting to proxy service `%s' to invalid port %d or hostname.\n"
 msgstr ""
 
-#: src/lib/util/strings.c:419
+#: src/lib/util/strings.c:425
 #, c-format
 msgid "Character sets requested were `%s'->`%s'\n"
 msgstr "Los conjuntos de caracteres pedidos fueron «%s»->«%s»\n"
 
-#: src/lib/util/strings.c:544
+#: src/lib/util/strings.c:550
 msgid "Failed to expand `$HOME': environment variable `HOME' not set"
 msgstr ""
 "Se produjo un fallo al expandir «$HOME»: variable de entorno «HOME» no "
 "establecida"
 
-#: src/lib/util/strings.c:1101
+#: src/lib/util/strings.c:1107
 msgid "IPv6 address did not start with `['\n"
 msgstr "La dirección IPv6 no empezaba con «[»\n"
 
-#: src/lib/util/strings.c:1109
+#: src/lib/util/strings.c:1115
 msgid "IPv6 address did contain ':' to separate port number\n"
 msgstr "La dirección IPv6 contenía «:» para separar el número de puerto\n"
 
-#: src/lib/util/strings.c:1117
+#: src/lib/util/strings.c:1123
 msgid "IPv6 address did contain ']' before ':' to separate port number\n"
 msgstr ""
 "La dirección IPv6 contenía «]» antes de «:» para separar el número de "
 "puerto\n"
 
-#: src/lib/util/strings.c:1126
+#: src/lib/util/strings.c:1132
 msgid "IPv6 address did contain a valid port number after the last ':'\n"
 msgstr ""
 "La dirección IPv6 contenía un número de puerto válido después del último "
 "«:»\n"
 
-#: src/lib/util/strings.c:1135
+#: src/lib/util/strings.c:1141
 #, c-format
 msgid "Invalid IPv6 address `%s': %s\n"
 msgstr "Dirección IPv6 «%s» no válida: %s\n"
 
-#: src/lib/util/strings.c:1272 src/lib/util/strings.c:1283
+#: src/lib/util/strings.c:1278 src/lib/util/strings.c:1289
 msgid "Port not in range\n"
 msgstr ""
 
-#: src/lib/util/strings.c:1292
+#: src/lib/util/strings.c:1298
 #, fuzzy, c-format
 msgid "Malformed port policy `%s'\n"
 msgstr "Se produjo un fallo al iniciar el servicio «%s»\n"
 
-#: src/lib/util/strings.c:1360 src/lib/util/strings.c:1392
-#: src/lib/util/strings.c:1440 src/lib/util/strings.c:1453
+#: src/lib/util/strings.c:1366 src/lib/util/strings.c:1398
+#: src/lib/util/strings.c:1446 src/lib/util/strings.c:1459
 #, c-format
 msgid "Invalid format for IP: `%s'\n"
 msgstr "Formato no válido para la IP: «%s»\n"
 
-#: src/lib/util/strings.c:1417
+#: src/lib/util/strings.c:1423
 #, c-format
 msgid "Invalid network notation ('/%d' is not legal in IPv4 CIDR)."
 msgstr "Notación de red no válida («/%d» no es válido en IPv4 CIDR)."
 
-#: src/lib/util/strings.c:1462
+#: src/lib/util/strings.c:1468
 #, fuzzy, c-format
 msgid "Invalid format: `%s'\n"
 msgstr "Formato de tiempo no válido «%s»\n"
 
-#: src/lib/util/strings.c:1497
+#: src/lib/util/strings.c:1503
 #, c-format
 msgid "Invalid network notation (does not end with ';': `%s')\n"
 msgstr "Notación de red no válida (no termina con «;»: «%s»)\n"
 
-#: src/lib/util/strings.c:1563
+#: src/lib/util/strings.c:1569
 #, c-format
 msgid "Wrong format `%s' for netmask\n"
 msgstr "Formato «%s» erroneo para máscara de red\n"
 
-#: src/lib/util/strings.c:1598
+#: src/lib/util/strings.c:1604
 #, c-format
 msgid "Wrong format `%s' for network\n"
 msgstr "Formato «%s» erroneo para red\n"
@@ -4138,7 +4133,7 @@ msgstr ""
 msgid "Heap datacache running\n"
 msgstr "Caché de datos de montículo (heap) ejecutándose\n"
 
-#: src/plugin/datacache/plugin_datacache_sqlite.c:1054
+#: src/plugin/datacache/plugin_datacache_sqlite.c:1052
 #: src/plugin/datastore/plugin_datastore_sqlite.c:532
 #: src/plugin/namecache/plugin_namecache_sqlite.c:235
 #: src/plugin/namestore/plugin_namestore_sqlite.c:242
@@ -4150,14 +4145,10 @@ msgstr ""
 msgid "Heap database running\n"
 msgstr "Base de datos de montículo ejecutándose\n"
 
-#: src/plugin/datastore/plugin_datastore_postgres.c:238
-#: src/plugin/datastore/plugin_datastore_postgres.c:852
+#: src/plugin/datastore/plugin_datastore_postgres.c:280
+#: src/plugin/datastore/plugin_datastore_postgres.c:892
 msgid "Postgresql exec failure"
 msgstr ""
-
-#: src/plugin/datastore/plugin_datastore_postgres.c:813
-msgid "Failed to drop table from database.\n"
-msgstr "Se produjo un fallo al borrar una tabla de la base de datos.\n"
 
 #: src/plugin/datastore/plugin_datastore_sqlite.c:87
 #, c-format
@@ -4166,7 +4157,7 @@ msgstr "«%s» falló en %s:%u con el error: %s"
 
 #: src/plugin/datastore/plugin_datastore_sqlite.c:311
 #: src/plugin/namecache/plugin_namecache_sqlite.c:178
-#: src/plugin/namestore/plugin_namestore_sqlite.c:1015
+#: src/plugin/namestore/plugin_namestore_sqlite.c:1014
 #: src/plugin/peerstore/plugin_peerstore_sqlite.c:567
 #, c-format
 msgid "Unable to initialize SQLite: %s.\n"
@@ -4353,33 +4344,34 @@ msgstr "No se pudo procesar la cadena de registro TLSA «%s»\n"
 msgid "Unable to parse CAA record string `%s'\n"
 msgstr "No se pudo procesar la cadena de registro TLSA «%s»\n"
 
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:235
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:250
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:240
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:255
 #, fuzzy, c-format
 msgid "Unable to parse MESSENGER_ROOM_ENTRY record `%s'\n"
 msgstr "No se pudo procesar el registro SOA «%s»\n"
 
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:274
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:289
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:279
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:294
 #, fuzzy, c-format
 msgid "Unable to parse MESSENGER_ROOM_DETAILS record `%s'\n"
 msgstr "No se pudo procesar el registro SOA «%s»\n"
 
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:321
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:334
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:347
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:360
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:373
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:413
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:327
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:340
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:353
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:366
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:379
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:392
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:442
 #, fuzzy, c-format
 msgid "Unable to parse MESSENGER_ROOM_EPOCH_KEY record `%s'\n"
 msgstr "No se pudo procesar el registro SOA «%s»\n"
 
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:442
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:455
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:468
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:481
-#: src/plugin/messenger/plugin_gnsrecord_messenger.c:520
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:471
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:484
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:497
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:510
+#: src/plugin/messenger/plugin_gnsrecord_messenger.c:550
 #, fuzzy, c-format
 msgid "Unable to parse MESSENGER_ENCRYPTION_KEY record `%s'\n"
 msgstr "No se pudo procesar el registro SOA «%s»\n"
@@ -4424,7 +4416,7 @@ msgstr ""
 msgid "Namestore database file `%s' malformed\n"
 msgstr ""
 
-#: src/plugin/namestore/plugin_namestore_flat.c:793
+#: src/plugin/namestore/plugin_namestore_flat.c:792
 #, fuzzy
 msgid "Flat file database running\n"
 msgstr "Base de datos de plantilla ejecutándose\n"
@@ -4435,7 +4427,7 @@ msgstr "Base de datos de plantilla ejecutándose\n"
 msgid "Failed to setup database with: `%s'\n"
 msgstr "Se produjo un fallo al inciar «%s» en «%s»\n"
 
-#: src/plugin/namestore/plugin_namestore_sqlite.c:1076
+#: src/plugin/namestore/plugin_namestore_sqlite.c:1075
 #, fuzzy
 msgid "SQlite database running\n"
 msgstr "Base de datos sqlite ejecutándose\n"
@@ -4550,55 +4542,55 @@ msgstr "El servicio «%s» finalizó con estado %s/%d, se reiniciará en %llu ms
 msgid "Failed to start `%s': %s\n"
 msgstr "Se produjo un fallo al arrancar «%s»: %s\n"
 
-#: src/service/core/gnunet-service-core.c:487
+#: src/service/core/gnunet-service-core.c:486
 msgid "# send requests dropped (disconnected)"
 msgstr "# peticiones de envío descartadas (desconectado)"
 
-#: src/service/core/gnunet-service-core.c:513
+#: src/service/core/gnunet-service-core.c:512
 msgid "# dequeuing CAR (duplicate request)"
 msgstr ""
 
-#: src/service/core/gnunet-service-core.c:581
+#: src/service/core/gnunet-service-core.c:580
 #, c-format
 msgid "# bytes of messages of type %u received"
 msgstr "# bytes de mensajes del tipo %u recibidos"
 
-#: src/service/core/gnunet-service-core.c:667
+#: src/service/core/gnunet-service-core.c:666
 msgid "# messages discarded (session disconnected)"
 msgstr "# mensajes descartados (sesión desconectada)"
 
-#: src/service/core/gnunet-service-core.c:857
+#: src/service/core/gnunet-service-core.c:856
 #, fuzzy, c-format
 msgid "Core service of `%s' ready.\n"
 msgstr "El servicio principal de «%4s» está listo.\n"
 
-#: src/service/core/gnunet-service-core.c:973
+#: src/service/core/gnunet-service-core.c:971
 #, fuzzy, c-format
 msgid "# messages of type %u discarded (client busy)"
 msgstr "# bytes de mensajes del tipo %u recibidos"
 
-#: src/service/core/gnunet-service-core_kx.c:538
+#: src/service/core/gnunet-service-core_kx.c:532
 msgid "# sessions terminated by timeout"
 msgstr "# sesiones terminadas por plazo de expiración"
 
-#: src/service/core/gnunet-service-core_kx.c:551
+#: src/service/core/gnunet-service-core_kx.c:545
 #, fuzzy
 msgid "# heartbeat messages sent"
 msgstr "# mensajes «keepalive» enviados"
 
-#: src/service/core/gnunet-service-core_kx.c:653
-#: src/service/core/gnunet-service-core_kx.c:1572
+#: src/service/core/gnunet-service-core_kx.c:647
+#: src/service/core/gnunet-service-core_kx.c:1565
 msgid "# key exchanges initiated"
 msgstr "# intercambio de claves iniciados"
 
-#: src/service/core/gnunet-service-core_kx.c:2541
+#: src/service/core/gnunet-service-core_kx.c:2534
 msgid "# key exchanges stopped"
 msgstr "# intercambio de claves parados"
 
 #: src/service/core/gnunet-service-core_sessions.c:201
 #: src/service/core/gnunet-service-core_sessions.c:240
 #: src/service/fs/gnunet-service-fs_cp.c:490
-#: src/service/fs/gnunet-service-fs_cp.c:1384
+#: src/service/fs/gnunet-service-fs_cp.c:1382
 #: src/service/topology/gnunet-daemon-topology.c:552
 #: src/service/topology/gnunet-daemon-topology.c:634
 msgid "# peers connected"
@@ -4827,50 +4819,50 @@ msgstr ""
 msgid "Failed to initialize bloomfilter.\n"
 msgstr "Se produjo un fallo al inicializar «bloomfilter».\n"
 
-#: src/service/dht/gnunet_dht_profiler.c:925
+#: src/service/dht/gnunet_dht_profiler.c:919
 #, fuzzy, c-format
 msgid "Exiting as the number of peers is %u\n"
 msgstr "El número máximo de conexiones es %u\n"
 
-#: src/service/dht/gnunet_dht_profiler.c:958
+#: src/service/dht/gnunet_dht_profiler.c:952
 msgid "number of peers to start"
 msgstr "número de pares para empezar"
 
-#: src/service/dht/gnunet_dht_profiler.c:964
+#: src/service/dht/gnunet_dht_profiler.c:958
 msgid "number of PUTs to perform per peer"
 msgstr ""
 
-#: src/service/dht/gnunet_dht_profiler.c:970
+#: src/service/dht/gnunet_dht_profiler.c:964
 msgid "name of the file with the login information for the testbed"
 msgstr ""
 "nombre del fichero con la información de acceso usada para la batería de "
 "pruebas"
 
-#: src/service/dht/gnunet_dht_profiler.c:976
+#: src/service/dht/gnunet_dht_profiler.c:970
 msgid "delay between rounds for collecting statistics (default: 30 sec)"
 msgstr ""
 
-#: src/service/dht/gnunet_dht_profiler.c:982
+#: src/service/dht/gnunet_dht_profiler.c:976
 msgid "delay to start doing PUTs (default: 1 sec)"
 msgstr ""
 
-#: src/service/dht/gnunet_dht_profiler.c:988
+#: src/service/dht/gnunet_dht_profiler.c:982
 msgid "delay to start doing GETs (default: 5 min)"
 msgstr ""
 
-#: src/service/dht/gnunet_dht_profiler.c:993
+#: src/service/dht/gnunet_dht_profiler.c:987
 msgid "replication degree for DHT PUTs"
 msgstr ""
 
-#: src/service/dht/gnunet_dht_profiler.c:999
+#: src/service/dht/gnunet_dht_profiler.c:993
 msgid "chance that a peer is selected at random for PUTs"
 msgstr ""
 
-#: src/service/dht/gnunet_dht_profiler.c:1005
+#: src/service/dht/gnunet_dht_profiler.c:999
 msgid "timeout for DHT PUT and GET requests (default: 1 min)"
 msgstr ""
 
-#: src/service/dht/gnunet_dht_profiler.c:1022
+#: src/service/dht/gnunet_dht_profiler.c:1016
 #, fuzzy
 msgid "Measure quality and performance of the DHT service."
 msgstr "Medir la calidad y rendimiento del servicio NSE."
@@ -4938,7 +4930,7 @@ msgid "# DNS requests received via TUN interface"
 msgstr "# Peticiones DNS recibidas vía interfaz TUN"
 
 #: src/service/dns/gnunet-service-dns.c:1111
-#: src/service/exit/gnunet-daemon-exit.c:3785
+#: src/service/exit/gnunet-daemon-exit.c:3781
 msgid "need a valid IPv4 or IPv6 address\n"
 msgstr "se necesita una dirección IPv4 o IPv6 válida\n"
 
@@ -4947,193 +4939,193 @@ msgstr "se necesita una dirección IPv4 o IPv6 válida\n"
 msgid "`%s' is not SUID or the path is invalid, will not run DNS interceptor\n"
 msgstr "«%s» debe ser instalado con SUID, se niega a arrancar\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:975
+#: src/service/exit/gnunet-daemon-exit.c:974
 msgid "# TCP packets sent via TUN"
 msgstr "# Paquetes TCP enviados vía TUN"
 
-#: src/service/exit/gnunet-daemon-exit.c:1081
+#: src/service/exit/gnunet-daemon-exit.c:1080
 msgid "# ICMP packets sent via TUN"
 msgstr "# Paquetes ICMP enviados vía TUN"
 
-#: src/service/exit/gnunet-daemon-exit.c:1376
+#: src/service/exit/gnunet-daemon-exit.c:1372
 msgid "# UDP packets sent via TUN"
 msgstr "# Paquetes UDP enviados vía TUN"
 
-#: src/service/exit/gnunet-daemon-exit.c:1508
-#: src/service/exit/gnunet-daemon-exit.c:1620
-#: src/service/exit/gnunet-daemon-exit.c:1670
-#: src/service/exit/gnunet-daemon-exit.c:1753
-#: src/service/exit/gnunet-daemon-exit.c:1880
-#: src/service/exit/gnunet-daemon-exit.c:2021
-#: src/service/exit/gnunet-daemon-exit.c:2293
+#: src/service/exit/gnunet-daemon-exit.c:1504
+#: src/service/exit/gnunet-daemon-exit.c:1616
+#: src/service/exit/gnunet-daemon-exit.c:1666
+#: src/service/exit/gnunet-daemon-exit.c:1749
+#: src/service/exit/gnunet-daemon-exit.c:1876
+#: src/service/exit/gnunet-daemon-exit.c:2017
+#: src/service/exit/gnunet-daemon-exit.c:2289
 #, fuzzy
 msgid "# Bytes received from CADET"
 msgstr "# Bytes recibidos de TUN"
 
-#: src/service/exit/gnunet-daemon-exit.c:1512
+#: src/service/exit/gnunet-daemon-exit.c:1508
 #, fuzzy
 msgid "# UDP IP-exit requests received via cadet"
 msgstr "# Peticiones de salida IP por UDP recibidas vía mesh"
 
-#: src/service/exit/gnunet-daemon-exit.c:1624
+#: src/service/exit/gnunet-daemon-exit.c:1620
 #, fuzzy
 msgid "# UDP service requests received via cadet"
 msgstr "# Peticiones de servicio UDP recibidas vía mesh"
 
-#: src/service/exit/gnunet-daemon-exit.c:1666
+#: src/service/exit/gnunet-daemon-exit.c:1662
 #, fuzzy
 msgid "# TCP service creation requests received via cadet"
 msgstr "# Peticiones de creaciones de servicio TCP recibidas vía mesh"
 
-#: src/service/exit/gnunet-daemon-exit.c:1757
+#: src/service/exit/gnunet-daemon-exit.c:1753
 #, fuzzy
 msgid "# TCP IP-exit creation requests received via cadet"
 msgstr "# Peticiones de creación de salida IP por TCP recibidas vía mesh"
 
-#: src/service/exit/gnunet-daemon-exit.c:1845
+#: src/service/exit/gnunet-daemon-exit.c:1841
 msgid "# TCP DATA requests dropped (no session)"
 msgstr "# Peticiones de datos (DATA) TCP omitidas (no hay sesión)"
 
-#: src/service/exit/gnunet-daemon-exit.c:1884
+#: src/service/exit/gnunet-daemon-exit.c:1880
 #, fuzzy
 msgid "# TCP data requests received via cadet"
 msgstr "# Peticiones de datos TCP recibidas vía mesh"
 
-#: src/service/exit/gnunet-daemon-exit.c:2025
+#: src/service/exit/gnunet-daemon-exit.c:2021
 #, fuzzy
 msgid "# ICMP IP-exit requests received via cadet"
 msgstr "# Peticiones de salida IP por ICMP recibidas vía mesh"
 
-#: src/service/exit/gnunet-daemon-exit.c:2096
-#: src/service/exit/gnunet-daemon-exit.c:2373
-#: src/service/exit/gnunet-daemon-exit.c:2745
+#: src/service/exit/gnunet-daemon-exit.c:2092
+#: src/service/exit/gnunet-daemon-exit.c:2369
+#: src/service/exit/gnunet-daemon-exit.c:2741
 #: src/service/vpn/gnunet-service-vpn.c:815
 #: src/service/vpn/gnunet-service-vpn.c:1002
 #: src/service/vpn/gnunet-service-vpn.c:2134
 msgid "# ICMPv4 packets dropped (type not allowed)"
 msgstr "# Paquetes ICMPv4 omitidos (tipo no permitido)"
 
-#: src/service/exit/gnunet-daemon-exit.c:2162
-#: src/service/exit/gnunet-daemon-exit.c:2441
-#: src/service/exit/gnunet-daemon-exit.c:2787
+#: src/service/exit/gnunet-daemon-exit.c:2158
+#: src/service/exit/gnunet-daemon-exit.c:2437
+#: src/service/exit/gnunet-daemon-exit.c:2783
 #: src/service/vpn/gnunet-service-vpn.c:888
 #: src/service/vpn/gnunet-service-vpn.c:1041
 #: src/service/vpn/gnunet-service-vpn.c:2200
 msgid "# ICMPv6 packets dropped (type not allowed)"
 msgstr "# Paquetes ICMPv6 omitidos (tipo no permitido)"
 
-#: src/service/exit/gnunet-daemon-exit.c:2297
+#: src/service/exit/gnunet-daemon-exit.c:2293
 #, fuzzy
 msgid "# ICMP service requests received via cadet"
 msgstr "# Peticiones de servicio ICMP recibidas vía mesh"
 
-#: src/service/exit/gnunet-daemon-exit.c:2356
+#: src/service/exit/gnunet-daemon-exit.c:2352
 #: src/service/vpn/gnunet-service-vpn.c:993
 #: src/service/vpn/gnunet-service-vpn.c:2122
 msgid "# ICMPv4 packets dropped (impossible PT to v6)"
 msgstr "# Paquetes ICMPv4 omitidos (imposible atravesar v6)"
 
-#: src/service/exit/gnunet-daemon-exit.c:2424
+#: src/service/exit/gnunet-daemon-exit.c:2420
 #: src/service/vpn/gnunet-service-vpn.c:871
 #: src/service/vpn/gnunet-service-vpn.c:2164
 #: src/service/vpn/gnunet-service-vpn.c:2178
 msgid "# ICMPv6 packets dropped (impossible PT to v4)"
 msgstr "# Paquetes ICMPv6 omitidos (imposible atravesar v4)"
 
-#: src/service/exit/gnunet-daemon-exit.c:2507
-#: src/service/exit/gnunet-daemon-exit.c:3210
+#: src/service/exit/gnunet-daemon-exit.c:2503
+#: src/service/exit/gnunet-daemon-exit.c:3206
 #, fuzzy
 msgid "# Inbound CADET channels created"
 msgstr "# Túneles interiores MESH creados"
 
-#: src/service/exit/gnunet-daemon-exit.c:2628
+#: src/service/exit/gnunet-daemon-exit.c:2624
 #, c-format
 msgid "Got duplicate service records for `%s:%u'\n"
 msgstr "Hay registros de servicios duplicados para «%s:%u»\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:2648
+#: src/service/exit/gnunet-daemon-exit.c:2644
 #, fuzzy
 msgid "# Messages transmitted via cadet channels"
 msgstr "# Bytes transmitidos vía túneles MESH"
 
-#: src/service/exit/gnunet-daemon-exit.c:2842
+#: src/service/exit/gnunet-daemon-exit.c:2838
 msgid "# ICMP packets dropped (not allowed)"
 msgstr "# Paquetes ICMP omitidos (tipo no permitido)"
 
-#: src/service/exit/gnunet-daemon-exit.c:2851
+#: src/service/exit/gnunet-daemon-exit.c:2847
 msgid "ICMP Packet dropped, have no matching connection information\n"
 msgstr "Paquete ICMP omitido, no hay información de conexiones coincidente\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:2927
+#: src/service/exit/gnunet-daemon-exit.c:2923
 msgid "UDP Packet dropped, have no matching connection information\n"
 msgstr "Paquete UDP omitido, no hay información de conexiones coincidente\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3001
+#: src/service/exit/gnunet-daemon-exit.c:2997
 msgid "TCP Packet dropped, have no matching connection information\n"
 msgstr "Paquete TCP omitido, no hay información de conexiones coincidente\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3050
+#: src/service/exit/gnunet-daemon-exit.c:3046
 msgid "# Packets received from TUN"
 msgstr "# Paquetes recibidos de TUN"
 
-#: src/service/exit/gnunet-daemon-exit.c:3065
+#: src/service/exit/gnunet-daemon-exit.c:3061
 msgid "# Bytes received from TUN"
 msgstr "# Bytes recibidos de TUN"
 
-#: src/service/exit/gnunet-daemon-exit.c:3092
+#: src/service/exit/gnunet-daemon-exit.c:3088
 msgid "IPv4 packet options received.  Ignored.\n"
 msgstr "Opciones de paquete IPv4 recibidas.  Ignoradas.\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3123
+#: src/service/exit/gnunet-daemon-exit.c:3119
 #, c-format
 msgid "IPv4 packet with unsupported next header %u received.  Ignored.\n"
 msgstr ""
 "Recibido paquete IPv4 con cabecera «next» no soportada %u.  Ignorado.\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3175
+#: src/service/exit/gnunet-daemon-exit.c:3171
 #, c-format
 msgid "IPv6 packet with unsupported next header %d received.  Ignored.\n"
 msgstr ""
 "Recibido paquete IPv6 con cabecera «next» no soportada %d.  Ignorado.\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3184
+#: src/service/exit/gnunet-daemon-exit.c:3180
 #, c-format
 msgid "Packet from unknown protocol %u received.  Ignored.\n"
 msgstr "Recibido paquete de protocolo desconocido %u.  Ignorado.\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3394
-#: src/service/exit/gnunet-daemon-exit.c:3406
+#: src/service/exit/gnunet-daemon-exit.c:3390
+#: src/service/exit/gnunet-daemon-exit.c:3402
 #, fuzzy, c-format
 msgid "Option `%s' for domain `%s' is not formatted correctly!\n"
 msgstr "Las opción «%s» o «%s» es necesaria.\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3421
-#: src/service/exit/gnunet-daemon-exit.c:3429
+#: src/service/exit/gnunet-daemon-exit.c:3417
+#: src/service/exit/gnunet-daemon-exit.c:3425
 #, c-format
 msgid "`%s' is not a valid port number (for domain `%s')!"
 msgstr ""
 
-#: src/service/exit/gnunet-daemon-exit.c:3471
+#: src/service/exit/gnunet-daemon-exit.c:3467
 #, c-format
 msgid "No addresses found for hostname `%s' of service `%s'!\n"
 msgstr ""
 "¡No se encontraron direcciones para el nombre de máquina «%s» del servicio "
 "«%s»!\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3487
-#: src/service/exit/gnunet-daemon-exit.c:3502
+#: src/service/exit/gnunet-daemon-exit.c:3483
+#: src/service/exit/gnunet-daemon-exit.c:3498
 #, c-format
 msgid "Service `%s' configured for IPv4, but IPv4 is disabled!\n"
 msgstr "¡Servicio «%s» configurado para IPv4, pero IPv4 está deshabilitado!\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3516
+#: src/service/exit/gnunet-daemon-exit.c:3512
 #, c-format
 msgid "No IP addresses found for hostname `%s' of service `%s'!\n"
 msgstr ""
 "¡No se encontraron direcciones IP para el nombre de máquina «%s» del "
 "servicio «%s»!\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3718
+#: src/service/exit/gnunet-daemon-exit.c:3714
 msgid ""
 "This system does not support IPv4, will disable IPv4 functions despite them "
 "being enabled in the configuration\n"
@@ -5141,7 +5133,7 @@ msgstr ""
 "Este sistema no soporta IPv4, se deshabilitarán las funciones IPv4 aunque "
 "estén habilitadas en la configuración\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3727
+#: src/service/exit/gnunet-daemon-exit.c:3723
 msgid ""
 "This system does not support IPv6, will disable IPv6 functions despite them "
 "being enabled in the configuration\n"
@@ -5149,7 +5141,7 @@ msgstr ""
 "Este sistema no soporta IPv6, se deshabilitarán las funciones IPv6 aunque "
 "estén habilitadas en la configuración\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3735
+#: src/service/exit/gnunet-daemon-exit.c:3731
 msgid ""
 "Cannot enable IPv4 exit but disable IPv4 on TUN interface, will use "
 "ENABLE_IPv4=YES\n"
@@ -5157,7 +5149,7 @@ msgstr ""
 "No se puede habilitar salida IPv4 pero se deshabilita IPv4 sobre interfaz "
 "TUN, se usará ENABLE_IPv4=YES\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3742
+#: src/service/exit/gnunet-daemon-exit.c:3738
 msgid ""
 "Cannot enable IPv6 exit but disable IPv6 on TUN interface, will use "
 "ENABLE_IPv6=YES\n"
@@ -5165,21 +5157,21 @@ msgstr ""
 "No se pudo habilitar la salida IPv6 pero se deshabilita IPv6 sobre interfaz "
 "TUN, se usará ENABLE_IPv6=YES\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:3901
+#: src/service/exit/gnunet-daemon-exit.c:3897
 msgid "Must be a number"
 msgstr ""
 
-#: src/service/exit/gnunet-daemon-exit.c:4020
+#: src/service/exit/gnunet-daemon-exit.c:4017
 #, fuzzy, c-format
 msgid "`%s' is not SUID or the path is invalid, EXIT will not work\n"
 msgstr "«%s» debe ser instalado con SUID, se niega a arrancar\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:4032
-#: src/service/pt/gnunet-daemon-pt.c:1210
+#: src/service/exit/gnunet-daemon-exit.c:4029
+#: src/service/pt/gnunet-daemon-pt.c:1208
 msgid "No useful service enabled.  Exiting.\n"
 msgstr "Ningún servicio útil habilitado.  Saliendo.\n"
 
-#: src/service/exit/gnunet-daemon-exit.c:4181
+#: src/service/exit/gnunet-daemon-exit.c:4178
 msgid "Daemon to run to provide an IP exit node for the VPN"
 msgstr "Demonio a ejecutar para obtener un nodo de salida IP para la VPN"
 
@@ -5260,7 +5252,7 @@ msgstr ""
 msgid "MAGIC mismatch.  This is not a GNUnet directory.\n"
 msgstr "No hay coincidencia con «MAGIC».  Esto no es un directorio GNUnet.\n"
 
-#: src/service/fs/fs_download.c:311
+#: src/service/fs/fs_download.c:319
 msgid ""
 "Recursive downloads of directories larger than 4 GB are not supported on 32-"
 "bit systems\n"
@@ -5268,12 +5260,12 @@ msgstr ""
 "Las descargas recursivas de directorios mayores de 4GB no están soportadas "
 "en sistemas de 32 bits\n"
 
-#: src/service/fs/fs_download.c:333
+#: src/service/fs/fs_download.c:341
 msgid "Directory too large for system address space\n"
 msgstr ""
 "Directorio demasiado grande para el espacio de direccionamiento del sistema\n"
 
-#: src/service/fs/fs_download.c:347
+#: src/service/fs/fs_download.c:355
 #, fuzzy, c-format
 msgid ""
 "Failed to access full directory contents of `%s' for recursive download\n"
@@ -5281,45 +5273,50 @@ msgstr ""
 "Se produjo un fallo al crear el directorio para la descarga recursiva de "
 "«%s»\n"
 
-#: src/service/fs/fs_download.c:529 src/service/fs/fs_download.c:542
+#: src/service/fs/fs_download.c:546 src/service/fs/fs_download.c:559
 #, c-format
 msgid "Failed to open file `%s' for writing"
 msgstr "Se produjo un fallo al abrir «%s» para escritura"
 
-#: src/service/fs/fs_download.c:961
+#: src/service/fs/fs_download.c:978
 #, c-format
 msgid "Failed to create directory for recursive download of `%s'\n"
 msgstr ""
 "Se produjo un fallo al crear el directorio para la descarga recursiva de "
 "«%s»\n"
 
-#: src/service/fs/fs_download.c:1066
+#: src/service/fs/fs_download.c:1056
+#, fuzzy
+msgid "invalid message size"
+msgstr "Parámetro no válido «%s»\n"
+
+#: src/service/fs/fs_download.c:1098
 msgid "internal error decrypting content"
 msgstr "error interno descifrando el contenido"
 
-#: src/service/fs/fs_download.c:1089
+#: src/service/fs/fs_download.c:1121
 #, c-format
 msgid "Download failed: could not open file `%s': %s"
 msgstr "Descarga fallida: no se pudo abrir el fichero «%s»: %s"
 
-#: src/service/fs/fs_download.c:1100
+#: src/service/fs/fs_download.c:1132
 #, c-format
 msgid "Failed to seek to offset %llu in file `%s': %s"
 msgstr ""
 "Se produjo un fallo al buscar en el desplazamiento %llu del fichero «%s»: %s"
 
-#: src/service/fs/fs_download.c:1110
+#: src/service/fs/fs_download.c:1143
 #, c-format
 msgid "Failed to write block of %u bytes at offset %llu in file `%s': %s"
 msgstr ""
 "Se produjo un fallo al escribir el bloque de %u bytes en el desplazamiento "
 "%llu del fichero «%s»: %s"
 
-#: src/service/fs/fs_download.c:1218
+#: src/service/fs/fs_download.c:1252
 msgid "internal error decoding tree"
 msgstr "error interno decodificando árbol"
 
-#: src/service/fs/fs_download.c:1889
+#: src/service/fs/fs_download.c:1924
 msgid "Invalid URI"
 msgstr "URI no válida"
 
@@ -5435,7 +5432,7 @@ msgstr "Reservando espacio para %u entradas y %llu bytes para publicación\n"
 msgid "Could not connect to datastore."
 msgstr "No se pudo conectar con el almacén de datos."
 
-#: src/service/fs/fs_publish_ublock.c:215
+#: src/service/fs/fs_publish_ublock.c:226
 msgid "Internal error."
 msgstr "Error interno."
 
@@ -5711,52 +5708,52 @@ msgid "Migration of content to peer `%s' blocked for %s\n"
 msgstr "Migración de contenido al par «%s» bloqueada durante %s\n"
 
 #: src/service/fs/gnunet-service-fs_cp.c:591
-#: src/service/fs/gnunet-service-fs_cp.c:1217
+#: src/service/fs/gnunet-service-fs_cp.c:1215
 msgid "# P2P searches active"
 msgstr "# busquedas P2P activas"
 
-#: src/service/fs/gnunet-service-fs_cp.c:686
+#: src/service/fs/gnunet-service-fs_cp.c:685
 msgid "# artificial delays introduced (ms)"
 msgstr "# retardos artificiales introducidos (ms)"
 
-#: src/service/fs/gnunet-service-fs_cp.c:883
+#: src/service/fs/gnunet-service-fs_cp.c:882
 msgid "# requests done for free (low load)"
 msgstr "# peticiones realizadas gratuitamente (baja carga)"
 
-#: src/service/fs/gnunet-service-fs_cp.c:908
+#: src/service/fs/gnunet-service-fs_cp.c:907
 msgid "# request dropped, priority insufficient"
 msgstr "# peticiones omitidas, prioridad insuficiente"
 
-#: src/service/fs/gnunet-service-fs_cp.c:918
+#: src/service/fs/gnunet-service-fs_cp.c:917
 msgid "# requests done for a price (normal load)"
 msgstr "# peticiones realizadas por un precio (carga normal)"
 
-#: src/service/fs/gnunet-service-fs_cp.c:1015
+#: src/service/fs/gnunet-service-fs_cp.c:1014
 msgid "# requests dropped due to higher-TTL request"
 msgstr "# peticiones omitidas debido a una petición de mayor TTL"
 
-#: src/service/fs/gnunet-service-fs_cp.c:1074
+#: src/service/fs/gnunet-service-fs_cp.c:1073
 msgid "# GET requests received (from other peers)"
 msgstr "# peticiones «GET» recibidas (de otros pares)"
 
-#: src/service/fs/gnunet-service-fs_cp.c:1098
+#: src/service/fs/gnunet-service-fs_cp.c:1097
 msgid "# requests dropped due to missing reverse route"
 msgstr "# peticiones omitidas debido a falta de ruta inversa"
 
-#: src/service/fs/gnunet-service-fs_cp.c:1112
+#: src/service/fs/gnunet-service-fs_cp.c:1111
 #, fuzzy
 msgid "# requests dropped due to full reply queue"
 msgstr "# Mensajes P2P omitidos debido a saturación de la cola"
 
-#: src/service/fs/gnunet-service-fs_cp.c:1169
+#: src/service/fs/gnunet-service-fs_cp.c:1167
 msgid "# requests dropped due TTL underflow"
 msgstr "# peticiones omitidas debido a expiración del TTL"
 
-#: src/service/fs/gnunet-service-fs_cp.c:1213
+#: src/service/fs/gnunet-service-fs_cp.c:1211
 msgid "# P2P query messages received and processed"
 msgstr "# mensajes de búsqueda P2P recibidos y procesados"
 
-#: src/service/fs/gnunet-service-fs_cp.c:1557
+#: src/service/fs/gnunet-service-fs_cp.c:1555
 msgid "# migration stop messages sent"
 msgstr "# mensajes de detención de migración enviados"
 
@@ -5791,12 +5788,12 @@ msgstr ""
 msgid "not indexed"
 msgstr "no indexado"
 
-#: src/service/fs/gnunet-service-fs_indexing.c:328
+#: src/service/fs/gnunet-service-fs_indexing.c:337
 #, c-format
 msgid "Indexed file `%s' changed at offset %llu\n"
 msgstr "El fichero indexado «%s» ha cambiado en el desplazamiento %llu\n"
 
-#: src/service/fs/gnunet-service-fs_indexing.c:434
+#: src/service/fs/gnunet-service-fs_indexing.c:443
 #, c-format
 msgid ""
 "Index request received for file `%s' is already indexed as `%s'.  Permitting "
@@ -5810,30 +5807,30 @@ msgid "# average retransmission delay (ms)"
 msgstr "# retardo de retransmisión medio (ms)"
 
 # ???
-#: src/service/fs/gnunet-service-fs_pe.c:422
+#: src/service/fs/gnunet-service-fs_pe.c:421
 #, fuzzy
 msgid "# delay heap timeout (ms)"
 msgstr "# plazo del retraso del montículo"
 
-#: src/service/fs/gnunet-service-fs_pe.c:433
+#: src/service/fs/gnunet-service-fs_pe.c:432
 msgid "# query plans executed"
 msgstr "# planes de búsqueda ejecutados"
 
-#: src/service/fs/gnunet-service-fs_pe.c:462
+#: src/service/fs/gnunet-service-fs_pe.c:461
 msgid "# query messages sent to other peers"
 msgstr "# mensajes de búsqueda enviados a otros pares"
 
-#: src/service/fs/gnunet-service-fs_pe.c:530
+#: src/service/fs/gnunet-service-fs_pe.c:529
 msgid "# requests merged"
 msgstr "# peticiones unidas"
 
-#: src/service/fs/gnunet-service-fs_pe.c:540
+#: src/service/fs/gnunet-service-fs_pe.c:539
 msgid "# requests refreshed"
 msgstr "# peticiones refrescadas"
 
-#: src/service/fs/gnunet-service-fs_pe.c:600
-#: src/service/fs/gnunet-service-fs_pe.c:703
-#: src/service/fs/gnunet-service-fs_pe.c:786
+#: src/service/fs/gnunet-service-fs_pe.c:599
+#: src/service/fs/gnunet-service-fs_pe.c:702
+#: src/service/fs/gnunet-service-fs_pe.c:785
 msgid "# query plan entries"
 msgstr "# entradas de planes de búsqueda"
 
@@ -5842,91 +5839,91 @@ msgid "# Pending requests created"
 msgstr "# Peticiones pendientes creadas"
 
 #: src/service/fs/gnunet-service-fs_pr.c:396
-#: src/service/fs/gnunet-service-fs_pr.c:626
+#: src/service/fs/gnunet-service-fs_pr.c:625
 msgid "# Pending requests active"
 msgstr "# Peticiones pendientes activas"
 
-#: src/service/fs/gnunet-service-fs_pr.c:795
+#: src/service/fs/gnunet-service-fs_pr.c:794
 msgid "# replies received and matched"
 msgstr "# respuestas recibidas y asociadas"
 
-#: src/service/fs/gnunet-service-fs_pr.c:869
+#: src/service/fs/gnunet-service-fs_pr.c:868
 msgid "# results found locally"
 msgstr "# resultados hallados localmente"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1003
+#: src/service/fs/gnunet-service-fs_pr.c:1001
 msgid "# Datastore `PUT' failures"
 msgstr "# «PUT» en el almacén de datos fallidos"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1032
+#: src/service/fs/gnunet-service-fs_pr.c:1030
 msgid "# storage requests dropped due to high load"
 msgstr "# peticiones de almacenamiento omitidas debido a alta carga"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1073
+#: src/service/fs/gnunet-service-fs_pr.c:1071
 msgid "# Replies received from DHT"
 msgstr "# Respuestas recibidas de la DHT"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1228
+#: src/service/fs/gnunet-service-fs_pr.c:1226
 #, fuzzy
 msgid "# Replies received from CADET"
 msgstr "# Respuestas recibidas de la DHT"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1283
+#: src/service/fs/gnunet-service-fs_pr.c:1281
 #, c-format
 msgid "Datastore lookup already took %s!\n"
 msgstr "¡La búsqueda en el almacén de datos toma %s!\n"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1304
+#: src/service/fs/gnunet-service-fs_pr.c:1302
 #, c-format
 msgid "On-demand lookup already took %s!\n"
 msgstr "¡La búsqueda en bajo demanda toma %s!\n"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1371
+#: src/service/fs/gnunet-service-fs_pr.c:1369
 msgid "# requested DBLOCK or IBLOCK not found"
 msgstr "# «DBLOCK» o «IBLOCK» pedido no encontrado"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1433
+#: src/service/fs/gnunet-service-fs_pr.c:1431
 msgid "# Datastore lookups concluded (error queueing)"
 msgstr "# Búsquedas en el almacén de datos finalizadas (error encolando)"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1488
+#: src/service/fs/gnunet-service-fs_pr.c:1486
 msgid "# Datastore lookups concluded (no results)"
 msgstr "# Búsquedas en el almacén de datos finalizadas (sin resultados)"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1503
+#: src/service/fs/gnunet-service-fs_pr.c:1501
 msgid "# Datastore lookups concluded (seen all)"
 msgstr "# Búsquedas en el almacén de datos finalizadas (vistos todos)"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1526
+#: src/service/fs/gnunet-service-fs_pr.c:1524
 msgid "# Datastore lookups aborted (more than MAX_RESULTS)"
 msgstr "# Búsquedas en el almacén de datos finalizadas (más de «MAX_RESULTS»)"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1543
+#: src/service/fs/gnunet-service-fs_pr.c:1541
 msgid "# on-demand blocks matched requests"
 msgstr "# peticiones asociadas de bloques bajo demanda"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1564
+#: src/service/fs/gnunet-service-fs_pr.c:1562
 msgid "# on-demand lookups performed successfully"
 msgstr "# búsquedas satisfactorias de bloques bajo demanda"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1570
+#: src/service/fs/gnunet-service-fs_pr.c:1568
 msgid "# on-demand lookups failed"
 msgstr "# búsquedas fallidas de bloques bajo demanda"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1616
+#: src/service/fs/gnunet-service-fs_pr.c:1614
 msgid "# Datastore lookups concluded (found last result)"
 msgstr ""
 "# Búsquedas en el almacén de datos finalizadas (encontrado último resultado)"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1629
+#: src/service/fs/gnunet-service-fs_pr.c:1627
 msgid "# Datastore lookups concluded (load too high)"
 msgstr "# Búsquedas en el almacén de datos finalizadas (carga demasiado alta)"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1680
+#: src/service/fs/gnunet-service-fs_pr.c:1679
 msgid "# Datastore lookups initiated"
 msgstr "# Búsquedas en el almacén de datos iniciadas"
 
-#: src/service/fs/gnunet-service-fs_pr.c:1744
+#: src/service/fs/gnunet-service-fs_pr.c:1743
 msgid "# GAP PUT messages received"
 msgstr "# Mensajes «GAP PUT» recibidos"
 
@@ -5974,46 +5971,46 @@ msgstr ""
 msgid "GNUnet HTTP server to create business cards"
 msgstr ""
 
-#: src/service/gns/gnunet-dns2gns.c:295
+#: src/service/gns/gnunet-dns2gns.c:294
 msgid "Failed to pack DNS response into UDP packet!\n"
 msgstr ""
 "¡Se produjo un fallo al empaquetar una respuesta DNS en un paquete UDP!\n"
 
-#: src/service/gns/gnunet-dns2gns.c:376
+#: src/service/gns/gnunet-dns2gns.c:375
 #, fuzzy
 msgid "Failed to parse DNS response!\n"
 msgstr "Se produjo un fallo al procesar la petición DNS.  Omitiendo.\n"
 
-#: src/service/gns/gnunet-dns2gns.c:451
+#: src/service/gns/gnunet-dns2gns.c:450
 #, fuzzy, c-format
 msgid "VPN returned empty result for `%s'\n"
 msgstr "El ATS devolvió resultados para %u direcciones\n"
 
-#: src/service/gns/gnunet-dns2gns.c:654
+#: src/service/gns/gnunet-dns2gns.c:653
 #, c-format
 msgid "Cannot parse DNS request from %s\n"
 msgstr "No se puede procesar la petición DNS de %s\n"
 
-#: src/service/gns/gnunet-dns2gns.c:670
+#: src/service/gns/gnunet-dns2gns.c:669
 #, c-format
 msgid "Received malformed DNS request from %s\n"
 msgstr "Recibida petición DNS mal formada de %s\n"
 
-#: src/service/gns/gnunet-dns2gns.c:678
+#: src/service/gns/gnunet-dns2gns.c:677
 #, c-format
 msgid "Received unsupported DNS request from %s\n"
 msgstr "Recibida petición DNS no soportada de %s\n"
 
-#: src/service/gns/gnunet-dns2gns.c:839
+#: src/service/gns/gnunet-dns2gns.c:838
 #, fuzzy
 msgid "No DNS server specified!\n"
 msgstr "¡Ninguna palabra clave especificada!\n"
 
-#: src/service/gns/gnunet-dns2gns.c:999
+#: src/service/gns/gnunet-dns2gns.c:998
 msgid "IP of recursive DNS resolver to use (required)"
 msgstr "IP del resolvedor recursivo DNS a usar (requerido)"
 
-#: src/service/gns/gnunet-dns2gns.c:1013
+#: src/service/gns/gnunet-dns2gns.c:1012
 msgid "GNUnet DNS-to-GNS proxy (a DNS server)"
 msgstr "Pasarela GNUnet DNS-a-GNS (un servidor DNS)"
 
@@ -6158,13 +6155,13 @@ msgid "Properly base32-encoded public key required"
 msgstr "Tipo requerido\n"
 
 #: src/service/gns/gnunet-service-gns.c:554
-#: src/service/zonemaster/gnunet-service-zonemaster.c:1387
+#: src/service/zonemaster/gnunet-service-zonemaster.c:1381
 #, fuzzy
 msgid "Failed to connect to the namecache!\n"
 msgstr "¡Se produjo un fallo al conectar con el almacén de nombres!\n"
 
 #: src/service/gns/gnunet-service-gns.c:573
-#: src/service/zonemaster/gnunet-service-zonemaster.c:1426
+#: src/service/zonemaster/gnunet-service-zonemaster.c:1420
 msgid "Could not connect to DHT!\n"
 msgstr "¡No se pudo conectar a la DHT!\n"
 
@@ -6204,47 +6201,47 @@ msgstr "Se produjo un fallo al procesar la petición DNS.  Omitiendo.\n"
 msgid "Skipping record of unsupported type %d\n"
 msgstr ""
 
-#: src/service/gns/gnunet-service-gns_resolver.c:1935
+#: src/service/gns/gnunet-service-gns_resolver.c:1934
 #, c-format
 msgid "GNS lookup resulted in DNS name that is too long (`%s')\n"
 msgstr ""
 
-#: src/service/gns/gnunet-service-gns_resolver.c:1968
+#: src/service/gns/gnunet-service-gns_resolver.c:1967
 #, fuzzy, c-format
 msgid "GNS lookup failed (zero records found for `%s')\n"
 msgstr "No se han encontrado ficheros en «%s»\n"
 
-#: src/service/gns/gnunet-service-gns_resolver.c:2242
+#: src/service/gns/gnunet-service-gns_resolver.c:2241
 #, fuzzy
 msgid "Failed to deserialize URI record with target\n"
 msgstr ""
 "Se produjo un fallo al escribir el directorio con los resultados de búsqueda "
 "de «%s»\n"
 
-#: src/service/gns/gnunet-service-gns_resolver.c:2404
+#: src/service/gns/gnunet-service-gns_resolver.c:2403
 #, c-format
 msgid "GNS no specific protocol/service specified, preserve all SBOX `%s')\n"
 msgstr ""
 
-#: src/service/gns/gnunet-service-gns_resolver.c:2466
+#: src/service/gns/gnunet-service-gns_resolver.c:2465
 msgid "Unable to process critical delegation record\n"
 msgstr ""
 
-#: src/service/gns/gnunet-service-gns_resolver.c:2471
+#: src/service/gns/gnunet-service-gns_resolver.c:2470
 msgid "GNS lookup recursion failed (no delegation record found)\n"
 msgstr ""
 
-#: src/service/gns/gnunet-service-gns_resolver.c:2494
+#: src/service/gns/gnunet-service-gns_resolver.c:2493
 #, fuzzy, c-format
 msgid "Failed to cache GNS resolution: %s\n"
 msgstr "Se produjo un fallo al mandar la petición DNS a %s\n"
 
-#: src/service/gns/gnunet-service-gns_resolver.c:2661
+#: src/service/gns/gnunet-service-gns_resolver.c:2660
 #, c-format
 msgid "GNS namecache returned empty result for `%s'\n"
 msgstr ""
 
-#: src/service/gns/gnunet-service-gns_resolver.c:2809
+#: src/service/gns/gnunet-service-gns_resolver.c:2808
 #, c-format
 msgid "Zone %s was revoked, resolution fails\n"
 msgstr ""
@@ -6842,61 +6839,61 @@ msgstr "El formato de salida es desconocido, ésto no debería pasar.\n"
 msgid "Received a malformed response from service."
 msgstr "Recibida petición DNS mal formada de %s\n"
 
-#: src/service/pt/gnunet-daemon-pt.c:416
+#: src/service/pt/gnunet-daemon-pt.c:415
 msgid "Failed to pack DNS request.  Dropping.\n"
 msgstr "Se produjo un fallo al empaquetar la petición DNS.  Omitiendo.\n"
 
-#: src/service/pt/gnunet-daemon-pt.c:422
+#: src/service/pt/gnunet-daemon-pt.c:421
 msgid "# DNS requests mapped to VPN"
 msgstr "# Peticiones DNS asociadas a la VPN"
 
-#: src/service/pt/gnunet-daemon-pt.c:476
+#: src/service/pt/gnunet-daemon-pt.c:475
 msgid "# DNS records modified"
 msgstr "# Registros DNS modificados"
 
-#: src/service/pt/gnunet-daemon-pt.c:671
+#: src/service/pt/gnunet-daemon-pt.c:670
 msgid "# DNS replies intercepted"
 msgstr "# Respuestas DNS interceptadas"
 
-#: src/service/pt/gnunet-daemon-pt.c:678
+#: src/service/pt/gnunet-daemon-pt.c:677
 msgid "Failed to parse DNS request.  Dropping.\n"
 msgstr "Se produjo un fallo al procesar la petición DNS.  Omitiendo.\n"
 
-#: src/service/pt/gnunet-daemon-pt.c:716
+#: src/service/pt/gnunet-daemon-pt.c:715
 msgid "# DNS requests dropped (timeout)"
 msgstr "# Peticiones DNS omitidas (expiradas)"
 
-#: src/service/pt/gnunet-daemon-pt.c:771
+#: src/service/pt/gnunet-daemon-pt.c:770
 msgid "# DNS requests intercepted"
 msgstr "# Peticiones DNS interceptadas"
 
-#: src/service/pt/gnunet-daemon-pt.c:777
+#: src/service/pt/gnunet-daemon-pt.c:776
 #, fuzzy
 msgid "# DNS requests dropped (DNS cadet channel down)"
 msgstr "# Peticiones DNS omitidas (túnel mesh DNS caído)"
 
-#: src/service/pt/gnunet-daemon-pt.c:786
+#: src/service/pt/gnunet-daemon-pt.c:785
 msgid "# DNS requests dropped (malformed)"
 msgstr "# Peticiones DNS omitidas (mal formadas)"
 
-#: src/service/pt/gnunet-daemon-pt.c:881
+#: src/service/pt/gnunet-daemon-pt.c:880
 msgid "# DNS replies received"
 msgstr "# Respuestas DNS recibidas"
 
-#: src/service/pt/gnunet-daemon-pt.c:898
+#: src/service/pt/gnunet-daemon-pt.c:897
 msgid "# DNS replies dropped (too late?)"
 msgstr "# Respuestas DNS (¿demasiado tarde?)"
 
-#: src/service/pt/gnunet-daemon-pt.c:1225
-#: src/service/pt/gnunet-daemon-pt.c:1234
-#: src/service/pt/gnunet-daemon-pt.c:1250
-#: src/service/pt/gnunet-daemon-pt.c:1259
-#: src/service/pt/gnunet-daemon-pt.c:1268
+#: src/service/pt/gnunet-daemon-pt.c:1223
+#: src/service/pt/gnunet-daemon-pt.c:1232
+#: src/service/pt/gnunet-daemon-pt.c:1248
+#: src/service/pt/gnunet-daemon-pt.c:1257
+#: src/service/pt/gnunet-daemon-pt.c:1266
 #, c-format
 msgid "Failed to connect to %s service.  Exiting.\n"
 msgstr "Se produjo un fallo al conectar con el servicio %s.  Saliendo.\n"
 
-#: src/service/pt/gnunet-daemon-pt.c:1310
+#: src/service/pt/gnunet-daemon-pt.c:1308
 msgid "Daemon to run to perform IP protocol translation to GNUnet"
 msgstr ""
 "Demonio a ejecutar para realizar la traducción de protocolo IP a GNUnet"
@@ -6906,71 +6903,71 @@ msgstr ""
 msgid "failed to store record\n"
 msgstr "El almacén de nombres no pudo añadir el registro\n"
 
-#: src/service/regex/gnunet-daemon-regexprofiler.c:270
+#: src/service/regex/gnunet-daemon-regexprofiler.c:269
 #, c-format
 msgid "%s service is lacking key configuration settings (%s).  Exiting.\n"
 msgstr ""
 "El servicio %s carece de opciones de configuración de clave (%s).  "
 "Saliendo.\n"
 
-#: src/service/regex/gnunet-daemon-regexprofiler.c:385
+#: src/service/regex/gnunet-daemon-regexprofiler.c:384
 #, fuzzy
 msgid "Daemon to announce regular expressions for the peer using cadet."
 msgstr "Demonio para anunciar expresiones regulares para el par usando mesh."
 
-#: src/service/regex/gnunet-regex-profiler.c:1365
+#: src/service/regex/gnunet-regex-profiler.c:1364
 msgid "No configuration file given. Exiting\n"
 msgstr "No se ha introducido ningún fichero de configuración. Saliendo\n"
 
-#: src/service/regex/gnunet-regex-profiler.c:1407
+#: src/service/regex/gnunet-regex-profiler.c:1406
 msgid "No policy directory specified on command line. Exiting.\n"
 msgstr ""
 "No se ha especificado una política de directorios en la línea de comandos. "
 "Saliendo.\n"
 
-#: src/service/regex/gnunet-regex-profiler.c:1413
+#: src/service/regex/gnunet-regex-profiler.c:1412
 msgid "Specified policies directory does not exist. Exiting.\n"
 msgstr "Las políticas de directorio especificadas no existen. Saliendo.\n"
 
-#: src/service/regex/gnunet-regex-profiler.c:1421
+#: src/service/regex/gnunet-regex-profiler.c:1420
 #, c-format
 msgid "No files found in `%s'\n"
 msgstr "No se han encontrado ficheros en «%s»\n"
 
-#: src/service/regex/gnunet-regex-profiler.c:1430
+#: src/service/regex/gnunet-regex-profiler.c:1429
 msgid "No search strings file given. Exiting.\n"
 msgstr "No se ha proporcionado un fichero de cadenas de búsqueda. Saliendo.\n"
 
-#: src/service/regex/gnunet-regex-profiler.c:1450
+#: src/service/regex/gnunet-regex-profiler.c:1449
 msgid "Error loading search strings. Exiting.\n"
 msgstr "Error cargando cadenas de búsqueda. Saliendo.\n"
 
-#: src/service/regex/gnunet-regex-profiler.c:1539
+#: src/service/regex/gnunet-regex-profiler.c:1538
 msgid "name of the file for writing statistics"
 msgstr "nombre del fichero para escribir las estadísticas"
 
-#: src/service/regex/gnunet-regex-profiler.c:1546
+#: src/service/regex/gnunet-regex-profiler.c:1545
 #, fuzzy
 msgid "wait TIMEOUT before ending the experiment"
 msgstr ""
 "esperar «TIMEOUT» antes de considerar que una coincidencia de cadenas como "
 "fallida"
 
-#: src/service/regex/gnunet-regex-profiler.c:1552
+#: src/service/regex/gnunet-regex-profiler.c:1551
 msgid "directory with policy files"
 msgstr ""
 
-#: src/service/regex/gnunet-regex-profiler.c:1559
+#: src/service/regex/gnunet-regex-profiler.c:1558
 #, fuzzy
 msgid "name of file with input strings"
 msgstr "nombre del fichero para escribir las estadísticas"
 
-#: src/service/regex/gnunet-regex-profiler.c:1566
+#: src/service/regex/gnunet-regex-profiler.c:1565
 #, fuzzy
 msgid "name of file with hosts' names"
 msgstr "nombre del fichero para escribir las estadísticas"
 
-#: src/service/regex/gnunet-regex-profiler.c:1577
+#: src/service/regex/gnunet-regex-profiler.c:1576
 msgid "Profiler for regex"
 msgstr "Perfilador para expresiones regulares."
 
@@ -7004,7 +7001,7 @@ msgstr "Conexión fallida\n"
 msgid "Gns REST API initialized\n"
 msgstr "Conexión fallida\n"
 
-#: src/service/rest/gnunet-rest-server.c:1451
+#: src/service/rest/gnunet-rest-server.c:1450
 #, fuzzy
 msgid "GNUnet REST service"
 msgstr "Herramienta de acceso GNUnet GNS"
@@ -7128,30 +7125,30 @@ msgstr "# mensajes «HELLO» recibidos"
 msgid "GNUnet topology control"
 msgstr ""
 
-#: src/service/transport/gnunet-communicator-http3.c:3901
-#: src/service/transport/gnunet-communicator-quic.c:1666
+#: src/service/transport/gnunet-communicator-http3.c:3896
+#: src/service/transport/gnunet-communicator-quic.c:1668
 #, fuzzy
 msgid "Transport service is lacking PILS connection. Exiting.\n"
 msgstr ""
 "El servicio de transporte carece de opciones de configuración de clave.  "
 "Saliendo.\n"
 
-#: src/service/transport/gnunet-communicator-http3.c:3961
+#: src/service/transport/gnunet-communicator-http3.c:3956
 #, fuzzy
 msgid "GNUnet HTTP3 communicator"
 msgstr "Configurador Gtk de GNUnet"
 
-#: src/service/transport/gnunet-communicator-quic.c:1735
+#: src/service/transport/gnunet-communicator-quic.c:1737
 #, fuzzy
 msgid "GNUnet QUIC communicator"
 msgstr "Configurador Gtk de GNUnet"
 
-#: src/service/transport/gnunet-communicator-tcp.c:4267
+#: src/service/transport/gnunet-communicator-tcp.c:4265
 #, fuzzy
 msgid "GNUnet TCP communicator"
 msgstr "Configurador Gtk de GNUnet"
 
-#: src/service/transport/gnunet-communicator-udp.c:3962
+#: src/service/transport/gnunet-communicator-udp.c:3981
 #, fuzzy
 msgid "GNUnet UDP communicator"
 msgstr "Configurador Gtk de GNUnet"
@@ -7344,7 +7341,7 @@ msgstr "Acceso directo al servicio de transporte."
 msgid "Dropped backchanel message: handler not provided by communicator\n"
 msgstr ""
 
-#: src/service/util/gnunet-service-resolver.c:1287
+#: src/service/util/gnunet-service-resolver.c:1285
 msgid "No DNS server available. DNS resolution will not be possible.\n"
 msgstr ""
 
@@ -7424,12 +7421,12 @@ msgstr "No se encontraron direcciones IPv4 libres en el rango de la VPN\n"
 msgid "Failed to find unallocated IPv6 address in VPN's range\n"
 msgstr "No se encontraron direcciones IPv6 libres en el rango de la VPN\n"
 
-#: src/service/vpn/gnunet-service-vpn.c:2499
-#: src/service/vpn/gnunet-service-vpn.c:2707
+#: src/service/vpn/gnunet-service-vpn.c:2498
+#: src/service/vpn/gnunet-service-vpn.c:2706
 msgid "# Active destinations"
 msgstr "# Destinos activos"
 
-#: src/service/vpn/gnunet-service-vpn.c:2752
+#: src/service/vpn/gnunet-service-vpn.c:2751
 msgid "Failed to allocate IP address for new destination\n"
 msgstr ""
 "Se produjo un fallo al alojar las direcciones IP para el nuevo destino\n"
@@ -7462,14 +7459,22 @@ msgid "IPv4 support disabled as this system does not support IPv4\n"
 msgstr ""
 "El soporte de IPv4 se deshabilita porque este sistema no soporta IPv4\n"
 
-#: src/service/zonemaster/gnunet-service-zonemaster.c:507
+#: src/service/zonemaster/gnunet-service-zonemaster.c:540
 #, fuzzy, c-format
 msgid "Failed to replicate block in namecache: %s\n"
 msgstr "Se produjo un fallo al crear el espacio de nombres «%s»\n"
 
-#: src/service/zonemaster/gnunet-service-zonemaster.c:1374
+#: src/service/zonemaster/gnunet-service-zonemaster.c:1368
 msgid "Failed to connect to the namestore!\n"
 msgstr "¡Se produjo un fallo al conectar con el almacén de nombres!\n"
+
+#, c-format
+#~ msgid "libgcrypt has not the expected version (version %s is required).\n"
+#~ msgstr ""
+#~ "libgcrypt no tiene la versión esperada (se necesita la versión %s).\n"
+
+#~ msgid "Failed to drop table from database.\n"
+#~ msgstr "Se produjo un fallo al borrar una tabla de la base de datos.\n"
 
 #, fuzzy
 #~ msgid "FS service is lacking HOSTKEY configuration setting.  Exiting.\n"
@@ -7861,10 +7866,6 @@ msgstr "¡Se produjo un fallo al conectar con el almacén de nombres!\n"
 #, fuzzy
 #~ msgid "unable to store record"
 #~ msgstr "El almacén de nombres no pudo añadir el registro\n"
-
-#, fuzzy
-#~ msgid "invalid parameters"
-#~ msgstr "Parámetro no válido «%s»\n"
 
 #, fuzzy
 #~ msgid "invalid name"
