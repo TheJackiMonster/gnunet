@@ -1,5 +1,5 @@
 /*
- file is part of GNUnet.
+     This file is part of GNUnet.
      Copyright (C) 2001-2023 GNUnet e.V.
 
      GNUnet is free software: you can redistribute it and/or modify it
