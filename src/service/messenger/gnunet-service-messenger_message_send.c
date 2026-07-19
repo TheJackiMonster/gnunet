@@ -31,7 +31,8 @@
 #include "gnunet-service-messenger_message_kind.h"
 #include "gnunet-service-messenger_operation.h"
 #include "gnunet-service-messenger_room.h"
-#include "gnunet_common.h"
+
+#include "messenger_api_message.h"
 
 struct GNUNET_MESSENGER_MemberNotify
 {

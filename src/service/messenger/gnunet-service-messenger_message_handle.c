@@ -27,6 +27,8 @@
 
 #include "gnunet-service-messenger_room.h"
 
+#include "messenger_api_message.h"
+
 static void
 handle_member_session_switch (struct GNUNET_MESSENGER_SrvMemberSession *session,
                               const struct GNUNET_MESSENGER_Message *message,

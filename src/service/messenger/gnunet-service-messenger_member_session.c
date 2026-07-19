@@ -29,6 +29,7 @@
 #include "gnunet-service-messenger_message_store.h"
 
 #include "messenger_api_contact_store.h"
+#include "messenger_api_message.h"
 
 struct GNUNET_MESSENGER_SrvMemberSession*
 create_member_session (struct GNUNET_MESSENGER_Member *member,

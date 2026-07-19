@@ -25,7 +25,6 @@
 
 #include "gnunet-service-messenger_tunnel.h"
 
-#include "gnunet-service-messenger_handle.h"
 #include "gnunet-service-messenger_message_kind.h"
 #include "gnunet-service-messenger_message_recv.h"
 #include "gnunet-service-messenger_message_store.h"

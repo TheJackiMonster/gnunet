@@ -80,5 +80,7 @@ uncrustify.cfg
 .idea/
 .vscode/
 .vimrc
+.zed/
+
 gnunet_config.h
 gnunet_config.h.in

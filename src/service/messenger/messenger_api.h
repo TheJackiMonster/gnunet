@@ -1,6 +1,6 @@
 /*
    This file is part of GNUnet.
-   Copyright (C) 2024--2025 GNUnet e.V.
+   Copyright (C) 2024--2026 GNUnet e.V.
 
    GNUnet is free software: you can redistribute it and/or modify it
    under the terms of the GNU Affero General Public License as published
@@ -26,7 +26,6 @@
 #ifndef GNUNET_MESSENGER_API_H
 #define GNUNET_MESSENGER_API_H
 
-#include "messenger_api_message.h"
 #include "messenger_api_room.h"
 
 /**
