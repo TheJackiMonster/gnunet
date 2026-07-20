@@ -58,7 +58,7 @@
 #ifndef S_ISLNK
 #define _IFMT 0170000 /* type of file */
 #define _IFLNK 0120000 /* symbolic link */
-#define S_ISLNK(m) (((m) & _IFMT) == _IFLNK)
+#define S_ISLNK(m) (((m)&_IFMT) == _IFLNK)
 #endif
 
 
@@ -1734,6 +1734,20 @@ GNUNET_DISK_internal_file_handle (
   if (NULL == fh)
     return -1;
   return fh->fd;
+}
+
+
+int
+GNUNET_DISK_internal_file_handle_unbox (
+  struct GNUNET_DISK_FileHandle *fh)
+{
+  int ret;
+
+  if (NULL == fh)
+    return -1;
+  ret = fh->fd;
+  GNUNET_free (fh);
+  return ret;
 }
 
 

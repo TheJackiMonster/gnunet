@@ -689,7 +689,7 @@ struct GNUNET_ProcessOptionValue
           .option = GNUNET_PROCESS_OPTION_INHERIT_FD,          \
           .details.inherit_fd.target_fd = child_fd,            \
           .details.inherit_fd.parent_fd                        \
-            = GNUNET_DISK_internal_file_handle (               \
+            = GNUNET_DISK_internal_file_handle_unbox (          \
                 GNUNET_DISK_pipe_detach_end (rpipe,            \
                                              GNUNET_DISK_PIPE_END_READ)) \
         }
@@ -708,7 +708,7 @@ struct GNUNET_ProcessOptionValue
           .option = GNUNET_PROCESS_OPTION_INHERIT_FD,          \
           .details.inherit_fd.target_fd = child_fd,            \
           .details.inherit_fd.parent_fd \
-            = GNUNET_DISK_internal_file_handle ( \
+            = GNUNET_DISK_internal_file_handle_unbox ( \
                 GNUNET_DISK_pipe_detach_end (wpipe, \
                                              GNUNET_DISK_PIPE_END_WRITE)) \
         }
@@ -896,8 +896,8 @@ GNUNET_OS_check_helper_binary (const char *binary,
  */
 void
 GNUNET_OS_purge_cfg_dir (const struct GNUNET_OS_ProjectData *pd,
-                           const char *cfg_filename,
-                           const char *option);
+                         const char *cfg_filename,
+                         const char *option);
 
 
 #if 0                           /* keep Emacsens' auto-indent happy */
