@@ -1,3 +1,6 @@
+v0.28.1:
+  - core: Fixed a bug in nonce selection in handshake
+
 v0.28.0:
   - util:
     - Added new GNUNET_CRYPTO_aead_* APIs for symmetric encryption.
