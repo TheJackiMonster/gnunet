@@ -1815,7 +1815,7 @@ handle_responder_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_I)
                       ROLE_INITIATOR,
                       &kx->current_ats);
   kx->current_epoch = 0;
-  kx->current_sqn++;
+  kx->current_sqn = 0;
   // 8. optionally encrypt payload TODO
   derive_per_message_secrets (&kx->current_ats,
                               kx->current_sqn,
