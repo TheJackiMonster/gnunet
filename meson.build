@@ -651,7 +651,7 @@ libltversions = [
     ['libgnunettransportcore', '0:0:0'],
     ['libgnunettransportcommunicator', '0:0:0'],
     ['libgnunettransportmonitor', '0:0:0'],
-    ['libgnunetutil', '23:0:0'],
+    ['libgnunetutil', '25:0:2'],
     ['libgnunetvpn', '0:0:0'],
 ]
 

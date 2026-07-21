@@ -979,9 +979,62 @@ GNUNET_TIME_absolute_get_monotonic (
 }
 
 
-struct GNUNET_TIME_Absolute
-GNUNET_TIME_round_up (struct GNUNET_TIME_Absolute at,
-                      enum GNUNET_TIME_RounderInterval ri)
+/**
+ * Convert @a seconds since the Epoch to broken-down time.
+ *
+ * @param seconds time to convert
+ * @param[out] tm set to the broken-down time
+ * @param utc true to break @a seconds down in UTC,
+ *        false to use the local time zone
+ * @return @a tm on success, NULL on error
+ */
+static struct tm *
+time_to_tm (const time_t *seconds,
+            struct tm *tm,
+            bool utc)
+{
+  return utc
+         ? gmtime_r (seconds,
+                     tm)
+         : localtime_r (seconds,
+                        tm);
+}
+
+
+/**
+ * Convert broken-down time to seconds since the Epoch.
+ *
+ * @param[in,out] tm broken-down time to convert, will be normalized
+ * @param utc true if @a tm is UTC, false if it is local time
+ * @return seconds since the Epoch
+ */
+static time_t
+tm_to_time (struct tm *tm,
+            bool utc)
+{
+  if (! utc)
+    return mktime (tm);
+#ifdef HAVE_TIMEGM
+  return timegm (tm);
+#else
+  return my_timegm (tm);
+#endif
+}
+
+
+/**
+ * Round up the given @a at to the interval @a ri.
+ *
+ * @param at some absolute time to round
+ * @param ri how much to round up
+ * @param utc true to align to UTC calendar boundaries,
+ *        false to align to local time zone boundaries
+ * @return rounded up value of @a at
+ */
+static struct GNUNET_TIME_Absolute
+round_up (struct GNUNET_TIME_Absolute at,
+          enum GNUNET_TIME_RounderInterval ri,
+          bool utc)
 {
   struct GNUNET_TIME_Absolute result;
   time_t seconds;
@@ -992,8 +1045,9 @@ GNUNET_TIME_round_up (struct GNUNET_TIME_Absolute at,
   if (GNUNET_TIME_RI_NONE == ri)
     return at;
   seconds = at.abs_value_us / 1000000;
-  if (NULL == localtime_r (&seconds,
-                           &timeinfo))
+  if (NULL == time_to_tm (&seconds,
+                          &timeinfo,
+                          utc))
   {
     GNUNET_break (0);
     return at;
@@ -1112,14 +1166,25 @@ GNUNET_TIME_round_up (struct GNUNET_TIME_Absolute at,
     }
     break;
   }
-  result.abs_value_us = ((uint64_t) mktime (&timeinfo)) * 1000000ULL;
+  result.abs_value_us = ((uint64_t) tm_to_time (&timeinfo,
+                                                utc)) * 1000000ULL;
   return result;
 }
 
 
-struct GNUNET_TIME_Absolute
-GNUNET_TIME_round_down (struct GNUNET_TIME_Absolute at,
-                        enum GNUNET_TIME_RounderInterval ri)
+/**
+ * Round @a at down to the start of the interval @a ri.
+ *
+ * @param at some absolute time to round
+ * @param ri how much to round down
+ * @param utc true to align to UTC calendar boundaries,
+ *        false to align to local time zone boundaries
+ * @return rounded down value of @a at
+ */
+static struct GNUNET_TIME_Absolute
+round_down (struct GNUNET_TIME_Absolute at,
+            enum GNUNET_TIME_RounderInterval ri,
+            bool utc)
 {
   struct GNUNET_TIME_Absolute result;
   time_t seconds;
@@ -1130,8 +1195,9 @@ GNUNET_TIME_round_down (struct GNUNET_TIME_Absolute at,
   if (GNUNET_TIME_RI_NONE == ri)
     return at;
   seconds = at.abs_value_us / 1000000;
-  if (NULL == localtime_r (&seconds,
-                           &timeinfo))
+  if (NULL == time_to_tm (&seconds,
+                          &timeinfo,
+                          utc))
   {
     GNUNET_break (0);
     return at;
@@ -1196,8 +1262,49 @@ GNUNET_TIME_round_down (struct GNUNET_TIME_Absolute at,
     timeinfo.tm_mon = 0;
     break;
   }
-  result.abs_value_us = (uint64_t) mktime (&timeinfo) * 1000000ULL;
+  result.abs_value_us = (uint64_t) tm_to_time (&timeinfo,
+                                               utc) * 1000000ULL;
   return result;
+}
+
+
+struct GNUNET_TIME_Absolute
+GNUNET_TIME_round_up (struct GNUNET_TIME_Absolute at,
+                      enum GNUNET_TIME_RounderInterval ri)
+{
+  return round_up (at,
+                   ri,
+                   false);
+}
+
+
+struct GNUNET_TIME_Absolute
+GNUNET_TIME_round_up_utc (struct GNUNET_TIME_Absolute at,
+                          enum GNUNET_TIME_RounderInterval ri)
+{
+  return round_up (at,
+                   ri,
+                   true);
+}
+
+
+struct GNUNET_TIME_Absolute
+GNUNET_TIME_round_down (struct GNUNET_TIME_Absolute at,
+                        enum GNUNET_TIME_RounderInterval ri)
+{
+  return round_down (at,
+                     ri,
+                     false);
+}
+
+
+struct GNUNET_TIME_Absolute
+GNUNET_TIME_round_down_utc (struct GNUNET_TIME_Absolute at,
+                            enum GNUNET_TIME_RounderInterval ri)
+{
+  return round_down (at,
+                     ri,
+                     true);
 }
 
 

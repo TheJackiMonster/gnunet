@@ -1,5 +1,7 @@
 v0.28.1:
   - core: Fixed a bug in nonce selection in handshake
+  - util: Added GNUNET_TIME_round_up_utc and GNUNET_TIME_round_down_utc, which
+    round to UTC calendar boundaries instead of local time zone ones
 
 v0.28.0:
   - util:

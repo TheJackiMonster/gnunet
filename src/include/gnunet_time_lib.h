@@ -323,6 +323,10 @@ GNUNET_TIME_round_interval2s (enum GNUNET_TIME_RounderInterval ri);
  * Round up the given @a at to the interval @a ri.
  * NEVER/FOREVER always remains NEVER/FOREVER.
  *
+ * The calendar boundaries are those of the local time zone; use
+ * #GNUNET_TIME_round_up_utc() if the result must not depend on the time
+ * zone the process happens to run in.
+ *
  * @param at some absolute time to round
  * @param ri how much to round up
  * @return rounded up value of @a at
@@ -333,8 +337,30 @@ GNUNET_TIME_round_up (struct GNUNET_TIME_Absolute at,
 
 
 /**
+ * Round up the given @a at to the interval @a ri, using UTC calendar
+ * boundaries.  NEVER/FOREVER always remains NEVER/FOREVER.
+ *
+ * Same as #GNUNET_TIME_round_up(), except that the result does not depend
+ * on the local time zone.  Use this variant whenever the result is
+ * compared against, or converted back with, other UTC-based functions
+ * such as #GNUNET_TIME_time_to_year().
+ *
+ * @param at some absolute time to round
+ * @param ri how much to round up
+ * @return rounded up value of @a at
+ */
+struct GNUNET_TIME_Absolute
+GNUNET_TIME_round_up_utc (struct GNUNET_TIME_Absolute at,
+                          enum GNUNET_TIME_RounderInterval ri);
+
+
+/**
  * Round @at down to the start of the next interval @a ri.
  * NEVER/FOREVER always remains NEVER/FOREVER.
+ *
+ * The calendar boundaries are those of the local time zone; use
+ * #GNUNET_TIME_round_down_utc() if the result must not depend on the time
+ * zone the process happens to run in.
  *
  * @param at some absolute time to round
  * @param ri how much to round down
@@ -343,6 +369,24 @@ GNUNET_TIME_round_up (struct GNUNET_TIME_Absolute at,
 struct GNUNET_TIME_Absolute
 GNUNET_TIME_round_down (struct GNUNET_TIME_Absolute at,
                         enum GNUNET_TIME_RounderInterval ri);
+
+
+/**
+ * Round @at down to the start of the next interval @a ri, using UTC
+ * calendar boundaries.  NEVER/FOREVER always remains NEVER/FOREVER.
+ *
+ * Same as #GNUNET_TIME_round_down(), except that the result does not
+ * depend on the local time zone.  Use this variant whenever the result is
+ * compared against, or converted back with, other UTC-based functions
+ * such as #GNUNET_TIME_time_to_year().
+ *
+ * @param at some absolute time to round
+ * @param ri how much to round down
+ * @return rounded up value of @a at
+ */
+struct GNUNET_TIME_Absolute
+GNUNET_TIME_round_down_utc (struct GNUNET_TIME_Absolute at,
+                            enum GNUNET_TIME_RounderInterval ri);
 
 
 /**

@@ -357,7 +357,7 @@ testConfig ()
         GNUNET_CONFIGURATION_get_value_float (cfg, "NUMBERS",
                                               "FLOAT_TEST_INVALID", &f))
     {
-      printf ("Parsed: %f\n", f);
+      printf ("Parsed: %f\n", (double) f);
       GNUNET_break (0);
       return 6;
     }

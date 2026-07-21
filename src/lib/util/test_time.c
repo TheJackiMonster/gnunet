@@ -26,6 +26,97 @@
 #include "gnunet_util_lib.h"
 
 
+/**
+ * Check #GNUNET_TIME_round_up(), #GNUNET_TIME_round_down() and their
+ * UTC counterparts.
+ */
+static void
+check_rounding (void)
+{
+  struct GNUNET_TIME_Relative five_hours
+    = GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_HOURS,
+                                     5);
+  struct GNUNET_TIME_Absolute y2026 = GNUNET_TIME_year_to_time (2026);
+  struct GNUNET_TIME_Absolute y2027 = GNUNET_TIME_year_to_time (2027);
+  struct GNUNET_TIME_Absolute y2028 = GNUNET_TIME_year_to_time (2028);
+  struct GNUNET_TIME_Absolute y2029 = GNUNET_TIME_year_to_time (2029);
+  struct GNUNET_TIME_Absolute mid;
+  struct GNUNET_TIME_Absolute r;
+
+  /* Run in a time zone that is neither UTC nor has DST, so that the
+     difference between the local and the UTC variants is observable
+     without depending on a time zone database being installed. */
+  GNUNET_assert (0 ==
+                 setenv ("TZ",
+                         "XXX-05:00",
+                         1));
+  tzset ();
+  /* somewhere in the middle of 2026 */
+  mid = GNUNET_TIME_absolute_add (y2026,
+                                  GNUNET_TIME_relative_multiply (
+                                    GNUNET_TIME_UNIT_DAYS,
+                                    200));
+  GNUNET_assert (2026 ==
+                 GNUNET_TIME_time_to_year (mid));
+
+  /* the UTC variants align to the UTC calendar year, and thus agree
+     with GNUNET_TIME_time_to_year() */
+  r = GNUNET_TIME_round_down_utc (mid,
+                                  GNUNET_TIME_RI_YEAR);
+  GNUNET_assert (y2026.abs_value_us == r.abs_value_us);
+  GNUNET_assert (2026 ==
+                 GNUNET_TIME_time_to_year (r));
+  r = GNUNET_TIME_round_up_utc (mid,
+                                GNUNET_TIME_RI_YEAR);
+  GNUNET_assert (y2027.abs_value_us == r.abs_value_us);
+
+  /* rounding an exact boundary is the identity */
+  GNUNET_assert (y2026.abs_value_us ==
+                 GNUNET_TIME_round_down_utc (y2026,
+                                             GNUNET_TIME_RI_YEAR).abs_value_us);
+  GNUNET_assert (y2026.abs_value_us ==
+                 GNUNET_TIME_round_up_utc (y2026,
+                                           GNUNET_TIME_RI_YEAR).abs_value_us);
+
+  /* 2028 is a leap year, so adding GNUNET_TIME_UNIT_YEARS (365 days) to
+     its start falls short of the next boundary; rounding up must still
+     yield the start of 2029 */
+  GNUNET_assert (y2029.abs_value_us ==
+                 GNUNET_TIME_round_up_utc (
+                   GNUNET_TIME_absolute_add (y2028,
+                                             GNUNET_TIME_UNIT_YEARS),
+                   GNUNET_TIME_RI_YEAR).abs_value_us);
+
+  /* the local variants align to the local calendar year instead, which
+     in this time zone starts five hours before the UTC one */
+  GNUNET_assert (GNUNET_TIME_absolute_subtract (y2026,
+                                                five_hours).abs_value_us ==
+                 GNUNET_TIME_round_down (mid,
+                                         GNUNET_TIME_RI_YEAR).abs_value_us);
+  GNUNET_assert (GNUNET_TIME_absolute_subtract (y2027,
+                                                five_hours).abs_value_us ==
+                 GNUNET_TIME_round_up (mid,
+                                       GNUNET_TIME_RI_YEAR).abs_value_us);
+
+  /* GNUNET_TIME_RI_NONE is the identity, NEVER stays NEVER */
+  GNUNET_assert (mid.abs_value_us ==
+                 GNUNET_TIME_round_down_utc (mid,
+                                             GNUNET_TIME_RI_NONE).abs_value_us);
+  GNUNET_assert (mid.abs_value_us ==
+                 GNUNET_TIME_round_up_utc (mid,
+                                           GNUNET_TIME_RI_NONE).abs_value_us);
+  GNUNET_assert (GNUNET_TIME_absolute_is_never (
+                   GNUNET_TIME_round_down_utc (GNUNET_TIME_UNIT_FOREVER_ABS,
+                                               GNUNET_TIME_RI_YEAR)));
+  GNUNET_assert (GNUNET_TIME_absolute_is_never (
+                   GNUNET_TIME_round_up_utc (GNUNET_TIME_UNIT_FOREVER_ABS,
+                                             GNUNET_TIME_RI_YEAR)));
+  GNUNET_assert (0 ==
+                 unsetenv ("TZ"));
+  tzset ();
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -43,6 +134,7 @@ main (int argc, char *argv[])
   unsigned int i;
 
   GNUNET_log_setup ("test-time", "WARNING", NULL);
+  check_rounding ();
   forever = GNUNET_TIME_UNIT_FOREVER_ABS;
   relForever = GNUNET_TIME_UNIT_FOREVER_REL;
   relUnit = GNUNET_TIME_UNIT_MILLISECONDS;
