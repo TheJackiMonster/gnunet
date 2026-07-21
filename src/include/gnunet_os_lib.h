@@ -689,7 +689,7 @@ struct GNUNET_ProcessOptionValue
           .option = GNUNET_PROCESS_OPTION_INHERIT_FD,          \
           .details.inherit_fd.target_fd = child_fd,            \
           .details.inherit_fd.parent_fd                        \
-            = GNUNET_DISK_internal_file_handle_unbox (          \
+            = GNUNET_DISK_internal_file_handle_unbox (         \
                 GNUNET_DISK_pipe_detach_end (rpipe,            \
                                              GNUNET_DISK_PIPE_END_READ)) \
         }
@@ -702,14 +702,14 @@ struct GNUNET_ProcessOptionValue
  * @param child_fd target file descriptor in the child process
  * @return the terminating object of struct GNUNET_ProcessOptionValue
  */
-#define GNUNET_process_option_inherit_wpipe(wpipe, child_fd)  \
+#define GNUNET_process_option_inherit_wpipe(wpipe, child_fd)   \
         (const struct GNUNET_ProcessOptionValue)               \
         {                                                      \
           .option = GNUNET_PROCESS_OPTION_INHERIT_FD,          \
           .details.inherit_fd.target_fd = child_fd,            \
-          .details.inherit_fd.parent_fd \
-            = GNUNET_DISK_internal_file_handle_unbox ( \
-                GNUNET_DISK_pipe_detach_end (wpipe, \
+          .details.inherit_fd.parent_fd                        \
+            = GNUNET_DISK_internal_file_handle_unbox (         \
+                GNUNET_DISK_pipe_detach_end (wpipe,            \
                                              GNUNET_DISK_PIPE_END_WRITE)) \
         }
 
