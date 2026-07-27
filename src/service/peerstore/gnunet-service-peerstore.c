@@ -1264,7 +1264,7 @@ hosts_directory_scan_callback (void *cls, const char *fullname)
   if (GNUNET_YES != GNUNET_DISK_file_test (fullname))
     return GNUNET_OK; /* ignore non-files */
 
-  size_total = GNUNET_DISK_fn_read (fullname, buffer, sizeof(buffer));
+  size_total = GNUNET_DISK_fn_read (fullname, buffer, sizeof(buffer) - 1);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Read %d bytes from `%s'\n",
               (int) size_total,
@@ -1278,6 +1278,7 @@ hosts_directory_scan_callback (void *cls, const char *fullname)
                 "File has invalid size");
     return GNUNET_OK;
   }
+  buffer[size_total] = '\0';
   parser = GNUNET_HELLO_parser_from_url (buffer);
   if (NULL == parser)
   {
@@ -1298,7 +1299,7 @@ hosts_directory_scan_callback (void *cls, const char *fullname)
                                      pid,
                                      GNUNET_PEERSTORE_HELLO_KEY,
                                      hello,
-                                     size_total,
+                                     ntohs (hello->size),
                                      et,
                                      GNUNET_PEERSTORE_STOREOPTION_MULTIPLE,
                                      &store_hello_continuation,
@@ -1306,7 +1307,7 @@ hosts_directory_scan_callback (void *cls, const char *fullname)
   {
     GNUNET_break (0);
   }
-  GNUNET_free (env);
+  GNUNET_MQ_discard (env);
   GNUNET_HELLO_parser_free (parser);
   return GNUNET_OK;
 }
