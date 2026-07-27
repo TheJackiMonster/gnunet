@@ -121,6 +121,19 @@ PEERSTORE_parse_record_message (const struct PeerstoreRecordMessage *srm)
     GNUNET_break (0);
     return NULL;
   }
+  dummy = (char *) &srm[1];
+  /* both strings are GNUNET_strdup()ed below, so they MUST be
+     0-terminated within the space they claim */
+  if ((0 != ss_size) && ('\0' != dummy[ss_size - 1]))
+  {
+    GNUNET_break (0);
+    return NULL;
+  }
+  if ((0 != key_size) && ('\0' != dummy[ss_size + key_size - 1]))
+  {
+    GNUNET_break (0);
+    return NULL;
+  }
   record = GNUNET_new (struct GNUNET_PEERSTORE_Record);
   record->peer = srm->peer;
   record->expiry = GNUNET_TIME_absolute_ntoh (srm->expiry);

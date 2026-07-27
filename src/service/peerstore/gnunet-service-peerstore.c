@@ -38,6 +38,14 @@
  */
 #define EXPIRED_RECORDS_CLEANUP_INTERVAL 300 /* 5mins */
 
+/**
+ * Maximum number of records we hand out in a single iteration round,
+ * regardless of what the client asked for.  Bounds both the time we
+ * spend inside the (synchronous!) database iteration and the amount of
+ * data we queue up for a client that does not read.
+ */
+#define MAX_RECORDS_PER_ROUND 256
+
 
 /**
  * A namestore client
@@ -289,8 +297,41 @@ static struct GNUNET_NotificationContext *monitor_nc;
 static void
 shutdown_task (void *cls)
 {
+  struct Monitor *mc;
+
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Shutting down peerstore, bye.\n");
+  /* Stop everything that could still touch the database plugin BEFORE
+     unloading it. */
+  if (NULL != expire_task)
+  {
+    GNUNET_SCHEDULER_cancel (expire_task);
+    expire_task = NULL;
+  }
+  while (NULL != (mc = monitors_head))
+  {
+    GNUNET_CONTAINER_DLL_remove (monitors_head,
+                                 monitors_tail,
+                                 mc);
+    if (NULL != mc->task)
+    {
+      GNUNET_SCHEDULER_cancel (mc->task);
+      mc->task = NULL;
+    }
+    if (NULL != mc->sa_wait_warning)
+    {
+      GNUNET_SCHEDULER_cancel (mc->sa_wait_warning);
+      mc->sa_wait_warning = NULL;
+    }
+    GNUNET_free (mc->sub_system);
+    GNUNET_free (mc->key);
+    GNUNET_free (mc);
+  }
+  if (NULL != monitor_nc)
+  {
+    GNUNET_notification_context_destroy (monitor_nc);
+    monitor_nc = NULL;
+  }
   if (NULL != db_lib_name)
   {
     GNUNET_break (NULL ==
@@ -299,16 +340,10 @@ shutdown_task (void *cls)
     GNUNET_free (db_lib_name);
     db_lib_name = NULL;
   }
-  if (NULL != expire_task)
-  {
-    GNUNET_SCHEDULER_cancel (expire_task);
-    expire_task = NULL;
-  }
-  if (NULL != monitor_nc)
-  {
-    GNUNET_notification_context_destroy (monitor_nc);
-    monitor_nc = NULL;
-  }
+  /* NOTE: with GNUNET_SERVICE_OPTION_SOFT_SHUTDOWN clients may still be
+     connected and sending requests at this point, so every handler that
+     uses @e db MUST check it for NULL. */
+  db = NULL;
 }
 
 
@@ -409,6 +444,12 @@ watch_notifier (struct GNUNET_PEERSTORE_Record *record)
         (0 != strcmp (mc->key, record->key)))
       continue;
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Found watcher %p to update.\n", mc);
+    if (0 == mc->limit)
+    {
+      GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                  "Watcher %p reached its limit, skipping.\n", mc);
+      continue;
+    }
     env = PEERSTORE_create_record_mq_envelope (
       0,
       record->sub_system,
@@ -420,6 +461,7 @@ watch_notifier (struct GNUNET_PEERSTORE_Record *record)
       0,
       GNUNET_MESSAGE_TYPE_PEERSTORE_RECORD);
     GNUNET_MQ_send (mc->pc->mq, env);
+    mc->limit--;
   }
 }
 
@@ -543,6 +585,12 @@ run_iteration_round (struct Iteration *ic, uint64_t limit)
   struct GNUNET_TIME_Absolute start;
   struct GNUNET_TIME_Relative duration;
 
+  if (NULL == db)
+  {
+    /* post-shutdown, see #shutdown_task() */
+    GNUNET_SERVICE_client_drop (ic->pc->client);
+    return;
+  }
   memset (&proc, 0, sizeof(proc));
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Asked to return up to %llu records at position %llu\n",
@@ -583,6 +631,7 @@ static int
 check_iterate_start (void *cls, const struct
                      PeerstoreIterationStartMessage *srm)
 {
+  const char *ptr = (const char *) &srm[1];
   uint16_t ss_size;
   uint16_t key_size;
   uint16_t size;
@@ -592,6 +641,18 @@ check_iterate_start (void *cls, const struct
   size = ntohs (srm->header.size);
 
   if (size < key_size + ss_size + sizeof(*srm))
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
+  /* the handler GNUNET_strdup()s these, so they MUST be 0-terminated
+     within the space they claim */
+  if ((0 != ss_size) && ('\0' != ptr[ss_size - 1]))
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
+  if ((0 != key_size) && ('\0' != ptr[ss_size + key_size - 1]))
   {
     GNUNET_break (0);
     return GNUNET_SYSERR;
@@ -623,7 +684,8 @@ handle_iterate_start (void *cls, const struct PeerstoreIterationStartMessage *
   if (GNUNET_YES == ic->peer_set)
     ic->peer = srm->peer;
   ptr = (char*) &srm[1];
-  ic->sub_system = GNUNET_strdup (ptr);
+  if (0 < ss_size)
+    ic->sub_system = GNUNET_strdup (ptr);
   ptr += ss_size;
   if (0 < ntohs (srm->key_size))
     ic->key = GNUNET_strdup (ptr);
@@ -691,6 +753,14 @@ handle_iterate_next (void *cls,
               "Received ITERATION_NEXT message\n");
   rid = ntohs (is_msg->rid);
   limit = GNUNET_ntohll (is_msg->limit);
+  if (0 == limit)
+  {
+    GNUNET_break (0);
+    GNUNET_SERVICE_client_drop (pc->client);
+    return;
+  }
+  if (limit > MAX_RECORDS_PER_ROUND)
+    limit = MAX_RECORDS_PER_ROUND;
   for (ic = pc->op_head; NULL != ic; ic = ic->next)
     if (ic->request_id == rid)
       break;
@@ -796,11 +866,15 @@ monitor_iteration_next (void *cls)
   int ret;
 
   mc->task = NULL;
+  if (NULL == db)
+    return; /* post-shutdown, see #shutdown_task() */
   GNUNET_assert (0 == mc->iteration_cnt);
   if (mc->limit > 16)
     mc->iteration_cnt = mc->limit / 2;   /* leave half for monitor events */
   else
     mc->iteration_cnt = mc->limit;   /* use it all */
+  if (mc->iteration_cnt > MAX_RECORDS_PER_ROUND)
+    mc->iteration_cnt = MAX_RECORDS_PER_ROUND;
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Running iteration\n");
   ret = db->iterate_records (db->cls,
@@ -849,6 +923,7 @@ static int
 check_monitor_start (void *cls,
                      const struct PeerstoreMonitorStartMessage *srm)
 {
+  const char *ptr = (const char *) &srm[1];
   uint16_t ss_size;
   uint16_t key_size;
   uint16_t size;
@@ -857,6 +932,18 @@ check_monitor_start (void *cls,
   key_size = ntohs (srm->key_size);
   size = ntohs (srm->header.size);
   if (size < key_size + ss_size + sizeof(*srm))
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
+  /* the handler GNUNET_strdup()s these, so they MUST be 0-terminated
+     within the space they claim */
+  if ((0 != ss_size) && ('\0' != ptr[ss_size - 1]))
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
+  if ((0 != key_size) && ('\0' != ptr[ss_size + key_size - 1]))
   {
     GNUNET_break (0);
     return GNUNET_SYSERR;
@@ -936,6 +1023,8 @@ handle_monitor_next (void *cls,
   uint64_t inc;
 
   inc = GNUNET_ntohll (nm->limit);
+  if (inc > MAX_RECORDS_PER_ROUND)
+    inc = MAX_RECORDS_PER_ROUND;
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Received MONITOR_NEXT message with limit %llu\n",
               (unsigned long long) inc);
@@ -1030,7 +1119,15 @@ static void
 handle_store (void *cls, const struct PeerstoreRecordMessage *srm)
 {
   struct PeerstoreClient *pc = cls;
-  struct StoreRecordContext *src = GNUNET_new (struct StoreRecordContext);
+  struct StoreRecordContext *src;
+
+  if (NULL == db)
+  {
+    /* post-shutdown, see #shutdown_task() */
+    GNUNET_SERVICE_client_drop (pc->client);
+    return;
+  }
+  src = GNUNET_new (struct StoreRecordContext);
   src->record = PEERSTORE_parse_record_message (srm);
   GNUNET_log (
     GNUNET_ERROR_TYPE_DEBUG,
