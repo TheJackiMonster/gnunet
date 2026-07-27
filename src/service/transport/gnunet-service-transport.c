@@ -95,6 +95,21 @@
 #define MAX_FC_RETRANSMIT_COUNT 1000
 
 /**
+ * Lower bound on the delay between two flow control transmissions on the
+ * same virtual link.  Without this an RTT estimate of zero turns
+ * #consider_sending_fc() into a tight loop.
+ */
+#define MIN_FC_RETRANSMIT_DELAY \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MILLISECONDS, 100)
+
+/**
+ * How long do we keep a virtual link that only exists because some peer
+ * sent us a FLOW_CONTROL message, without it ever becoming confirmed?
+ */
+#define UNCONFIRMED_LINK_TIMEOUT \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MINUTES, 5)
+
+/**
  * Maximum number of messages we acknowledge together in one
  * cumulative ACK.  Larger values may save a bit of bandwidth.
  */
@@ -1444,6 +1459,12 @@ struct VirtualLink
    * case one got lost).
    */
   struct GNUNET_SCHEDULER_Task *fc_retransmit_task;
+
+  /**
+   * Task that discards this link if it never becomes confirmed.  Only set
+   * for links created from an incoming FLOW_CONTROL message.
+   */
+  struct GNUNET_SCHEDULER_Task *unconfirmed_timeout_task;
 
   /**
    * The actual GNUNET_StartBurstCls of this VirtualLink.
@@ -3436,6 +3457,18 @@ free_virtual_link (struct VirtualLink *vl)
     GNUNET_assert (vl == csc->vl);
     csc->vl = NULL;
   }
+  if (NULL != vl->unconfirmed_timeout_task)
+  {
+    GNUNET_SCHEDULER_cancel (vl->unconfirmed_timeout_task);
+    vl->unconfirmed_timeout_task = NULL;
+  }
+  if (NULL != vl->ic)
+  {
+    /* the closure of this iteration is @a vl itself */
+    GNUNET_PEERSTORE_iteration_stop (vl->ic);
+    vl->ic = NULL;
+  }
+  GNUNET_free (vl->burst_addr);
   GNUNET_break (NULL == vl->n);
   GNUNET_break (NULL == vl->dv);
   GNUNET_free (vl);
@@ -5488,11 +5521,14 @@ consider_sending_fc (void *cls)
   }
   if (NULL != vl->fc_retransmit_task)
     GNUNET_SCHEDULER_cancel (vl->fc_retransmit_task);
-  if (MAX_FC_RETRANSMIT_COUNT == vl->fc_retransmit_count)
+  if (MAX_FC_RETRANSMIT_COUNT <= vl->fc_retransmit_count)
   {
     rtt = GNUNET_TIME_UNIT_MINUTES;
     vl->fc_retransmit_count = 0;
   }
+  /* Never re-arm with (near) zero delay: @a rtt is zero whenever we have no
+     RTT sample yet, which turned this into a tight send loop. */
+  rtt = GNUNET_TIME_relative_max (rtt, MIN_FC_RETRANSMIT_DELAY);
   vl->fc_retransmit_task =
     GNUNET_SCHEDULER_add_delayed (rtt, &task_consider_sending_fc, vl);
   vl->fc_retransmit_count++;
@@ -10293,6 +10329,33 @@ queue_burst (void *cls)
 
 
 /**
+ * Discard a virtual link that only ever existed because some peer sent us
+ * a FLOW_CONTROL message and that never became confirmed.
+ *
+ * @param cls the `struct VirtualLink`
+ */
+static void
+unconfirmed_link_timeout (void *cls)
+{
+  struct VirtualLink *vl = cls;
+
+  vl->unconfirmed_timeout_task = NULL;
+  if ((GNUNET_YES == vl->confirmed) ||
+      (NULL != vl->n) ||
+      (NULL != vl->dv))
+    return;   /* got promoted in the meantime, its owner will clean up */
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Discarding unconfirmed virtual link to %s\n",
+              GNUNET_i2s (&vl->target));
+  GNUNET_STATISTICS_update (GST_stats,
+                            "# Unconfirmed virtual links timed out",
+                            1,
+                            GNUNET_NO);
+  free_virtual_link (vl);
+}
+
+
+/**
  * Communicator gave us a transport address validation response.  Process the
  * request.
  *
@@ -10336,6 +10399,13 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
                     &vl->target,
                     vl,
                     GNUNET_CONTAINER_MULTIHASHMAPOPTION_UNIQUE_ONLY));
+    /* Nothing else owns this link yet, so it must reap itself if it never
+       becomes confirmed -- otherwise any peer can make us allocate
+       VirtualLinks without bound. */
+    vl->unconfirmed_timeout_task =
+      GNUNET_SCHEDULER_add_delayed (UNCONFIRMED_LINK_TIMEOUT,
+                                    &unconfirmed_link_timeout,
+                                    vl);
   }
   if (NULL != vl->n)
   {
