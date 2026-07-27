@@ -1056,7 +1056,6 @@ handle_store (void *cls, const struct PeerstoreRecordMessage *srm)
     PEERSTORE_destroy_record (src->record);
     GNUNET_free (src);
     GNUNET_SERVICE_client_drop (pc->client);
-    GNUNET_free (pc);
     return;
   }
 }
@@ -1125,7 +1124,8 @@ client_disconnect_cb (void *cls,
     GNUNET_free (mo->sub_system);
     GNUNET_free (mo->key);
     GNUNET_free (mo);
-    break;
+    // Restart from monitors_head
+    mo = monitors_head;
   }
   while (NULL != (iter = pc->op_head))
   {
