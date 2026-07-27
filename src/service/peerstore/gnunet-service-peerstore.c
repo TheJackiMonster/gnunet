@@ -610,7 +610,10 @@ run_iteration_round (struct Iteration *ic, uint64_t limit)
                                      &iterate_proc,
                                      &proc));
   duration = GNUNET_TIME_absolute_get_duration (start);
-  duration = GNUNET_TIME_relative_divide (duration, limit - proc.limit);
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Returned %llu records in %s\n",
+              (unsigned long long) (limit - proc.limit),
+              GNUNET_STRINGS_relative_time_to_string (duration, GNUNET_YES));
   if (0 == proc.limit)
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Returned %llu results, more results available\n",
@@ -806,9 +809,6 @@ monitor_iterate_cb (void *cls,
   struct Monitor *mc = cls;
   struct GNUNET_MQ_Envelope *env;
 
-  GNUNET_assert (0 != seq);
-  mc->seq = seq;
-
   if (NULL != emsg)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
@@ -820,6 +820,8 @@ monitor_iterate_cb (void *cls,
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Iteration done\n");
     return;
   }
+  GNUNET_assert (0 != seq);
+  mc->seq = seq;
   if (0 == mc->limit)
   {
     /* what is this!? should never happen */
@@ -973,6 +975,16 @@ handle_monitor_start (void *cls,
     GNUNET_SERVICE_client_drop (pc->client);
     return; /* post-shutdown */
   }
+  /* The MONITOR_NEXT message carries no request ID, so #handle_monitor_next()
+     can only ever address the first monitor of a client; refuse to create a
+     second one rather than silently mis-crediting it. */
+  for (mc = monitors_head; NULL != mc; mc = mc->next)
+    if (mc->pc == pc)
+    {
+      GNUNET_break (0);
+      GNUNET_SERVICE_client_drop (pc->client);
+      return;
+    }
   mc = GNUNET_new (struct Monitor);
   ss_size = ntohs (msm->sub_system_size);
   mc->pc = cls;
