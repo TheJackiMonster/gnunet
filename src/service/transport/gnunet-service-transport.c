@@ -4708,7 +4708,12 @@ handle_communicator_available (
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Receive-only communicator connected\n");
-    return;   /* receive-only communicator */
+    /* Receive-only communicator: it has no address prefix, but we still
+       MUST resume the client or we will never read from it again.  Use an
+       empty prefix so that the various strcmp()s do not see NULL. */
+    tc->details.communicator.address_prefix = GNUNET_strdup ("");
+    GNUNET_SERVICE_client_continue (tc->client);
+    return;
   }
   tc->details.communicator.address_prefix =
     GNUNET_strdup ((const char *) &cam[1]);
@@ -9514,6 +9519,11 @@ handle_hello_for_incoming (void *cls,
                 emsg);
     return;
   }
+  if (NULL == record)
+  {
+    GNUNET_break (0);
+    return;
+  }
   hello = record->value;
   my_identity = GNUNET_PILS_get_identity (pils);
   GNUNET_assert (my_identity);
@@ -9523,10 +9533,15 @@ handle_hello_for_incoming (void *cls,
     return;
   }
   parser = GNUNET_HELLO_parser_from_msg (hello, &record->peer);
-  GNUNET_HELLO_parser_iterate (parser,
-                               hello_for_incoming_cb,
-                               NULL);
-  GNUNET_HELLO_parser_free (parser);
+  if (NULL != parser)
+  {
+    GNUNET_HELLO_parser_iterate (parser,
+                                 hello_for_incoming_cb,
+                                 NULL);
+    GNUNET_HELLO_parser_free (parser);
+  }
+  /* MUST ask for the next record, or this monitor stalls after one HELLO */
+  GNUNET_PEERSTORE_monitor_next (ir->nc, 1);
 }
 
 
@@ -11826,7 +11841,11 @@ static void
 handle_burst_finished (void *cls,
                        const struct GNUNET_TRANSPORT_BurstFinished *bf)
 {
+  struct TransportClient *tc = cls;
+
+  (void) bf;
   burst_running = GNUNET_NO;
+  GNUNET_SERVICE_client_continue (tc->client);
 }
 
 
@@ -12886,6 +12905,7 @@ handle_update_queue_message (void *cls,
   {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Queue to update no longer exists! Discarding update.\n");
+    GNUNET_SERVICE_client_continue (tc->client);
     return;
   }
 
@@ -13081,6 +13101,7 @@ handle_hello_for_client (void *cls,
   {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "HELLO cannot be parsed!\n");
+    GNUNET_PEERSTORE_monitor_next (pr->nc, 1);
     return;
   }
   GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
@@ -13090,6 +13111,8 @@ handle_hello_for_client (void *cls,
                                hello_for_client_cb,
                                NULL);
   GNUNET_HELLO_parser_free (parser);
+  /* MUST ask for the next record, or this monitor stalls after one HELLO */
+  GNUNET_PEERSTORE_monitor_next (pr->nc, 1);
 }
 
 
