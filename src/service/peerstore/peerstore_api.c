@@ -612,7 +612,7 @@ handle_iterate_end (void *cls, const struct PeerstoreResultMessage *msg)
   struct GNUNET_PEERSTORE_IterateContext *ic = h->iterate_head;
 
   for (ic = h->iterate_head; NULL != ic; ic = ic->next)
-    if (ic->rid == ntohs (msg->rid))
+    if (ic->rid == ntohl (msg->rid))
       break;
   if (NULL == ic)
   {
@@ -657,7 +657,7 @@ handle_iterate_result (void *cls, const struct PeerstoreRecordMessage *msg)
 
   LOG (GNUNET_ERROR_TYPE_DEBUG, "Received RecordMessage\n");
   for (ic = h->iterate_head; NULL != ic; ic = ic->next)
-    if (ic->rid == ntohs (msg->rid))
+    if (ic->rid == ntohl (msg->rid))
       break;
   if (NULL == ic)
   {
@@ -699,7 +699,7 @@ GNUNET_PEERSTORE_iteration_next (struct GNUNET_PEERSTORE_IterateContext *ic,
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Sending PEERSTORE_ITERATION_NEXT message\n");
   ev = GNUNET_MQ_msg (inm, GNUNET_MESSAGE_TYPE_PEERSTORE_ITERATE_NEXT);
-  inm->rid = htons (ic->rid);
+  inm->rid = htonl (ic->rid);
   inm->limit = GNUNET_htonll (limit);
   if (NULL == ic->h->mq)
   {
@@ -729,7 +729,7 @@ GNUNET_PEERSTORE_iteration_stop (struct GNUNET_PEERSTORE_IterateContext *ic)
   if (NULL != ic->h->mq)
   {
     ev = GNUNET_MQ_msg (ism, GNUNET_MESSAGE_TYPE_PEERSTORE_ITERATE_STOP);
-    ism->rid = htons (ic->rid);
+    ism->rid = htonl (ic->rid);
     if (NULL != ic->h->mq)
       GNUNET_MQ_send (ic->h->mq, ev);
   }
@@ -766,7 +766,7 @@ GNUNET_PEERSTORE_iteration_start (struct GNUNET_PEERSTORE_Handle *h,
   ev = GNUNET_MQ_msg_extra (srm, msg_size,
                             GNUNET_MESSAGE_TYPE_PEERSTORE_ITERATE_START);
   srm->key_size = htons (key_size);
-  srm->rid = htons (ic->rid);
+  srm->rid = htonl (ic->rid);
   srm->sub_system_size = htons (ss_size);
   dummy = &srm[1];
   GNUNET_memcpy (dummy, sub_system, ss_size);

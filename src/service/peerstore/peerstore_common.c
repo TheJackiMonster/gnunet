@@ -88,7 +88,7 @@ PEERSTORE_create_record_mq_envelope (uint32_t rid,
   srm->expiry = GNUNET_TIME_absolute_hton (expiry);
   GNUNET_assert (NULL != peer);
   srm->peer = *peer;
-  srm->rid = htons (rid);
+  srm->rid = htonl (rid);
   srm->sub_system_size = htons (ss_size);
   srm->value_size = htons (value_size);
   srm->options = htonl (options);

@@ -563,7 +563,7 @@ iteration_done_client_continue (struct Iteration *ic)
   /* No more records */
 
   env = GNUNET_MQ_msg (endmsg, GNUNET_MESSAGE_TYPE_PEERSTORE_ITERATE_END);
-  endmsg->rid = htons (ic->request_id);
+  endmsg->rid = htonl (ic->request_id);
   endmsg->result = htonl (GNUNET_OK);
   GNUNET_MQ_send (ic->pc->mq, env);
   GNUNET_CONTAINER_DLL_remove (ic->pc->op_head, ic->pc->op_tail, ic);
@@ -681,7 +681,7 @@ handle_iterate_start (void *cls, const struct PeerstoreIterationStartMessage *
   ss_size = ntohs (srm->sub_system_size);
 
   ic->pc = cls;
-  ic->request_id = ntohs (srm->rid);
+  ic->request_id = ntohl (srm->rid);
   ic->offset = 0;
   ic->peer_set = (ntohs (srm->peer_set)) ? GNUNET_YES : GNUNET_NO;
   if (GNUNET_YES == ic->peer_set)
@@ -754,7 +754,7 @@ handle_iterate_next (void *cls,
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Received ITERATION_NEXT message\n");
-  rid = ntohs (is_msg->rid);
+  rid = ntohl (is_msg->rid);
   limit = GNUNET_ntohll (is_msg->limit);
   if (0 == limit)
   {
