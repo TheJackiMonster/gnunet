@@ -13357,7 +13357,11 @@ do_shutdown (void *cls)
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "shutdown logic\n");
-  GNUNET_NAT_unregister (nh);
+  if (NULL != nh)
+  {
+    GNUNET_NAT_unregister (nh);
+    nh = NULL;
+  }
   GNUNET_CONTAINER_multipeermap_iterate (neighbours,
                                          &free_neighbour_cb, NULL);
   if (NULL != validation_task)
