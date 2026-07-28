@@ -10159,8 +10159,12 @@ static int
 check_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
 {
   unsigned int number_of_addresses = ntohl (fc->number_of_addresses);
-  (void) cls;
+  uint16_t msize = ntohs (fc->header.size);
+  const char *tgnas;
+  size_t avail;
+  size_t off;
 
+  (void) cls;
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Flow control header size %u size of addresses %u number of addresses %u size of message struct %lu second struct %lu\n",
               ntohs (fc->header.size),
@@ -10168,18 +10172,40 @@ check_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
               ntohl (fc->number_of_addresses),
               sizeof(struct TransportFlowControlMessage),
               sizeof (struct TransportGlobalNattedAddress));
-
-  if (0 == number_of_addresses || ntohs (fc->header.size) == sizeof(struct
-                                                                    TransportFlowControlMessage)
-      + ntohl (fc->number_of_addresses) * sizeof (struct
-                                                  TransportGlobalNattedAddress)
-      + ntohl (fc->size_of_addresses))
+  if (0 == number_of_addresses)
     return GNUNET_OK;
-  else
+  if (msize < sizeof(struct TransportFlowControlMessage))
   {
     GNUNET_break_op (0);
     return GNUNET_SYSERR;
   }
+  avail = msize - sizeof(struct TransportFlowControlMessage);
+  tgnas = (const char *) &fc[1];
+  off = 0;
+  /* Validate EVERY entry: checking only the aggregate size lets a single
+     entry claim a bogus address_length and send #handle_flow_control()
+     out of bounds. */
+  for (unsigned int i = 0; i < number_of_addresses; i++)
+  {
+    const struct TransportGlobalNattedAddress *tgna;
+    size_t alen;
+
+    if (avail - off < sizeof(struct TransportGlobalNattedAddress))
+    {
+      GNUNET_break_op (0);
+      return GNUNET_SYSERR;
+    }
+    tgna = (const struct TransportGlobalNattedAddress *) &tgnas[off];
+    off += sizeof(struct TransportGlobalNattedAddress);
+    alen = ntohl (tgna->address_length);
+    if (avail - off < alen)
+    {
+      GNUNET_break_op (0);
+      return GNUNET_SYSERR;
+    }
+    off += alen;
+  }
+  return GNUNET_OK;
 }
 
 
@@ -10527,7 +10553,8 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
                   addr,
                   ntohl (tgna->address_length));
 
-      GNUNET_NAT_add_global_address (nh, addr, ntohl (tgna->address_length));
+      if (NULL != nh)
+        GNUNET_NAT_add_global_address (nh, addr, ntohl (tgna->address_length));
     }
   }
   st = GNUNET_TIME_absolute_ntoh (fc->sender_time);
