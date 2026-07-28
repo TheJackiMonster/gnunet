@@ -6181,9 +6181,11 @@ create_address_entry (struct TransportClient *tc,
   address_without_port = get_address_without_port (ale->address);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Is this %s a local address (%s)\n",
-              address_without_port,
+              (NULL == address_without_port) ? "<unparsable>"
+              : address_without_port,
               ale->address);
-  if (0 != strcmp ("127.0.0.1", address_without_port))
+  if ((NULL == address_without_port) ||
+      (0 != strcmp ("127.0.0.1", address_without_port)))
   {
     if (NULL != ale->st)
     {
@@ -10270,8 +10272,12 @@ iterate_address_start_burst (void *cls,
   char *uri_without_port;
 
   slash = strrchr (uri, '/');
+  if ((NULL == slash) || (slash - uri < 2))
+  {
+    GNUNET_break_op (0);   /* @a uri comes from a remote HELLO */
+    return;
+  }
   prefix = GNUNET_strndup (uri, (slash - uri) - 2);
-  GNUNET_assert (NULL != slash);
   slash++;
   GNUNET_asprintf (&address_uri,
                    "%s-%s",
@@ -10281,19 +10287,17 @@ iterate_address_start_burst (void *cls,
   uri_without_port = get_address_without_port (address_uri);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "iterate_address_start_burst %s %s %s %s\n",
-              uri_without_port,
+              (NULL == uri_without_port) ? "<unparsable>" : uri_without_port,
               uri,
               address_uri,
               slash);
-  if (0 == strcmp (uri_without_port, slash))
-  {
-    vl->burst_addr = GNUNET_strndup (uri_without_port, strlen (uri_without_port)
-                                     );
-  }
-  else
-    vl->burst_addr = NULL;
+  GNUNET_free (vl->burst_addr);
+  if ((NULL != uri_without_port) &&
+      (0 == strcmp (uri_without_port, slash)))
+    vl->burst_addr = GNUNET_strdup (uri_without_port);
 
   GNUNET_free (prefix);
+  GNUNET_free (address_uri);
   GNUNET_free (uri_without_port);
 }
 
@@ -12453,27 +12457,30 @@ start_dv_learn (void *cls)
 
 
 /**
- * Get the IP address without the port number.
+ * Get the IP address without the communicator prefix and the port number.
  *
- * @param address The string contains a communicator prefix, IP address and port
- *        like this 'tcp-92.68.150.1:55452'.
- * @return String with IP address only.
+ * @param address string of the form 'PREFIX-IP:PORT', for example
+ *        'tcp-92.68.150.1:55452'
+ * @return string with the IP address only, or NULL if @a address is not of
+ *         that form.  Addresses reach us from remote HELLOs, so callers
+ *         MUST handle NULL!
  */
 static char *
 get_address_without_port (const char *address)
 {
+  const char *dash;
   const char *colon;
-  char *colon_rest;
-  size_t colon_rest_length;
-  char *address_without_port;
 
-  colon = strchr (address,':');
-  colon_rest = GNUNET_strndup (address, colon - address);
-  colon_rest_length = strlen (colon_rest);
-  address_without_port = GNUNET_strndup (&colon_rest[4], colon_rest_length - 4);
-  GNUNET_free (colon_rest);
-
-  return address_without_port;
+  if (NULL == address)
+    return NULL;
+  dash = strchr (address, '-');
+  if (NULL == dash)
+    return NULL;
+  colon = strchr (dash, ':');
+  if (NULL == colon)
+    return NULL;
+  return GNUNET_strndup (dash + 1,
+                         colon - (dash + 1));
 }
 
 
@@ -12504,10 +12511,14 @@ check_validation_request_pending (void *cls,
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Check validation request pending for `%s' at `%s'/`%s' (vs)/(q)\n",
               GNUNET_i2s (pid),
-              address_without_port_vs,
-              address_without_port_q);
+              (NULL == address_without_port_vs) ? "<unparsable>"
+              : address_without_port_vs,
+              (NULL == address_without_port_q) ? "<unparsable>"
+              : address_without_port_q);
   (void) pid;
   if ((GNUNET_YES == vs->awaiting_queue) &&
+      (NULL != address_without_port_vs) &&
+      (NULL != address_without_port_q) &&
       (0 == strcmp (address_without_port_vs, address_without_port_q)))
   {
 
@@ -12575,8 +12586,12 @@ iterate_address_and_compare_cb (void *cls,
   char *address_uri_without_port;
 
   slash = strrchr (uri, '/');
+  if ((NULL == slash) || (slash - uri < 2))
+  {
+    GNUNET_break_op (0);   /* @a uri comes from a remote HELLO */
+    return;
+  }
   prefix = GNUNET_strndup (uri, (slash - uri) - 2);
-  GNUNET_assert (NULL != slash);
   slash++;
   GNUNET_asprintf (&address_uri,
                    "%s-%s",
@@ -12591,7 +12606,8 @@ iterate_address_and_compare_cb (void *cls,
               slash);
 
   uri_without_port = get_address_without_port (address_uri);
-  if (1 != inet_pton (AF_INET, uri_without_port, &v4.sin_addr))
+  if ((NULL == uri_without_port) ||
+      (1 != inet_pton (AF_INET, uri_without_port, &v4.sin_addr)))
   {
     GNUNET_free (prefix);
     GNUNET_free (address_uri);
@@ -12634,7 +12650,8 @@ iterate_address_and_compare_cb (void *cls,
               queue->address);
 
   address_uri_without_port = get_address_without_port (queue->address);
-  if (0 == strcmp (uri_without_port, address_uri_without_port))
+  if ((NULL != address_uri_without_port) &&
+      (0 == strcmp (uri_without_port, address_uri_without_port)))
   {
     queue->is_global_natted = GNUNET_NO;
   }
@@ -12750,6 +12767,12 @@ check_for_global_natted (void *cls,
   GNUNET_HELLO_parser_free (parser);
 
   tgna_cls.addr = get_address_without_port (queue->address);
+  if (NULL == tgna_cls.addr)
+  {
+    GNUNET_break (0);
+    GNUNET_PEERSTORE_monitor_next (queue->mo, 1);
+    return;
+  }
   address_len_without_port = strlen (tgna_cls.addr);
   /*{
     char buf[address_len_without_port + 1];
@@ -12928,10 +12951,14 @@ handle_add_queue_message (void *cls,
   queue->cs = ntohl (aqm->cs);
   queue->idle = GNUNET_YES;
 
+  if (NULL == queue->mo)
   {
+    /* Only for a NEW queue: on a queue update this used to start a second
+       monitor and leak the first one. */
     struct sockaddr_in v4;
     char *addr_without = get_address_without_port (queue->address);
-    if (1 == inet_pton (AF_INET, addr_without, &v4.sin_addr))
+    if ((NULL != addr_without) &&
+        (1 == inet_pton (AF_INET, addr_without, &v4.sin_addr)))
     {
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                   "start not global natted\n");
