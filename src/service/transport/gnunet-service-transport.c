@@ -366,6 +366,15 @@
 #define RTT_DIFF  \
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 1)
 
+/**
+ * How long do we wait during shutdown for our clients to disconnect on
+ * their own before we drop them?  We run with
+ * #GNUNET_SERVICE_OPTION_SOFT_SHUTDOWN, so nobody drops them for us and
+ * a single wedged client would otherwise keep us alive forever.
+ */
+#define SHUTDOWN_CLIENT_GRACE_PERIOD \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 5)
+
 GNUNET_NETWORK_STRUCT_BEGIN
 
 /**
@@ -2603,6 +2612,11 @@ struct AddressListEntry
   struct GNUNET_TIME_Relative expiration;
 
   /**
+   * Backoff used while waiting for PILS to hand us our peer identity.
+   */
+  struct GNUNET_TIME_Relative pils_backoff;
+
+  /**
    * Address identifier used by the communicator.
    */
   uint32_t aid;
@@ -2980,6 +2994,19 @@ static struct GNUNET_STATISTICS_Handle *GST_stats;
  * Configuration handle.
  */
 static const struct GNUNET_CONFIGURATION_Handle *GST_cfg;
+
+/**
+ * Our service handle; needed to force-disconnect clients that did not
+ * go away within #SHUTDOWN_CLIENT_GRACE_PERIOD, as we use
+ * #GNUNET_SERVICE_OPTION_SOFT_SHUTDOWN.
+ */
+static struct GNUNET_SERVICE_Handle *GST_service;
+
+/**
+ * Task run when #SHUTDOWN_CLIENT_GRACE_PERIOD expired and clients are
+ * still connected, or NULL.
+ */
+static struct GNUNET_SCHEDULER_Task *client_grace_task;
 
 /**
  * Our HELLO
@@ -6327,13 +6354,22 @@ store_pi (void *cls)
   char *prefix;
   unsigned int add_success;
 
+  if ((GNUNET_YES == in_shutdown) || (NULL == pils))
+  {
+    ale->st = NULL;
+    return;
+  }
   if (NULL == GNUNET_PILS_get_identity (pils))
   {
-    ale->st = GNUNET_SCHEDULER_add_delayed (GNUNET_TIME_UNIT_MILLISECONDS,
+    /* Do NOT poll at 1kHz: that burns CPU and keeps the scheduler task
+       list non-empty, which prevents the service from ever exiting. */
+    ale->pils_backoff = GNUNET_TIME_STD_BACKOFF (ale->pils_backoff);
+    ale->st = GNUNET_SCHEDULER_add_delayed (ale->pils_backoff,
                                             &store_pi,
                                             ale);
     return;
   }
+  ale->pils_backoff = GNUNET_TIME_UNIT_ZERO;
   prefix = GNUNET_HELLO_address_to_prefix (ale->address);
   dash = strchr (ale->address, '-');
   GNUNET_assert (NULL != dash);
@@ -13944,12 +13980,21 @@ free_ack_cummulator_cb (void *cls,
 static void
 do_shutdown (void *cls)
 {
+  static int shutdown_done;
   struct LearnLaunchEntry *lle;
   struct PilsRequest *pr;
   (void) cls;
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "shutdown logic\n");
+  if (GNUNET_YES == shutdown_done)
+    return;   /* reachable both from #shutdown_task() and #client_disconnect_cb() */
+  shutdown_done = GNUNET_YES;
+  if (NULL != client_grace_task)
+  {
+    GNUNET_SCHEDULER_cancel (client_grace_task);
+    client_grace_task = NULL;
+  }
   if (NULL != nh)
   {
     GNUNET_NAT_unregister (nh);
@@ -14080,6 +14125,35 @@ get_client_type_name (enum ClientType type)
 }
 
 
+/**
+ * The grace period we gave our clients to disconnect on their own
+ * expired.  Drop whoever is left, which gets us to #do_shutdown() via
+ * #client_disconnect_cb().
+ *
+ * @param cls closure, unused
+ */
+static void
+drop_remaining_clients (void *cls)
+{
+  client_grace_task = NULL;
+  for (struct TransportClient *tc = clients_head; NULL != tc; tc = tc->next)
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Client did not disconnect within the shutdown grace period, "
+                "dropping it: %s\n",
+                get_client_type_name (tc->type));
+  }
+  /* We use #GNUNET_SERVICE_OPTION_SOFT_SHUTDOWN, so the service will NOT
+     drop clients for us.  Without this we would wait forever for them to
+     leave on their own and never reach #do_shutdown(). */
+  GNUNET_SERVICE_shutdown (GST_service);
+  /* Dropping the clients ran #client_disconnect_cb() for each of them, so
+     #do_shutdown() has normally run by now; it is idempotent, and this
+     covers the case where there was nothing left to drop. */
+  do_shutdown (cls);
+}
+
+
 static void
 shutdown_task (void *cls)
 {
@@ -14091,14 +14165,20 @@ shutdown_task (void *cls)
   {
     for (struct TransportClient *tc = clients_head; NULL != tc; tc = tc->next)
     {
-      GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                  "Client still connected: %s\n",
+      GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+                  "Waiting for client to disconnect: %s\n",
                   get_client_type_name (tc->type));
     }
+    /* Give them a chance to shut down cleanly; #client_disconnect_cb() calls
+       #do_shutdown() once the last one is gone, and #do_shutdown() cancels
+       this task. */
+    client_grace_task =
+      GNUNET_SCHEDULER_add_delayed (SHUTDOWN_CLIENT_GRACE_PERIOD,
+                                    &drop_remaining_clients,
+                                    cls);
+    return;
   }
-  else
-    do_shutdown (cls);
-
+  do_shutdown (cls);
 }
 
 
@@ -14217,8 +14297,8 @@ run (void *cls,
      struct GNUNET_SERVICE_Handle *service)
 {
   (void) cls;
-  (void) service;
   /* setup globals */
+  GST_service = service;
   hello_mono_time = GNUNET_TIME_absolute_get_monotonic (c);
   in_shutdown = GNUNET_NO;
   GST_cfg = c;
