@@ -6704,7 +6704,12 @@ cummulative_ack (const struct GNUNET_PeerIdentity *pid,
   {
     if (MAX_CUMMULATIVE_ACKS == ac->num_acks)
     {
-      /* must run immediately, ack buffer full! */
+      /* Must run immediately, ack buffer full.  Cancel the pending task
+         FIRST: #transmit_cummulative_ack_cb() clears @e task without
+         cancelling it, which would leave the old task armed with its
+         handle lost. */
+      GNUNET_SCHEDULER_cancel (ac->task);
+      ac->task = NULL;
       transmit_cummulative_ack_cb (ac);
     }
     GNUNET_SCHEDULER_cancel (ac->task);
@@ -7473,8 +7478,8 @@ send_msg_from_cache (struct VirtualLink *vl)
       }
     }
 
-    if ((GNUNET_YES == is_ring_buffer_full) && (RING_BUFFER_SIZE - 1 >
-                                                ring_buffer_head))
+    if ((GNUNET_YES == is_ring_buffer_full) &&
+        (RING_BUFFER_SIZE > ring_buffer_head))
     {
       is_ring_buffer_full = GNUNET_NO;
     }
@@ -7483,14 +7488,13 @@ send_msg_from_cache (struct VirtualLink *vl)
     {
       ring_buffer[i] = ring_buffer_copy[i];
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                  "ring_buffer_copy[i]->mh->type for i %u %u\n",
-                  i,
-                  ring_buffer_copy[i]->mh->type);
-      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                   "ring_buffer[i]->mh->type for i %u %u\n",
                   i,
                   ring_buffer[i]->mh->type);
     }
+    /* MUST clear the consumed slots, we freed those entries above */
+    for (unsigned int i = ring_buffer_head; i < RING_BUFFER_SIZE; i++)
+      ring_buffer[i] = NULL;
 
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "%u items still in ring buffer\n",
@@ -7540,13 +7544,18 @@ send_msg_from_cache (struct VirtualLink *vl)
       }
     }
 
-    if (is_ring_buffer_dv_full && (RING_BUFFER_SIZE - 1 > ring_buffer_dv_head))
+    if (is_ring_buffer_dv_full && (RING_BUFFER_SIZE > ring_buffer_dv_head))
     {
       is_ring_buffer_dv_full = GNUNET_NO;
     }
 
     for (unsigned int i = 0; i < ring_buffer_dv_head; i++)
       ring_buffer_dv[i] = ring_buffer_dv_copy[i];
+    /* MUST clear the consumed slots: entries we handed to a VirtualLink are
+       now owned by that link, and #forward_dv_box() would GNUNET_free() them
+       again once the ring buffer wraps around. */
+    for (unsigned int i = ring_buffer_dv_head; i < RING_BUFFER_SIZE; i++)
+      ring_buffer_dv[i] = NULL;
 
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "%u items still in ring buffer dv.\n",
@@ -7880,7 +7889,9 @@ struct SignDhpCls
 {
   struct DVPathEntryP *dhops;
   uint16_t nhops;
-  const struct GNUNET_PeerIdentity *next_hop;
+  /* By value: the caller's pointer may be into a message buffer that is
+     long gone by the time PILS answers. */
+  struct GNUNET_PeerIdentity next_hop;
   struct TransportDVLearnMessage *fwd;
   struct PilsRequest *pr;
 };
@@ -7895,7 +7906,7 @@ sign_dhp_cp (void *cls,
   struct VirtualLink *vl;
   struct DVPathEntryP *dhops = sign_dhp_cls->dhops;
   uint16_t nhops = sign_dhp_cls->nhops;
-  const struct GNUNET_PeerIdentity *next_hop = sign_dhp_cls->next_hop;
+  const struct GNUNET_PeerIdentity *next_hop = &sign_dhp_cls->next_hop;
   struct TransportDVLearnMessage *fwd = sign_dhp_cls->fwd;
   struct Neighbour *n;
 
@@ -7926,6 +7937,7 @@ sign_dhp_cp (void *cls,
         &fwd->header,
         RMO_UNCONFIRMED_ALLOWED);
   }
+  GNUNET_free (fwd);
   GNUNET_free (sign_dhp_cls);
 }
 
@@ -7950,9 +7962,12 @@ forward_dv_learn (const struct GNUNET_PeerIdentity *next_hop,
                   struct GNUNET_TIME_Absolute in_time)
 {
   struct DVPathEntryP *dhops;
-  char buf[sizeof(struct TransportDVLearnMessage)
-           + (nhops + 1) * sizeof(struct DVPathEntryP)] GNUNET_ALIGN;
-  struct TransportDVLearnMessage *fwd = (struct TransportDVLearnMessage *) buf;
+  size_t fwd_size = sizeof(struct TransportDVLearnMessage)
+                    + (nhops + 1) * sizeof(struct DVPathEntryP);
+  /* NOTE: this must NOT live on the stack.  #sign_dhp_cp() writes the hop
+     signature into it and transmits from it, and it runs asynchronously
+     once PILS replies -- i.e. after this frame is gone. */
+  struct TransportDVLearnMessage *fwd = GNUNET_malloc (fwd_size);
   struct GNUNET_TIME_Relative nnd;
   const struct GNUNET_PeerIdentity *my_identity;
 
@@ -7993,7 +8008,7 @@ forward_dv_learn (const struct GNUNET_PeerIdentity *next_hop,
     struct SignDhpCls *sign_dhp_cls = GNUNET_new (struct SignDhpCls);
     sign_dhp_cls->dhops = dhops;
     sign_dhp_cls->nhops = nhops;
-    sign_dhp_cls->next_hop = next_hop;
+    sign_dhp_cls->next_hop = *next_hop;
     sign_dhp_cls->fwd = fwd;
     sign_dhp_cls->pr = GNUNET_new (struct PilsRequest);
     GNUNET_CONTAINER_DLL_insert (pils_requests_head,
@@ -10361,6 +10376,7 @@ start_burst (void *cls)
                   ntohs (sb->header.size),
                   (unsigned long) sb_cls->rtt.rel_value_us);
       GNUNET_MQ_send (tc->mq, env);
+      env = NULL;   /* MQ took ownership */
       burst_running = GNUNET_YES;
       burst_timeout_task = GNUNET_SCHEDULER_add_delayed (
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS,
@@ -10371,7 +10387,8 @@ start_burst (void *cls)
       break;
     }
   }
-  GNUNET_free (env);
+  if (NULL != env)
+    GNUNET_MQ_discard (env);
   GNUNET_free (sb_cls);
 }
 
