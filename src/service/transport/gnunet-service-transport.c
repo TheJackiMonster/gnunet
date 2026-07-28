@@ -4816,6 +4816,7 @@ sign_dv_cb (void *cls,
   GNUNET_free (pr);
 
   dv->sender_sig = *sig;
+  GNUNET_free (sign_dv_cls);
 }
 
 
@@ -6028,6 +6029,7 @@ pils_sign_addr_cb (void *cls,
               "Build our HELLO URI `%s'\n",
               (char*) result);
 
+  GNUNET_free (pc->ale->signed_address);
   pc->ale->signed_address = result;
   pc->ale->signed_address_len = result_size;
   struct GNUNET_TIME_Absolute expiration;
@@ -7407,6 +7409,8 @@ handle_backchannel_encapsulation (
       target_communicator);
     GNUNET_STATISTICS_update (GST_stats, stastr, 1, GNUNET_NO);
     GNUNET_free (stastr);
+    GNUNET_free (sender);
+    GNUNET_free (self);
     finish_cmc_handling (cmc);
     return;
   }
@@ -7424,6 +7428,8 @@ handle_backchannel_encapsulation (
   cbi->pid = cmc->im.sender;
   memcpy (&cbi[1], inbox, isize);
   GNUNET_MQ_send (tc->mq, env);
+  GNUNET_free (sender);
+  GNUNET_free (self);
   finish_cmc_handling (cmc);
 }
 
@@ -9092,6 +9098,8 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
                                pils_requests_tail,
                                decaps_dv_box_cls->pr);
   GNUNET_free (decaps_dv_box_cls->pr);
+  /* @e cmc and @e dvb are already copied into locals above */
+  GNUNET_free (decaps_dv_box_cls);
   if (NULL == km)
   {
     GNUNET_break_op (0);
@@ -9688,6 +9696,8 @@ sign_t_validation_cb (void *cls,
                                pils_requests_tail,
                                sign_t_validation_cls->pr);
   GNUNET_free (sign_t_validation_cls->pr);
+  /* @e cmc and @e tvr are already copied into locals above */
+  GNUNET_free (sign_t_validation_cls);
   tvr.signature = *sig;
   sender = cmc->im.sender;
   vl = lookup_virtual_link (&sender);
@@ -12347,6 +12357,8 @@ sign_dv_init_cb (void *cls,
                                pils_requests_tail,
                                sign_dv_init_cls->pr);
   GNUNET_free (sign_dv_init_cls->pr);
+  /* @e dvl, @e lle and @e qqc are already copied into locals above */
+  GNUNET_free (sign_dv_init_cls);
 
   dvl.init_sig = *sig;
   dvl.initiator = *my_identity;
