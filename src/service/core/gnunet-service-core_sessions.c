@@ -193,7 +193,8 @@ GSC_SESSIONS_end (const struct GNUNET_PeerIdentity *pid)
   }
   // TODO
   GSC_CLIENTS_notify_clients_about_neighbour (session->peer,
-                                              session->class);
+                                              session->class,
+                                              GNUNET_NO);
   GNUNET_assert (
     GNUNET_YES ==
     GNUNET_CONTAINER_multipeermap_remove (sessions, session->peer, session));
@@ -242,7 +243,8 @@ GSC_SESSIONS_create (const struct GNUNET_PeerIdentity *peer,
                          GNUNET_NO);
   // TODO
   GSC_CLIENTS_notify_clients_about_neighbour (peer,
-                                              session->class);
+                                              session->class,
+                                              GNUNET_YES);
 }
 
 
@@ -288,7 +290,8 @@ notify_client_about_session (void *cls,
   // TODO
   GSC_CLIENTS_notify_client_about_neighbour (client,
                                              session->peer,
-                                             session->class);
+                                             session->class,
+                                             GNUNET_YES);
   return GNUNET_OK;
 }
 

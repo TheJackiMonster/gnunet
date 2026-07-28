@@ -794,26 +794,45 @@ client_disconnect_cb (void *cls,
  *
  * @param client client to notify
  * @param neighbour identity of the neighbour that changed status
- * @param tmap_old previous type map for the neighbour, NULL for connect
- * @param tmap_new updated type map for the neighbour, NULL for disconnect
  * @param class the class of the neighbour that changed status
+ * @param is_connect #GNUNET_YES if the session to @a neighbour was
+ *        established, #GNUNET_NO if it went away
  */
 void
 GSC_CLIENTS_notify_client_about_neighbour (
   struct GSC_Client *client,
   const struct GNUNET_PeerIdentity *neighbour,
-  enum GNUNET_CORE_PeerClass class)
+  enum GNUNET_CORE_PeerClass class,
+  enum GNUNET_GenericReturnValue is_connect)
 {
   struct GNUNET_MQ_Envelope *env;
   struct ConnectNotifyMessage *cnm;
+  struct DisconnectNotifyMessage *dnm;
 
   if (GNUNET_YES != client->got_init)
     return;
   // TODO
   // GSC_SVCI_contains (own_services, "example", 7);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Notifying client about neighbour %s\n",
-              GNUNET_i2s (neighbour));
+              "Notifying client about neighbour %s (%s)\n",
+              GNUNET_i2s (neighbour),
+              (GNUNET_YES == is_connect) ? "connect" : "disconnect");
+
+  if (GNUNET_YES != is_connect)
+  {
+    /* send disconnect */
+    if (0 == GNUNET_CONTAINER_multipeermap_remove_all (client->connectmap,
+                                                       neighbour))
+      return;   /* this client was never told about @a neighbour */
+    env = GNUNET_MQ_msg (dnm, GNUNET_MESSAGE_TYPE_CORE_NOTIFY_DISCONNECT);
+    dnm->reserved = htonl (0);
+    dnm->peer = *neighbour;
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Sending NOTIFY_DISCONNECT message about peer %s to client.\n",
+                GNUNET_i2s (neighbour));
+    GNUNET_MQ_send (client->mq, env);
+    return;
+  }
 
   /* send connect */
   //  TODO this used to be an assert. evaluate what handling makes sense here.
@@ -864,21 +883,23 @@ GSC_complete_initialization_cb (void)
  * or types processed by the respective peer.
  *
  * @param neighbour identity of the neighbour that changed status
- * @param tmap_old previous type map for the neighbour, NULL for connect
- * @param tmap_new updated type map for the neighbour, NULL for disconnect
  * @param class the class of the neighbour that changed status
+ * @param is_connect #GNUNET_YES if the session to @a neighbour was
+ *        established, #GNUNET_NO if it went away
  */
 void
 GSC_CLIENTS_notify_clients_about_neighbour (
   const struct GNUNET_PeerIdentity *neighbour,
-  enum GNUNET_CORE_PeerClass class)
+  enum GNUNET_CORE_PeerClass class,
+  enum GNUNET_GenericReturnValue is_connect)
 {
   struct GSC_Client *c;
 
   for (c = client_head; NULL != c; c = c->next)
     GSC_CLIENTS_notify_client_about_neighbour (c,
                                                neighbour,
-                                               class);
+                                               class,
+                                               is_connect);
 }
 
 

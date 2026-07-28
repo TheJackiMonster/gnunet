@@ -655,6 +655,23 @@ restart_kx (struct GSC_KeyExchangeInfo *kx)
   if (NULL != kx->transcript_hash_ctx)
     GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
   kx->transcript_hash_ctx = NULL;
+  /* Any handshake message we were still resending belongs to the exchange we
+     are abandoning here.  #send_initiator_hello() / #send_responder_hello()
+     overwrite @e resend_env and @e resend_task without clearing them first,
+     so without this the old envelope leaks and -- worse -- the old task keeps
+     running with its handle lost: a second resend chain that no
+     GNUNET_SCHEDULER_cancel() can reach, still firing on @a kx after
+     #handle_transport_notify_disconnect() has freed it. */
+  if (NULL != kx->resend_task)
+  {
+    GNUNET_SCHEDULER_cancel (kx->resend_task);
+    kx->resend_task = NULL;
+  }
+  if (NULL != kx->resend_env)
+  {
+    GNUNET_MQ_discard (kx->resend_env);
+    kx->resend_env = NULL;
+  }
   if (0 < GNUNET_CRYPTO_hash_cmp (&h1, my_identity_hash))
   {
     /* peer with "lower" identity starts KX, otherwise we typically end up
@@ -2077,7 +2094,7 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
   }
   if (NULL != kx->resend_env)
   {
-    GNUNET_free (kx->resend_env);
+    GNUNET_MQ_discard (kx->resend_env);
     kx->resend_env = NULL;
   }
   if (ROLE_INITIATOR == kx->role)
@@ -2327,7 +2344,7 @@ check_if_ack_or_heartbeat (struct GSC_KeyExchangeInfo *kx,
       GNUNET_SCHEDULER_cancel (kx->resend_task);
     kx->resend_task = NULL;
     if (NULL != kx->resend_env)
-      GNUNET_free (kx->resend_env);
+      GNUNET_MQ_discard (kx->resend_env);
     kx->resend_env = NULL;
     monitor_notify_all (kx);
   }
@@ -2541,7 +2558,7 @@ handle_transport_notify_disconnect (void *cls,
   }
   if (NULL != kx->resend_env)
   {
-    GNUNET_free (kx->resend_env);
+    GNUNET_MQ_discard (kx->resend_env);
     kx->resend_env = NULL;
   }
   if (NULL != kx->heartbeat_task)

@@ -134,15 +134,16 @@ GSC_CLIENTS_reject_request (struct GSC_ClientActiveRequest *car,
  *
  * @param client client to notify
  * @param neighbour identity of the neighbour that changed status
- * @param tmap_old previous type map for the neighbour, NULL for connect
- * @param tmap_new updated type map for the neighbour, NULL for disconnect
  * @param class the class of the neighbour that changed status
+ * @param is_connect #GNUNET_YES if the session to @a neighbour was
+ *        established, #GNUNET_NO if it went away
  */
 void
 GSC_CLIENTS_notify_client_about_neighbour (
   struct GSC_Client *client,
   const struct GNUNET_PeerIdentity *neighbour,
-  enum GNUNET_CORE_PeerClass class);
+  enum GNUNET_CORE_PeerClass class,
+  enum GNUNET_GenericReturnValue is_connect);
 
 
 /**
@@ -169,14 +170,15 @@ GSC_CLIENTS_deliver_message (const struct GNUNET_PeerIdentity *sender,
  * or types processed by the respective peer.
  *
  * @param neighbour identity of the neighbour that changed status
- * @param tmap_old previous type map for the neighbour, NULL for connect
- * @param tmap_new updated type map for the neighbour, NULL for disconnect
  * @param class the class of the neighbour that changed status
+ * @param is_connect #GNUNET_YES if the session to @a neighbour was
+ *        established, #GNUNET_NO if it went away
  */
 void
 GSC_CLIENTS_notify_clients_about_neighbour (
   const struct GNUNET_PeerIdentity *neighbour,
-  enum GNUNET_CORE_PeerClass class);
+  enum GNUNET_CORE_PeerClass class,
+  enum GNUNET_GenericReturnValue is_connect);
 
 
 /**
