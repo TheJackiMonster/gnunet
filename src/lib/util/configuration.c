@@ -1453,6 +1453,7 @@ GNUNET_CONFIGURATION_write (
   const char *filename)
 {
   char *fn;
+  char *tfn;
   char *cfg_buf;
   size_t size;
 
@@ -1464,12 +1465,35 @@ GNUNET_CONFIGURATION_write (
     GNUNET_free (fn);
     return GNUNET_SYSERR;
   }
+  {
+    /* If @a filename is a symlink, replace what it points at, the way
+       truncating it in place used to. */
+    char *rfn = realpath (fn,
+                          NULL);
+
+    if (NULL != rfn)
+    {
+      GNUNET_free (fn);
+      fn = GNUNET_strdup (rfn);
+      free (rfn);
+    }
+  }
   cfg_buf = GNUNET_CONFIGURATION_serialize (cfg,
                                             &size);
+  /* Never rewrite the configuration in place: opening it with O_TRUNC leaves
+     it observably empty until we have written the new contents, and anyone
+     parsing the file in that instant -- say a daemon that was just started
+     with this very configuration -- reads a truncated file and fails.  So
+     write a sibling file and rename(2) it over the target; readers then
+     always see either the complete old or the complete new configuration. */
+  GNUNET_asprintf (&tfn,
+                   "%s.%u.tmp",
+                   fn,
+                   (unsigned int) getpid ());
   {
     struct GNUNET_DISK_FileHandle *h;
 
-    h = GNUNET_DISK_file_open (fn,
+    h = GNUNET_DISK_file_open (tfn,
                                GNUNET_DISK_OPEN_WRITE
                                | GNUNET_DISK_OPEN_TRUNCATE
                                | GNUNET_DISK_OPEN_CREATE,
@@ -1479,6 +1503,7 @@ GNUNET_CONFIGURATION_write (
                                | GNUNET_DISK_PERM_GROUP_WRITE);
     if (NULL == h)
     {
+      GNUNET_free (tfn);
       GNUNET_free (fn);
       GNUNET_free (cfg_buf);
       return GNUNET_SYSERR;
@@ -1490,17 +1515,48 @@ GNUNET_CONFIGURATION_write (
     {
       GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_WARNING,
                                 "write",
-                                fn);
+                                tfn);
       GNUNET_DISK_file_close (h);
-      (void) GNUNET_DISK_directory_remove (fn);
+      (void) unlink (tfn);
+      GNUNET_free (tfn);
       GNUNET_free (fn);
       GNUNET_free (cfg_buf);
       cfg->dirty = GNUNET_SYSERR;   /* last write failed */
       return GNUNET_SYSERR;
     }
+    /* Get the contents onto the disk before the rename publishes them, so
+       that a crash cannot leave an empty configuration behind. */
+    (void) GNUNET_DISK_file_sync (h);
     GNUNET_assert (GNUNET_OK ==
                    GNUNET_DISK_file_close (h));
   }
+  {
+    struct stat sbuf;
+
+    /* rename(2) replaces the inode, so carry over the permissions of the
+       configuration we are about to replace (we just created @a tfn). */
+    if ( (0 == stat (fn,
+                     &sbuf)) &&
+         (0 != chmod (tfn,
+                      sbuf.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO))) )
+      GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_WARNING,
+                                "chmod",
+                                tfn);
+  }
+  if (0 != rename (tfn,
+                   fn))
+  {
+    GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_WARNING,
+                              "rename",
+                              fn);
+    (void) unlink (tfn);
+    GNUNET_free (tfn);
+    GNUNET_free (fn);
+    GNUNET_free (cfg_buf);
+    cfg->dirty = GNUNET_SYSERR;   /* last write failed */
+    return GNUNET_SYSERR;
+  }
+  GNUNET_free (tfn);
   GNUNET_free (fn);
   GNUNET_free (cfg_buf);
   cfg->dirty = GNUNET_NO; /* last write succeeded */
