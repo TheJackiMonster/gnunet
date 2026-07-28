@@ -4857,6 +4857,12 @@ check_communicator_backchannel (
   (void) cls;
   msize = ntohs (cb->header.size) - sizeof(*cb);
   inbox = (const struct GNUNET_MessageHeader *) &cb[1];
+  /* MUST bound the buffer before dereferencing @a inbox. */
+  if (msize <= sizeof(struct GNUNET_MessageHeader))
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
   isize = ntohs (inbox->size);
   if (isize >= msize)
   {
@@ -7492,6 +7498,14 @@ check_backchannel_encapsulation (
   uint16_t isize;
 
   (void) cls;
+  /* MUST bound the buffer before reading @a inbox: the size check below
+     dereferences it, and a message consisting of nothing but the header
+     leaves no bytes to read. */
+  if (size <= sizeof(struct GNUNET_MessageHeader))
+  {
+    GNUNET_break_op (0);
+    return GNUNET_SYSERR;
+  }
   if (ntohs (inbox->size) >= size)
   {
     GNUNET_break_op (0);
@@ -8544,6 +8558,15 @@ handle_dv_learn (void *cls, const struct TransportDVLearnMessage *dvl)
     if (0 != GNUNET_memcmp (&dvl->initiator, &cmc->im.sender))
     {
       GNUNET_break (0);
+      finish_cmc_handling (cmc);
+      return;
+    }
+    /* A zero-hop message we supposedly initiated ourselves would make the
+       "we are the initiator" branch below read hops[0] and write past the
+       end of its `path[nhops + 1]' array. */
+    if (0 == GNUNET_memcmp (&dvl->initiator, GNUNET_PILS_get_identity (pils)))
+    {
+      GNUNET_break_op (0);
       finish_cmc_handling (cmc);
       return;
     }
@@ -13067,6 +13090,11 @@ check_for_global_natted (void *cls,
                 emsg);
     return;
   }
+  if (NULL == record)
+  {
+    GNUNET_break (0);
+    return;
+  }
   if (0 == record->value_size)
   {
     GNUNET_PEERSTORE_monitor_next (queue->mo, 1);
@@ -13075,7 +13103,15 @@ check_for_global_natted (void *cls,
   }
   queue->is_global_natted = GNUNET_YES;
   hello = record->value;
+  /* @a hello was published by a remote peer and may be malformed. */
   parser = GNUNET_HELLO_parser_from_msg (hello, &record->peer);
+  if (NULL == parser)
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "HELLO cannot be parsed!\n");
+    GNUNET_PEERSTORE_monitor_next (queue->mo, 1);
+    return;
+  }
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "before not global natted %u\n",
               queue->is_global_natted);
@@ -13541,6 +13577,11 @@ handle_hello_for_client (void *cls,
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Got failure from PEERSTORE: %s\n",
                 emsg);
+    return;
+  }
+  if (NULL == record)
+  {
+    GNUNET_break (0);
     return;
   }
   my_identity = GNUNET_PILS_get_identity (pils);
