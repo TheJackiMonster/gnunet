@@ -323,6 +323,25 @@
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_HOURS, 4)
 
 /**
+ * How long may a direct neighbour stay completely silent before we stop
+ * believing that its queues work, regardless of what the communicator that
+ * owns them tells us?
+ *
+ * We normally learn that a queue died because the communicator sends us a
+ * #GNUNET_MESSAGE_TYPE_TRANSPORT_QUEUE_TEARDOWN.  If it does not (because it
+ * is buggy or wedged), the only other bound is the expiry of the last
+ * successful address validation -- i.e. #ADDRESS_VALIDATION_LIFETIME, four
+ * hours -- during all of which CORE would keep believing it is connected.
+ *
+ * This is a backstop, not the primary detector: it is deliberately several
+ * times #GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT, which is what the
+ * communicators themselves use, so that under normal operation it never
+ * fires first.  When it does fire, a communicator misbehaved.
+ */
+#define NEIGHBOUR_LIVENESS_TIMEOUT \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MINUTES, 15)
+
+/**
  * What is the maximum frequency at which we do address validation?
  * A random value between 0 and this value is added when scheduling
  * the #validation_task (both to ensure we do not validate too often,
@@ -2139,6 +2158,14 @@ struct Neighbour
    * purged if this neighbour goes down.
    */
   struct DistanceVectorHop *dv_tail;
+
+  /**
+   * When did a communicator last hand us a message that this peer sent us
+   * directly (i.e. not relayed via DV)?  This is the only evidence we have
+   * that the queues to this neighbour actually still work; see
+   * #NEIGHBOUR_LIVENESS_TIMEOUT and #check_link_down().
+   */
+  struct GNUNET_TIME_Absolute last_inbound;
 
   /**
    * Head of DLL of queues to this peer.
@@ -4168,8 +4195,38 @@ check_link_down (void *cls)
      schedules us when the link still has a DV route. */
   if (NULL != n)
   {
+    struct GNUNET_TIME_Absolute liveness_deadline;
+
+    /* A successful validation is good for #ADDRESS_VALIDATION_LIFETIME (four
+       hours).  Do not take a communicator's word for that long: cap what the
+       queues are worth by how recently this neighbour actually said anything
+       to us.  Otherwise a communicator that stops working without sending a
+       QUEUE_TEARDOWN keeps this link -- and CORE's idea of the connection --
+       alive until the validation expires. */
+    liveness_deadline = GNUNET_TIME_absolute_add (n->last_inbound,
+                                                  NEIGHBOUR_LIVENESS_TIMEOUT);
     for (struct Queue *q = n->queue_head; NULL != q; q = q->next_neighbour)
       q_timeout = GNUNET_TIME_absolute_max (q_timeout, q->validated_until);
+    if (GNUNET_TIME_absolute_cmp (liveness_deadline, <, q_timeout))
+    {
+      if (0 ==
+          GNUNET_TIME_absolute_get_remaining (liveness_deadline).rel_value_us)
+      {
+        /* Only reachable if a communicator failed to tear its queue down. */
+        GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                    "Neighbour %s was silent for %s while its communicator "
+                    "kept claiming the queue works; treating link as down\n",
+                    GNUNET_i2s (&vl->target),
+                    GNUNET_STRINGS_relative_time_to_string (
+                      NEIGHBOUR_LIVENESS_TIMEOUT,
+                      GNUNET_YES));
+        GNUNET_STATISTICS_update (GST_stats,
+                                  "# links dropped (neighbour silent)",
+                                  1,
+                                  GNUNET_NO);
+      }
+      q_timeout = liveness_deadline;
+    }
     if (0 == GNUNET_TIME_absolute_get_remaining (q_timeout).rel_value_us)
     {
       vl->n->vl = NULL;
@@ -10469,6 +10526,7 @@ handle_incoming_msg (void *cls,
                      const struct GNUNET_TRANSPORT_IncomingMessage *im)
 {
   struct TransportClient *tc = cls;
+  struct Neighbour *n;
   struct CommunicatorMessageContext *cmc =
     GNUNET_new (struct CommunicatorMessageContext);
 
@@ -10481,6 +10539,12 @@ handle_incoming_msg (void *cls,
               im->fc_id,
               GNUNET_i2s (&im->sender));
   cmc->im.neighbour_sender = cmc->im.sender;
+  /* A communicator got this straight from @a im->sender, so the queues to
+     that neighbour demonstrably still work.  This is what #check_link_down()
+     uses to bound how long a communicator that stopped working (without
+     telling us) can keep a virtual link -- and CORE -- fooled. */
+  if (NULL != (n = lookup_neighbour (&im->sender)))
+    n->last_inbound = GNUNET_TIME_absolute_get ();
   cmc->mh = (const struct GNUNET_MessageHeader *) &im[1];
   demultiplex_with_cmc (cmc);
 }
@@ -13346,6 +13410,8 @@ handle_add_queue_message (void *cls,
       neighbour->natted_addresses = GNUNET_CONTAINER_multipeermap_create (16,
                                                                           GNUNET_YES);
       neighbour->pid = aqm->receiver;
+      /* Give a fresh neighbour a full window to say something. */
+      neighbour->last_inbound = GNUNET_TIME_absolute_get ();
       GNUNET_assert (GNUNET_OK ==
                      GNUNET_CONTAINER_multipeermap_put (
                        neighbours,

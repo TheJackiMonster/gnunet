@@ -85,6 +85,16 @@
 #define PROTO_QUEUE_TIMEOUT GNUNET_TIME_UNIT_MINUTES
 
 /**
+ * How long do we wait for a queue we are finishing to flush its
+ * #GNUNET_MESSAGE_TYPE_COMMUNICATOR_TCP_FINISH before we tear it down
+ * regardless?  If the peer is gone the socket may never become writable
+ * again, and until #queue_destroy() runs, transport (and thus CORE) is
+ * not told that this queue is dead.
+ */
+#define FINISH_TIMEOUT GNUNET_TIME_relative_multiply ( \
+          GNUNET_TIME_UNIT_SECONDS, 5)
+
+/**
  * How often do we rekey based on number of bytes transmitted?
  * (additionally randomized). Currently 400 MB
  */
@@ -491,6 +501,13 @@ struct Queue
    * ID of write task for this connection.
    */
   struct GNUNET_SCHEDULER_Task *write_task;
+
+  /**
+   * ID of the task that tears this queue down once we gave up on
+   * flushing the #GNUNET_MESSAGE_TYPE_COMMUNICATOR_TCP_FINISH, or NULL
+   * if we are not finishing.  See #queue_finish().
+   */
+  struct GNUNET_SCHEDULER_Task *finish_task;
 
   /**
    * Address of the other peer.
@@ -1034,6 +1051,11 @@ queue_destroy (struct Queue *queue)
                          "# queues active",
                          GNUNET_CONTAINER_multihashmap_size (queue_map),
                          GNUNET_NO);
+  if (NULL != queue->finish_task)
+  {
+    GNUNET_SCHEDULER_cancel (queue->finish_task);
+    queue->finish_task = NULL;
+  }
   if (NULL != queue->read_task)
   {
     GNUNET_SCHEDULER_cancel (queue->read_task);
@@ -1104,6 +1126,31 @@ calculate_hmac (struct GNUNET_CRYPTO_AuthKey *hmac_secret,
 }
 
 
+static void
+queue_write (void *cls);
+
+
+/**
+ * We gave the queue a chance to flush its finish message and it did not
+ * take it (most likely because the peer is gone and the socket never
+ * became writable again).  Tear it down anyway: until #queue_destroy()
+ * runs, transport keeps believing this queue works.
+ *
+ * @param cls the `struct Queue *` to destroy
+ */
+static void
+finish_timeout_cb (void *cls)
+{
+  struct Queue *queue = cls;
+
+  queue->finish_task = NULL;
+  GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+              "Queue to %s did not flush its FINISH in time, tearing it down\n",
+              GNUNET_i2s (&queue->target));
+  queue_destroy (queue);
+}
+
+
 /**
  * Append a 'finish' message to the outgoing transmission. Once the
  * finish has been transmitted, destroy the queue.
@@ -1115,6 +1162,8 @@ queue_finish (struct Queue *queue)
 {
   struct TCPFinish fin;
 
+  if (GNUNET_YES == queue->destroyed)
+    return;   /* socket is already gone, we only await backpressure draining */
   memset (&fin, 0, sizeof(fin));
   fin.header.size = htons (sizeof(fin));
   fin.header.type = htons (GNUNET_MESSAGE_TYPE_COMMUNICATOR_TCP_FINISH);
@@ -1129,6 +1178,23 @@ queue_finish (struct Queue *queue)
      more data, and that #queue_write() will call
   #queue_destroy() once the @c fin was fully written. */
   queue->finishing = GNUNET_YES;
+  /* ... but #queue_write() only ever re-arms itself while it still has data
+     buffered, and #mq_send() returns early for a finishing queue.  So unless
+     we arm the write task here, nothing writes the @c fin, #queue_destroy()
+     is never reached, and transport is never told that this queue died: it
+     keeps scheduling transmissions that #mq_send() silently drops, and CORE
+     never learns about the disconnect. */
+  if (NULL == queue->write_task)
+    queue->write_task =
+      GNUNET_SCHEDULER_add_write_net (GNUNET_TIME_UNIT_FOREVER_REL,
+                                      queue->sock,
+                                      &queue_write,
+                                      queue);
+  /* And if the peer is gone, the socket may never become writable at all. */
+  if (NULL == queue->finish_task)
+    queue->finish_task = GNUNET_SCHEDULER_add_delayed (FINISH_TIMEOUT,
+                                                       &finish_timeout_cb,
+                                                       queue);
 }
 
 

@@ -63,6 +63,16 @@
 #define PROTO_QUEUE_TIMEOUT GNUNET_TIME_UNIT_MINUTES
 
 /**
+ * How long may we keep transmitting to a peer that never acknowledges a
+ * single datagram before we conclude that it is gone and tear the queues
+ * down?  A live peer that receives our datagrams answers with an
+ * #GNUNET_MESSAGE_TYPE_COMMUNICATOR_UDP_ACK as soon as its key cache runs
+ * low, so silence for this long while we are actively sending means the
+ * peer is unreachable.
+ */
+#define PEER_LIVENESS_TIMEOUT GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT
+
+/**
  * How often do we broadcast our presence on the LAN?
  */
 #define BROADCAST_FREQUENCY GNUNET_TIME_UNIT_MINUTES
@@ -656,9 +666,20 @@ struct ReceiverAddress
   struct GNUNET_TRANSPORT_QueueHandle *d_qh;
 
   /**
-   * Timeout for this receiver address.
+   * Timeout for this receiver address.  NOTE: this is refreshed by *our*
+   * transmissions (see #reschedule_receiver_timeout()), so it expresses
+   * "we have no more use for this state", not "the peer is gone".  For
+   * the latter see @e last_ack.
    */
   struct GNUNET_TIME_Absolute timeout;
+
+  /**
+   * When did we last receive a #GNUNET_MESSAGE_TYPE_COMMUNICATOR_UDP_ACK
+   * that belongs to this receiver?  This is the only evidence we get that
+   * the peer we are sending to is still there, so it is what
+   * #check_peer_alive() uses to decide that a receiver is dead.
+   */
+  struct GNUNET_TIME_Absolute last_ack;
 
   /**
    * Socket this receiver got via NAT traversal.
@@ -1203,6 +1224,10 @@ reschedule_sender_timeout (struct SenderAddress *sender)
 /**
  * Increment receiver timeout due to activity.
  *
+ * NOTE: this is called when *we* transmit, so @e timeout tracks our own
+ * activity, not the peer's.  It must not be mistaken for a liveness check;
+ * see #check_peer_alive().
+ *
  * @param receiver address for which the timeout should be rescheduled
  */
 static void
@@ -1212,6 +1237,46 @@ reschedule_receiver_timeout (struct ReceiverAddress *receiver)
     GNUNET_TIME_relative_to_absolute (GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT);
   GNUNET_CONTAINER_heap_update_cost (receiver->hn,
                                      receiver->timeout.abs_value_us);
+}
+
+
+/**
+ * Check whether the peer behind @a receiver is still reacting to what we
+ * send it, and tear @a receiver down if it is not.
+ *
+ * Called before each transmission.  #reschedule_receiver_timeout() pushes
+ * @e timeout forward on every send, so #check_timeouts() can never expire a
+ * receiver we keep transmitting to -- and the KX queue is registered with
+ * #GNUNET_TRANSPORT_QUEUE_LENGTH_UNLIMITED, so transport always has one to
+ * transmit on.  Without this check a peer that vanished would keep its
+ * queues (and hence transport's virtual link, and hence CORE's idea of the
+ * connection) alive forever.
+ *
+ * @param receiver receiver we are about to transmit to
+ * @return #GNUNET_YES if @a receiver is alive, #GNUNET_NO if it was
+ *         destroyed and must not be touched again by the caller
+ */
+static enum GNUNET_GenericReturnValue
+check_peer_alive (struct ReceiverAddress *receiver)
+{
+  if (GNUNET_TIME_relative_cmp (
+        GNUNET_TIME_absolute_get_duration (receiver->last_ack),
+        <=,
+        PEER_LIVENESS_TIMEOUT))
+    return GNUNET_YES;
+  GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+              "Peer `%s' did not acknowledge a single datagram for %s while we "
+              "kept transmitting, considering it disconnected\n",
+              GNUNET_i2s (&receiver->target),
+              GNUNET_STRINGS_relative_time_to_string (PEER_LIVENESS_TIMEOUT,
+                                                      GNUNET_YES));
+  GNUNET_STATISTICS_update (stats,
+                            "# receivers destroyed (peer unresponsive)",
+                            1,
+                            GNUNET_NO);
+  if (GNUNET_YES != receiver->receiver_destroy_called)
+    receiver_destroy (receiver);
+  return GNUNET_NO;
 }
 
 
@@ -1244,13 +1309,13 @@ check_timeouts (void *cls)
   st = GNUNET_TIME_UNIT_FOREVER_REL;
   while (NULL != (sender = GNUNET_CONTAINER_heap_peek (senders_heap)))
   {
-    if (GNUNET_YES != sender->sender_destroy_called)
-    {
-      st = GNUNET_TIME_absolute_get_remaining (sender->timeout);
-      if (0 != st.rel_value_us)
-        break;
-      sender_destroy (sender);
-    }
+    /* NOTE: no @e sender_destroy_called check here -- #sender_destroy()
+       removes the node from the heap, so anything we can peek at is live.
+       Skipping instead of breaking would spin forever on the same node. */
+    st = GNUNET_TIME_absolute_get_remaining (sender->timeout);
+    if (0 != st.rel_value_us)
+      break;
+    sender_destroy (sender);
   }
   delay = GNUNET_TIME_relative_min (rt, st);
   if (delay.rel_value_us < GNUNET_TIME_UNIT_FOREVER_REL.rel_value_us)
@@ -1622,6 +1687,10 @@ handle_ack (void *cls, const struct GNUNET_HashCode *key, void *value)
 
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                   "Found matching cmac\n");
+
+      /* Whatever window it grants us, this ACK proves the peer is alive.
+         Note that this is the *only* inbound signal tied to a receiver. */
+      receiver->last_ack = GNUNET_TIME_absolute_get ();
 
       allowed = ntohl (ack->sequence_ack);
 
@@ -2325,6 +2394,8 @@ create_receiver (const struct GNUNET_PeerIdentity *peer,
               udp_sock);
   receiver->timeout =
     GNUNET_TIME_relative_to_absolute (GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT);
+  /* Give a fresh receiver a full window to produce its first ACK. */
+  receiver->last_ack = GNUNET_TIME_absolute_get ();
   receiver->hn = GNUNET_CONTAINER_heap_insert (receivers_heap,
                                                receiver,
                                                receiver->timeout.abs_value_us);
@@ -2764,6 +2835,8 @@ mq_send_kx (struct GNUNET_MQ_Handle *mq,
   struct ReceiverAddress *receiver = impl_state;
 
   GNUNET_assert (mq == receiver->kx_mq);
+  if (GNUNET_NO == check_peer_alive (receiver))
+    return;   /* @a receiver has been freed */
   send_msg_with_kx (msg, receiver, mq);
 }
 
@@ -2812,6 +2885,8 @@ mq_send_d (struct GNUNET_MQ_Handle *mq,
   uint16_t msize = ntohs (msg->size);
 
   GNUNET_assert (mq == receiver->d_mq);
+  if (GNUNET_NO == check_peer_alive (receiver))
+    return;   /* @a receiver has been freed */
   if ((msize > receiver->d_mtu) ||
       (0 == receiver->acks_available))
   {
