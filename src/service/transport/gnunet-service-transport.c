@@ -2516,6 +2516,13 @@ struct AcknowledgementCummulator
 
 
 /**
+ * Context of an asynchronous "sign address, store it, sign the resulting
+ * HELLO, store that" chain running for a `struct AddressListEntry`.
+ */
+struct PilsAddressSignContext;
+
+
+/**
  * One of the addresses of this peer.
  */
 struct AddressListEntry
@@ -2539,6 +2546,14 @@ struct AddressListEntry
    * Store hello handle
    */
   struct GNUNET_PEERSTORE_StoreHelloContext *shc;
+
+  /**
+   * Context of the sign-and-store chain currently running for this entry,
+   * or NULL.  Owned by this entry so that #free_address_list_entry() can
+   * tear the chain down instead of letting its callbacks run on freed
+   * memory.
+   */
+  struct PilsAddressSignContext *pc;
 
   /**
    * The actual address.
@@ -4224,6 +4239,17 @@ free_queue (struct Queue *queue)
 
 
 /**
+ * Abort the asynchronous sign-and-store chain (if any) that is currently
+ * running for @a ale and release its context.  Without this, PILS and
+ * PEERSTORE callbacks keep a pointer to @a ale and run after it was freed.
+ *
+ * @param ale address list entry to cancel operations for
+ */
+static void
+cancel_address_store (struct AddressListEntry *ale);
+
+
+/**
  * Free @a ale
  *
  * @param ale address list entry to free
@@ -4236,12 +4262,20 @@ free_address_list_entry (struct AddressListEntry *ale)
   GNUNET_CONTAINER_DLL_remove (tc->details.communicator.addr_head,
                                tc->details.communicator.addr_tail,
                                ale);
+  /* Cancels @e sc, @e shc and the pending PILS signature request, all of
+     which would otherwise run their callbacks on this freed entry. */
+  cancel_address_store (ale);
   if (NULL != ale->sc)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "store cancel\n");
     GNUNET_PEERSTORE_store_cancel (ale->sc);
     ale->sc = NULL;
+  }
+  if (NULL != ale->shc)
+  {
+    GNUNET_PEERSTORE_hello_add_cancel (ale->shc);
+    ale->shc = NULL;
   }
   if (NULL != ale->st)
   {
@@ -5953,12 +5987,56 @@ struct PilsAddressSignContext
 };
 
 
+/**
+ * Abort the asynchronous sign-and-store chain (if any) that is currently
+ * running for @a ale and release its context.
+ *
+ * @param ale address list entry to cancel operations for
+ */
+static void
+cancel_address_store (struct AddressListEntry *ale)
+{
+  struct PilsAddressSignContext *pc = ale->pc;
+
+  if (NULL == pc)
+    return;
+  ale->pc = NULL;
+  /* Each stage of the chain passes @a pc as its closure, so every handle
+     that could still deliver one has to go before @a pc is released. */
+  if (NULL != ale->sc)
+  {
+    GNUNET_PEERSTORE_store_cancel (ale->sc);
+    ale->sc = NULL;
+  }
+  if (NULL != ale->shc)
+  {
+    GNUNET_PEERSTORE_hello_add_cancel (ale->shc);
+    ale->shc = NULL;
+  }
+  if (NULL != pc->req)
+  {
+    if (NULL != pc->req->op)
+      GNUNET_PILS_cancel (pc->req->op);
+    GNUNET_CONTAINER_DLL_remove (pils_requests_head,
+                                 pils_requests_tail,
+                                 pc->req);
+    GNUNET_free (pc->req);
+    pc->req = NULL;
+  }
+  GNUNET_free (pc);
+}
+
+
 static void
 shc_cont (void *cls, int success)
 {
   struct PilsAddressSignContext *pc = cls;
 
   GNUNET_assert (NULL == pc->req);
+  /* The store completed; the handle is dead and must not be cancelled
+     later by #free_address_list_entry(). */
+  pc->ale->shc = NULL;
+  pc->ale->pc = NULL;
   if (GNUNET_OK != success)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
@@ -6071,6 +6149,7 @@ pils_sign_addr_cb (void *cls,
                                pils_requests_tail,
                                pc->req);
   GNUNET_free (pc->req);
+  pc->req = NULL;   /* MUST clear: #cancel_address_store() inspects it */
   sig_str = NULL;
   (void) GNUNET_STRINGS_base64_encode (sig, sizeof(*sig), &sig_str);
   result_size =
@@ -6153,10 +6232,14 @@ pils_sign_address (
   sa.purpose.size = htonl (sizeof(sa));
   sa.mono_time = GNUNET_TIME_absolute_hton (mono_time);
   GNUNET_CRYPTO_hash (ale->address, strlen (ale->address), &sa.addr_hash);
+  /* Only ever one chain per entry: the previous one (if any) still holds a
+     pointer to @a ale and must be torn down first. */
+  cancel_address_store (ale);
   pc = GNUNET_new (struct PilsAddressSignContext);
   pc->ale = ale;
   pc->et = mono_time;
   pc->req = GNUNET_new (struct PilsRequest);
+  ale->pc = pc;
   pc->req->op = GNUNET_PILS_sign_by_peer_identity (pils,
                                                    &sa.purpose,
                                                    pils_sign_addr_cb,
