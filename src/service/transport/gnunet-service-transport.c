@@ -8280,7 +8280,16 @@ get_network_latency (const struct TransportDVLearnMessage *dvl)
   // to compute RTT! -> add RTT argument here?
   latency = GNUNET_TIME_absolute_get_duration (GNUNET_TIME_absolute_ntoh (
                                                  dvl->monotonic_time));
-  GNUNET_assert (latency.rel_value_us >= host_latency_sum.rel_value_us);
+  /* @e non_network_delay is fully attacker-controlled, and our clock may
+     simply be behind the initiator's: never assert on this. */
+  if (latency.rel_value_us < host_latency_sum.rel_value_us)
+  {
+    GNUNET_STATISTICS_update (GST_stats,
+                              "# DV learn with implausible non-network delay",
+                              1,
+                              GNUNET_NO);
+    return GNUNET_TIME_UNIT_FOREVER_REL;
+  }
   // latency = GNUNET_TIME_UNIT_FOREVER_REL;   // FIXME: initialize properly
   // (based on dvl->challenge, we can identify time of origin!)
 
@@ -8634,6 +8643,8 @@ check_dv_box (void *cls, const struct TransportDVBoxMessage *dvb)
 {
   uint16_t size = ntohs (dvb->header.size);
   uint16_t num_hops = ntohs (dvb->num_hops);
+  uint16_t total_hops = ntohs (dvb->total_hops);
+  uint16_t orig_size = ntohs (dvb->orig_size);
   const struct GNUNET_PeerIdentity *hops =
     (const struct GNUNET_PeerIdentity *) &dvb[1];
   const struct GNUNET_PeerIdentity *my_identity;
@@ -8641,6 +8652,25 @@ check_dv_box (void *cls, const struct TransportDVBoxMessage *dvb)
   (void) cls;
   if (size < sizeof(*dvb) + num_hops * sizeof(struct GNUNET_PeerIdentity)
       + sizeof(struct GNUNET_MessageHeader))
+  {
+    GNUNET_break_op (0);
+    return GNUNET_SYSERR;
+  }
+  if ((num_hops > MAX_DV_HOPS_ALLOWED) ||
+      (total_hops > MAX_DV_HOPS_ALLOWED))
+  {
+    GNUNET_break_op (0);
+    return GNUNET_SYSERR;
+  }
+  /* #decaps_dv_box_cb() derives a VLA size from
+     orig_size - sizeof(*dvb) - total_hops * sizeof (struct
+     GNUNET_PeerIdentity); make sure that cannot underflow and that the
+     remainder can plausibly hold a payload header plus a message. */
+  if ((orig_size < size) ||
+      (orig_size < sizeof(*dvb)
+       + total_hops * sizeof(struct GNUNET_PeerIdentity)
+       + sizeof(struct TransportDVBoxPayloadP)
+       + sizeof(struct GNUNET_MessageHeader)))
   {
     GNUNET_break_op (0);
     return GNUNET_SYSERR;
@@ -9016,9 +9046,24 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
   }
   key = (struct GNUNET_CRYPTO_AeadSecretKey*) km;
   hdr = (const unsigned char *) &dvb[1];
-  hdr_len = ntohs (dvb->orig_size) - sizeof(*dvb) - sizeof(struct
-                                                           GNUNET_PeerIdentity)
-            * ntohs (dvb->total_hops);
+  {
+    size_t consumed = sizeof(*dvb)
+                      + sizeof(struct GNUNET_PeerIdentity)
+                      * (size_t) ntohs (dvb->total_hops);
+
+    /* #check_dv_box() already rejects these, but the VLA below must never
+       be sized from an underflowed subtraction. */
+    if ((ntohs (dvb->orig_size) <= consumed) ||
+        (ntohs (dvb->orig_size) - consumed
+         < sizeof(struct TransportDVBoxPayloadP)
+         + sizeof(struct GNUNET_MessageHeader)))
+    {
+      GNUNET_break_op (0);
+      finish_cmc_handling (cmc);
+      return;
+    }
+    hdr_len = ntohs (dvb->orig_size) - consumed;
+  }
 
   /* begin actual decryption */
   {
@@ -9049,7 +9094,9 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
       return;
     }
     mh = (const struct GNUNET_MessageHeader *) body;
-    if (ntohs (mh->size) != sizeof(body))
+    /* NOTE: this used to compare against `sizeof (body)', i.e. the size of
+       a pointer, which meant only 8-byte payloads were ever accepted. */
+    if (ntohs (mh->size) != hdr_len - sizeof(*ppay))
     {
       GNUNET_break_op (0);
       finish_cmc_handling (cmc);
@@ -9138,10 +9185,10 @@ decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
     }
     /* setup data structure to cache signature AND check
        monotonic time with PEERSTORE before forwarding backchannel payload */
-    b = GNUNET_malloc (sizeof(struct Backtalker) + sizeof(hdr_len));
+    b = GNUNET_malloc (sizeof(struct Backtalker) + (hdr_len - sizeof(*ppay)));
     b->pid = ppay->sender;
-    b->body_size = hdr_len;
-    memcpy (&b[1], body, hdr_len);
+    b->body_size = hdr_len - sizeof(*ppay);
+    memcpy (&b[1], body, hdr_len - sizeof(*ppay));
     GNUNET_assert (GNUNET_YES ==
                    GNUNET_CONTAINER_multipeermap_put (
                      backtalkers,
