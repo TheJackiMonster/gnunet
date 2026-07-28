@@ -3214,7 +3214,7 @@ free_pending_acknowledgement (struct PendingAcknowledgement *pa)
   if (NULL != dvh)
   {
     GNUNET_CONTAINER_MDLL_remove (dvh, dvh->pa_head, dvh->pa_tail, pa);
-    pa->queue = NULL;
+    pa->dvh = NULL;
   }
   GNUNET_assert (GNUNET_YES ==
                  GNUNET_CONTAINER_multiuuidmap_remove (pending_acks,
@@ -6264,12 +6264,12 @@ handle_add_address (void *cls,
                                ale);
   {
     for (struct AddressListEntry *iter = tc->details.communicator.addr_head;
-         (NULL != iter && NULL != iter->next);
+         NULL != iter;
          iter = iter->next)
     {
       char *address_uri;
-      const char *dash = strchr (ale->address, '-');
-      char *prefix = GNUNET_HELLO_address_to_prefix (ale->address);
+      const char *dash = strchr (iter->address, '-');
+      char *prefix = GNUNET_HELLO_address_to_prefix (iter->address);
       GNUNET_assert (NULL != dash);
       dash++;
       GNUNET_asprintf (&address_uri,
@@ -7322,7 +7322,7 @@ handle_reliability_ack (void *cls,
     handle_acknowledged (pa, GNUNET_TIME_relative_ntoh (ack[i].ack_delay));
   }
 
-  ack_counter = htonl (ra->ack_counter);
+  ack_counter = ntohl (ra->ack_counter);
   (void) ack_counter;  /* silence compiler warning for now */
   // FIXME-OPTIMIZE: track ACK losses based on ack_counter somewhere!
   // (DV and/or Neighbour?)
@@ -10303,8 +10303,8 @@ calculate_rtt (struct DistanceVector *dv)
                                                                    + 2), ret);
   }
 
-  GNUNET_assert (0 != n_hops);
-
+  if (0 == n_hops)
+    return GNUNET_TIME_UNIT_FOREVER_REL;
   return ret;
 }
 
@@ -11094,7 +11094,8 @@ static unsigned int
 check_next_attempt_tree (struct PendingMessage *pm, struct PendingMessage *root)
 {
   struct PendingMessage *pos;
-  enum GNUNET_GenericReturnValue frags_in_flight;
+  /* MUST be initialised: for a leaf the loop below never runs */
+  enum GNUNET_GenericReturnValue frags_in_flight = GNUNET_NO;
 
   pos = pm->head_frag;
   while (NULL != pos)
@@ -11719,10 +11720,20 @@ transmit_on_queue (void *cls)
       while (NULL != root->frag_parent && PMT_DV_BOX != root->pmt)
         root = root->frag_parent;
 
-      wait_multiplier =  (unsigned int) ceil ((double) root->bytes_msg
-                                              / ((double) root->frag_off
-                                                 / (double) root->frag_count))
-                        * 4;
+      if ((0 == root->frag_off) || (0 == root->frag_count))
+      {
+        wait_multiplier = 4;
+      }
+      else
+      {
+        double wm = ceil ((double) root->bytes_msg
+                          / ((double) root->frag_off
+                             / (double) root->frag_count)) * 4.0;
+
+        if ((! (wm >= 1.0)) || (wm > 1024.0))
+          wm = 4.0;   /* NaN, infinity or absurd: fall back to the default */
+        wait_multiplier = (unsigned int) wm;
+      }
     }
     else
     {
@@ -12373,6 +12384,15 @@ sign_dv_init_cb (void *cls,
   dvl.initiator = *my_identity;
   dvl.challenge = lle->challenge;
 
+  if (0 == qqc.num_queues)
+  {
+    /* All queues went away while we were waiting for PILS to sign. */
+    GNUNET_STATISTICS_update (GST_stats,
+                              "# DV learn aborted: no queue left",
+                              1,
+                              GNUNET_NO);
+    return;
+  }
   qqc.quality_count = 0;
   qqc.k = GNUNET_CRYPTO_random_u32 (qqc.num_queues);
   qqc.num_queues = 0;
@@ -12380,7 +12400,14 @@ sign_dv_init_cb (void *cls,
   GNUNET_CONTAINER_multipeermap_iterate (neighbours,
                                          &check_connection_quality,
                                          &qqc);
-  GNUNET_assert (NULL != qqc.q);
+  if (NULL == qqc.q)
+  {
+    GNUNET_STATISTICS_update (GST_stats,
+                              "# DV learn aborted: no queue left",
+                              1,
+                              GNUNET_NO);
+    return;
+  }
 
   /* Do this as close to transmission time as possible! */
   lle->launch_time = GNUNET_TIME_absolute_get ();
@@ -12858,7 +12885,9 @@ check_for_global_natted (void *cls,
                                        tgna,
                                        GNUNET_CONTAINER_MULTIHASHMAPOPTION_MULTIPLE);
     neighbour->number_of_addresses++;
-    neighbour->size_of_global_addresses += address_len_without_port + 1;
+    /* MUST match what is subtracted on removal (and what
+       #add_global_addresses() actually copies), or the accounting drifts. */
+    neighbour->size_of_global_addresses += address_len_without_port;
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Created tgna %p with address %s and length %lu\n",
                 tgna,
@@ -13097,9 +13126,9 @@ handle_update_queue_message (void *cls,
     return;
   }
 
-  target_queue->nt = msg->nt;
+  target_queue->nt = ntohl (msg->nt);
   target_queue->mtu = ntohl (msg->mtu);
-  target_queue->cs = msg->cs;
+  target_queue->cs = ntohl (msg->cs);
   target_queue->priority = ntohl (msg->priority);
   /* The update message indicates how many messages
    * the queue should be able to handle.
