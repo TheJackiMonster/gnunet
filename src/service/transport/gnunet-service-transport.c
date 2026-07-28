@@ -5554,6 +5554,17 @@ consider_sending_fc (void *cls)
   struct GNUNET_TIME_Relative rtt_average;
   struct Neighbour *n = vl->n;
 
+  if (GNUNET_YES != vl->confirmed)
+  {
+    /* We cannot route anything over an unconfirmed link, and
+       #route_control_message_without_fc() asserts on exactly that.  Links
+       created from an inbound FLOW_CONTROL message start out unconfirmed,
+       so a remote peer could otherwise abort us here. */
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Not sending FC to %s: virtual link not confirmed\n",
+                GNUNET_i2s (&vl->target));
+    return;
+  }
   if (NULL != n && 0 < n->number_of_addresses)
   {
     size_t addresses_size =
@@ -10221,12 +10232,17 @@ handle_validation_response (
               GNUNET_CONTAINER_multihashmap_size (revalidation_map),
               GNUNET_CONTAINER_multihashmap_contains (revalidation_map,
                                                       &vs->hc));
-  GNUNET_assert (GNUNET_YES ==
-                 GNUNET_CONTAINER_multihashmap_put (
-                   revalidation_map,
-                   &vs->hc,
-                   vs,
-                   GNUNET_CONTAINER_MULTIHASHMAPOPTION_UNIQUE_ONLY));
+  /* NOTE: @e hc hashes the address only, so two `struct ValidationState's
+     for different peers can collide here.  That must not abort us. */
+  if (GNUNET_YES !=
+      GNUNET_CONTAINER_multihashmap_put (
+        revalidation_map,
+        &vs->hc,
+        vs,
+        GNUNET_CONTAINER_MULTIHASHMAPOPTION_UNIQUE_ONLY))
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Address `%s' already tracked for revalidation\n",
+                vs->address);
   GNUNET_CONTAINER_multihashmap_iterate (revalidation_map,
                                          revalidate_map_it,
                                          NULL);
