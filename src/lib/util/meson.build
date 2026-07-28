@@ -28,6 +28,7 @@ libgnunetutil_src = [
     'crypto_ecc_setup.c',
     'crypto_edx25519.c',
     'crypto_elligator.c',
+    'crypto_gcrypt.c',
     'crypto_hash.c',
     'crypto_hash_file.c',
     'crypto_hkdf.c',
