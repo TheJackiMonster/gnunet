@@ -43,6 +43,7 @@
 #include "gnunet_config.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -1015,25 +1016,35 @@ GNUNET_error_type_to_string (enum GNUNET_ErrorType kind);
         } while (0)
 
 
-#ifdef _Static_assert
+/* NOTE: `#ifdef _Static_assert' can never be true -- _Static_assert is a
+   keyword, not a macro -- so this used to always fall back to the runtime
+   GNUNET_assert(), which is a `do { } while (0)' statement and therefore
+   does not even compile at file scope.  Test for the language version
+   instead.  @a cond must be an integer constant expression; use
+   GNUNET_assert() for anything that is only known at runtime. */
+#if (defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)) \
+  || defined(__GNUC__) || defined(__clang__)
 /**
- * Assertion to be checked (if supported by C compiler) at
- * compile time, otherwise checked at runtime and resulting
- * in an abort() on failure.
+ * Assertion checked at compile time.
  *
- * @param cond condition to test, 0 implies failure
+ * @param cond condition to test, 0 implies failure; must be an integer
+ *        constant expression
  */
-#define GNUNET_static_assert(cond) _Static_assert (cond, "")
+#define GNUNET_static_assert(cond) _Static_assert (cond, #cond)
 #else
 /**
- * Assertion to be checked (if supported by C compiler) at
- * compile time, otherwise checked at runtime and resulting
- * in an abort() on failure.  This is the case where the
- * compiler does not support static assertions.
+ * Assertion checked at compile time.  This is the case where the compiler
+ * has no static assertions: declaring an array of negative size is a
+ * constraint violation, so the compiler must diagnose it.
  *
- * @param cond condition to test, 0 implies failure
+ * @param cond condition to test, 0 implies failure; must be an integer
+ *        constant expression
  */
-#define GNUNET_static_assert(cond) GNUNET_assert (cond)
+#define GNUNET_STATIC_ASSERT_CAT2_(a, b) a ## b
+#define GNUNET_STATIC_ASSERT_CAT_(a, b) GNUNET_STATIC_ASSERT_CAT2_ (a, b)
+#define GNUNET_static_assert(cond)                                      \
+        typedef char GNUNET_STATIC_ASSERT_CAT_ (gnunet_static_assert_,  \
+                                                __LINE__)[(cond) ? 1 : -1]
 #endif
 
 

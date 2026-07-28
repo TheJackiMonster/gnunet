@@ -807,7 +807,7 @@ struct TransportDVBoxMessage
   /**
    * Flag if the payload is a control message. In NBO.
    */
-  unsigned int without_fc;
+  uint32_t without_fc GNUNET_PACKED;
 
   /**
    * Number of total hops this messages travelled. In NBO.
@@ -962,7 +962,7 @@ struct TransportGlobalNattedAddress
   /**
    * Length of the address following the struct in NBO.
    */
-  unsigned int address_length;
+  uint32_t address_length GNUNET_PACKED;
 
   /* Followed by @e address_length bytes of the address. */
 };
@@ -1030,24 +1030,40 @@ struct TransportFlowControlMessage
   struct GNUNET_TIME_RelativeNBO rtt;
 
   /**
-   * We tell the target, if we are ready to start the burst.
+   * We tell the target, if we are ready to start the burst. In NBO.
    */
-  unsigned int sync_ready;
+  uint32_t sync_ready GNUNET_PACKED;
 
   /**
-   * Number of TransportGlobalNattedAddress following the struct.
+   * Number of TransportGlobalNattedAddress following the struct. In NBO.
    */
-  unsigned int number_of_addresses;
+  uint32_t number_of_addresses GNUNET_PACKED;
 
   /**
    * Size of all the addresses attached to all TransportGlobalNattedAddress.
+   * In NBO.
    */
-  uint32_t size_of_addresses;
+  uint32_t size_of_addresses GNUNET_PACKED;
 
   /* Followed by @e number_of_addresses struct TransportGlobalNattedAddress. */
 };
 
 GNUNET_NETWORK_STRUCT_END
+
+/* GNUNET_NETWORK_STRUCT_BEGIN/_END expand to nothing; only the per-member
+   GNUNET_PACKED keeps these layouts free of compiler padding.  Pin the sizes
+   so that adding an unpacked or non-fixed-width member cannot silently put
+   padding bytes -- i.e. uninitialised stack -- on the wire again. */
+GNUNET_static_assert (sizeof(struct TransportGlobalNattedAddress) == 4);
+
+GNUNET_static_assert (sizeof(struct TransportFlowControlMessage) == 60);
+GNUNET_static_assert (sizeof(struct TransportDVBoxMessage) == 86);
+GNUNET_static_assert (sizeof(struct TransportDVLearnMessage) == 152);
+GNUNET_static_assert (sizeof(struct TransportFragmentBoxMessage) == 32);
+GNUNET_static_assert (sizeof(struct TransportReliabilityBoxMessage) == 24);
+GNUNET_static_assert (sizeof(struct TransportReliabilityAckMessage) == 8);
+GNUNET_static_assert (sizeof(struct TransportValidationChallengeMessage) == 48);
+GNUNET_static_assert (sizeof(struct TransportValidationResponseMessage) == 120);
 
 
 /**
@@ -5260,9 +5276,10 @@ encapsulate_for_dv (struct DistanceVector *dv,
   GNUNET_assert (my_identity);
 
   /* Encrypt payload */
+  memset (&box_hdr, 0, sizeof (box_hdr));
   box_hdr.header.type = htons (GNUNET_MESSAGE_TYPE_TRANSPORT_DV_BOX);
   box_hdr.total_hops = htons (0);
-  box_hdr.without_fc = htons (without_fc);
+  box_hdr.without_fc = htonl (without_fc);
   // update_ephemeral (dv);
   if ((0 ==
        GNUNET_TIME_absolute_get_remaining (dv->ephemeral_validity).rel_value_us)
@@ -5512,6 +5529,14 @@ get_address_without_port (const char *address);
 struct AddGlobalAddressesContext
 {
   size_t off;
+
+  /**
+   * Capacity of @e tgnas, so that a drift between the cached
+   * `number_of_addresses' / `size_of_global_addresses' counters and what is
+   * actually in the map cannot turn into a heap overflow.
+   */
+  size_t size;
+
   char *tgnas;
 };
 
@@ -5524,19 +5549,23 @@ add_global_addresses (void *cls,
   struct AddGlobalAddressesContext *ctx = cls;
   struct TransportGlobalNattedAddress *tgna = value;
   char *addr = (char *) &tgna[1];
+  size_t alen = ntohl (tgna->address_length);
+  size_t need = sizeof (struct TransportGlobalNattedAddress) + alen;
 
   /* NOTE: the address is NOT 0-terminated, it must be printed with an
      explicit precision. */
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "sending address %.*s length %u\n",
-              (int) ntohl (tgna->address_length),
+              "sending address %.*s length %lu\n",
+              (int) alen,
               addr,
-              ntohl (tgna->address_length));
-  GNUNET_memcpy (&(ctx->tgnas[ctx->off]), tgna, sizeof (struct
-                                                        TransportGlobalNattedAddress)
-                 + ntohl (tgna->address_length));
-  ctx->off += sizeof(struct TransportGlobalNattedAddress) + ntohl (tgna->
-                                                                   address_length);
+              (unsigned long) alen);
+  if (ctx->off + need > ctx->size)
+  {
+    GNUNET_break (0);
+    return GNUNET_NO;
+  }
+  GNUNET_memcpy (&(ctx->tgnas[ctx->off]), tgna, need);
+  ctx->off += need;
 
   return GNUNET_OK;
 }
@@ -5562,6 +5591,7 @@ consider_sending_fc (void *cls)
   struct GNUNET_TIME_Relative rtt;
   struct GNUNET_TIME_Relative rtt_average;
   struct Neighbour *n = vl->n;
+  size_t addresses_size;
 
   if (GNUNET_YES != vl->confirmed)
   {
@@ -5574,21 +5604,34 @@ consider_sending_fc (void *cls)
                 GNUNET_i2s (&vl->target));
     return;
   }
+  addresses_size = 0;
   if (NULL != n && 0 < n->number_of_addresses)
   {
-    size_t addresses_size =
+    addresses_size =
       n->number_of_addresses * sizeof (struct TransportGlobalNattedAddress) + n
       ->size_of_global_addresses;
+    if (addresses_size >
+        UINT16_MAX - sizeof (struct TransportFlowControlMessage))
+    {
+      /* htons() below would silently truncate `header.size', leaving a
+         message whose declared length does not match its contents. */
+      GNUNET_break (0);
+      addresses_size = 0;
+    }
+  }
+  if (0 != addresses_size)
+  {
     char *tgnas = GNUNET_malloc (addresses_size);
     struct AddGlobalAddressesContext ctx;
     ctx.off = 0;
+    ctx.size = addresses_size;
     ctx.tgnas = tgnas;
 
     fc = GNUNET_malloc (sizeof (struct TransportFlowControlMessage)
                         + addresses_size);
     fc->header.size = htons (sizeof(struct TransportFlowControlMessage)
                              + addresses_size);
-    fc->size_of_addresses = htonl (n->size_of_global_addresses);
+    fc->size_of_addresses = htonl ((uint32_t) n->size_of_global_addresses);
     fc->number_of_addresses = htonl (n->number_of_addresses);
     GNUNET_CONTAINER_multipeermap_iterate (n->natted_addresses,
                                            &add_global_addresses,
@@ -5626,7 +5669,7 @@ consider_sending_fc (void *cls)
               vl->sync_ready);
   monotime = GNUNET_TIME_absolute_get_monotonic (GST_cfg);
   vl->last_fc_transmission = monotime;
-  fc->sync_ready = vl->sync_ready;
+  fc->sync_ready = htonl ((uint32_t) vl->sync_ready);
   fc->header.type = htons (GNUNET_MESSAGE_TYPE_TRANSPORT_FLOW_CONTROL);
   fc->seq = htonl (vl->fc_seq_gen++);
   fc->inbound_window_size = GNUNET_htonll (vl->incoming_fc_window_size
@@ -8979,7 +9022,7 @@ forward_dv_box (struct Neighbour *next_hop,
   memcpy (dhops, hops, num_hops * sizeof(struct GNUNET_PeerIdentity));
   memcpy (&dhops[num_hops], enc_payload, enc_payload_size);
 
-  if (GNUNET_YES == ntohs (hdr->without_fc))
+  if (GNUNET_YES == ntohl (hdr->without_fc))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Forwarding control message (payload size %u) in DV Box to next hop %s (%u/%u) \n",
@@ -10877,7 +10920,9 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
         rtt = GNUNET_TIME_UNIT_FOREVER_REL;
       burst_sync.rtt_average = fc->rtt;
       bcls->rtt = GNUNET_TIME_relative_ntoh (burst_sync.rtt_average);
-      burst_sync.sync_ready = fc->sync_ready;
+      /* @e sync_ready of `struct GNUNET_BurstSync' is a host-order enum. */
+      burst_sync.sync_ready =
+        (enum GNUNET_GenericReturnValue) ntohl (fc->sync_ready);
 
       /* NOTE: #GNUNET_is_burst_ready() does NOT invoke the task unless both
          RTT estimates are known and close; #queue_burst() is thus not
@@ -10896,11 +10941,11 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
 
     tgnas = (const char *) &fc[1];
 
-    for (int i = 1; i <= number_of_addresses; i++)
+    for (unsigned int i = 0; i < number_of_addresses; i++)
     {
       struct TransportGlobalNattedAddress *tgna;
       char *addr;
-      unsigned int address_length;
+      uint32_t address_length;
 
       tgna = (struct TransportGlobalNattedAddress*) &tgnas[off];
       addr = (char *) &tgna[1];

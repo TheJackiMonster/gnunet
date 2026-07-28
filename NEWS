@@ -2,6 +2,11 @@ v0.28.1:
   - core: Fixed a bug in nonce selection in handshake
   - util: Added GNUNET_TIME_round_up_utc and GNUNET_TIME_round_down_utc, which
     round to UTC calendar boundaries instead of local time zone ones
+  - util: GNUNET_static_assert now really asserts at compile time. Its guard
+    tested "#ifdef _Static_assert", which never matches (_Static_assert is a
+    keyword, not a macro), so it always degraded to the runtime
+    GNUNET_assert and could not be used at file scope. Its argument must now
+    be an integer constant expression; use GNUNET_assert for runtime checks.
 
 v0.28.0:
   - util:

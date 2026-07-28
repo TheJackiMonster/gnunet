@@ -2884,8 +2884,8 @@ GNUNET_CRYPTO_eddsa_sign_ (
           /* check size is set correctly */                              \
           GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*ps));    \
           /* check 'ps' begins with the purpose */                       \
-          GNUNET_static_assert (((void*) (ps)) ==                        \
-                                ((void*) &(ps)->purpose));               \
+          GNUNET_static_assert (0 ==                                     \
+                                offsetof (__typeof__ (*(ps)), purpose));  \
           GNUNET_assert (GNUNET_OK ==                                    \
                          GNUNET_CRYPTO_eddsa_sign_ (priv,                \
                                                     &(ps)->purpose,      \
@@ -2947,8 +2947,8 @@ GNUNET_CRYPTO_eddsa_sign_raw (
           /* check size is set correctly */                              \
           GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
           /* check 'ps' begins with the purpose */                       \
-          GNUNET_static_assert (((void*) (ps)) ==                        \
-                                ((void*) &(ps)->purpose));               \
+          GNUNET_static_assert (0 ==                                     \
+                                offsetof (__typeof__ (*(ps)), purpose));  \
           GNUNET_assert (GNUNET_OK ==                                    \
                          GNUNET_CRYPTO_ecdsa_sign_ (priv,                \
                                                     &(ps)->purpose,      \
@@ -2994,8 +2994,8 @@ GNUNET_CRYPTO_edx25519_sign_ (
           /* check size is set correctly */                              \
           GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
           /* check 'ps' begins with the purpose */                       \
-          GNUNET_static_assert (((void*) (ps)) ==                        \
-                                ((void*) &(ps)->purpose));               \
+          GNUNET_static_assert (0 ==                                     \
+                                offsetof (__typeof__ (*(ps)), purpose));  \
           GNUNET_assert (GNUNET_OK ==                                    \
                          GNUNET_CRYPTO_edx25519_sign_ (priv,             \
                                                        &(ps)->purpose,   \
@@ -3047,8 +3047,8 @@ GNUNET_CRYPTO_eddsa_verify_ (
     /* check size is set correctly */                              \
     GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
     /* check 'ps' begins with the purpose */                       \
-    GNUNET_static_assert (((void*) (ps)) ==                        \
-                          ((void*) &(ps)->purpose));               \
+    GNUNET_static_assert (0 ==                                     \
+                          offsetof (__typeof__ (*(ps)), purpose));  \
     GNUNET_CRYPTO_eddsa_verify_ (purp,                             \
                                  &(ps)->purpose,                   \
                                  sig,                              \
@@ -3100,8 +3100,8 @@ GNUNET_CRYPTO_ecdsa_verify_ (
     /* check size is set correctly */                              \
     GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
     /* check 'ps' begins with the purpose */                       \
-    GNUNET_static_assert (((void*) (ps)) ==                        \
-                          ((void*) &(ps)->purpose));               \
+    GNUNET_static_assert (0 ==                                     \
+                          offsetof (__typeof__ (*(ps)), purpose));  \
     GNUNET_CRYPTO_ecdsa_verify_ (purp,                             \
                                  &(ps)->purpose,                   \
                                  sig,                              \
@@ -3152,8 +3152,8 @@ GNUNET_CRYPTO_edx25519_verify_ (
     /* check size is set correctly */                             \
     GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps))); \
     /* check 'ps' begins with the purpose */                      \
-    GNUNET_static_assert (((void*) (ps)) ==                       \
-                          ((void*) &(ps)->purpose));              \
+    GNUNET_static_assert (0 ==                                    \
+                          offsetof (__typeof__ (*(ps)), purpose)); \
     GNUNET_CRYPTO_edx25519_verify_ (purp,                         \
                                     &(ps)->purpose,               \
                                     sig,                          \
@@ -4900,8 +4900,8 @@ GNUNET_CRYPTO_blinded_key_sign_raw_ (
           /* check size is set correctly */                                     \
           GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));         \
           /* check 'ps' begins with the purpose */                              \
-          GNUNET_static_assert (((void*) (ps)) ==                               \
-                                ((void*) &(ps)->purpose));                      \
+          GNUNET_static_assert (0 ==                                            \
+                                offsetof (__typeof__ (*(ps)), purpose));        \
           GNUNET_assert (GNUNET_OK ==                                           \
                          GNUNET_CRYPTO_blinded_key_sign_ (priv,               \
                                                           &(ps)->purpose,             \
@@ -4973,8 +4973,8 @@ GNUNET_CRYPTO_blinded_key_signature_verify_raw_ (
     /* check size is set correctly */                                     \
     GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));         \
     /* check 'ps' begins with the purpose */                              \
-    GNUNET_static_assert (((void*) (ps)) ==                               \
-                          ((void*) &(ps)->purpose));                      \
+    GNUNET_static_assert (0 ==                                            \
+                          offsetof (__typeof__ (*(ps)), purpose));        \
     GNUNET_CRYPTO_blinded_key_signature_verify_ (purp,                              \
                                                  &(ps)->purpose,                    \
                                                  sig,                               \
