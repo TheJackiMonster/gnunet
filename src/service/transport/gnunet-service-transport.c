@@ -1042,7 +1042,7 @@ struct TransportFlowControlMessage
   /**
    * Size of all the addresses attached to all TransportGlobalNattedAddress.
    */
-  size_t size_of_addresses;
+  uint32_t size_of_addresses;
 
   /* Followed by @e number_of_addresses struct TransportGlobalNattedAddress. */
 };
