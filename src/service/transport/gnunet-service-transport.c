@@ -5525,8 +5525,11 @@ add_global_addresses (void *cls,
   struct TransportGlobalNattedAddress *tgna = value;
   char *addr = (char *) &tgna[1];
 
+  /* NOTE: the address is NOT 0-terminated, it must be printed with an
+     explicit precision. */
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "sending address %s length %u\n",
+              "sending address %.*s length %u\n",
+              (int) ntohl (tgna->address_length),
               addr,
               ntohl (tgna->address_length));
   GNUNET_memcpy (&(ctx->tgnas[ctx->off]), tgna, sizeof (struct
@@ -8455,11 +8458,16 @@ calculate_fork_degree (unsigned int hops_taken,
        reached at distance d (so what remains divided by 2^d) */
     target_total -= (target_total * boost_factor / (1LLU << i));
   }
-  rnd =
-    (unsigned int) floor (target_total * boost_factor / (1LLU << hops_taken));
-  /* round up or down probabilistically depending on how close we were
-     when floor()ing to rnd */
-  left = target_total - (double) rnd;
+  {
+    double degree = target_total * boost_factor / (1LLU << hops_taken);
+
+    rnd = (unsigned int) floor (degree);
+    /* round up or down probabilistically depending on how close we were
+       when floor()ing to rnd.  NOTE: this must be the fractional part of
+       @e degree; using `target_total - rnd' here made the condition below
+       true essentially always, so we always rounded up. */
+    left = degree - (double) rnd;
+  }
   if (UINT32_MAX * left >
       GNUNET_CRYPTO_random_u64 (UINT32_MAX))
     rnd++; /* round up */
@@ -8834,6 +8842,7 @@ handle_dv_learn (void *cls, const struct TransportDVLearnMessage *dvl)
     /* Pick random neighbours that are not yet on the path */
     struct NeighbourSelectionContext nsc;
     unsigned int n_cnt;
+    unsigned int n_eligible;
 
     n_cnt = GNUNET_CONTAINER_multipeermap_size (neighbours);
     nsc.nhops = nhops;
@@ -8847,17 +8856,22 @@ handle_dv_learn (void *cls, const struct TransportDVLearnMessage *dvl)
                                            &nsc);
     if (0 == nsc.num_eligible)
       return;   /* done here, cannot forward to anyone else */
-    nsc.num_selections = calculate_fork_degree (nhops, n_cnt, nsc.num_eligible);
+    n_eligible = nsc.num_eligible;
+    nsc.num_selections = calculate_fork_degree (nhops, n_cnt, n_eligible);
     nsc.num_selections =
       GNUNET_MIN (MAX_DV_DISCOVERY_SELECTION, nsc.num_selections);
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Forwarding DVL to %u other peers\n",
                 nsc.num_selections);
+    /* #dv_neighbour_transmission() counts ELIGIBLE peers only, so the
+       offsets must be drawn from that range -- drawing from the total
+       number of neighbours made us silently forward to fewer peers than
+       #calculate_fork_degree() asked for. */
     for (unsigned int i = 0; i < nsc.num_selections; i++)
       nsc.selections[i] =
-        (nsc.num_selections == n_cnt)
+        (nsc.num_selections == n_eligible)
         ? i   /* all were selected, avoid collisions by chance */
-        : GNUNET_CRYPTO_random_u32 (n_cnt);
+        : GNUNET_CRYPTO_random_u32 (n_eligible);
     nsc.num_eligible = 0;
     GNUNET_CONTAINER_multipeermap_iterate (neighbours,
                                            &dv_neighbour_transmission,
@@ -9928,9 +9942,11 @@ sign_t_validation_cb (void *cls,
                                            &handle_hello_for_incoming,
                                            ir);
   ir_total++;
-  /* Bound attempts we do in parallel here, might otherwise get excessive */
+  /* Bound attempts we do in parallel here, might otherwise get excessive.
+     Drop the OLDEST request: #ir_head is the one we just inserted, so
+     freeing that would immediately undo the work above. */
   while (ir_total > MAX_INCOMING_REQUEST)
-    free_incoming_request (ir_head);
+    free_incoming_request (ir_tail);
 };
 
 
@@ -10891,10 +10907,13 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
       address_length = ntohl (tgna->address_length);
       off += sizeof(struct TransportGlobalNattedAddress) + address_length;
 
+      /* NOTE: the address is NOT 0-terminated (it comes straight off the
+         wire), it must be printed with an explicit precision. */
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                  "received address %s length %u\n",
+                  "received address %.*s length %u\n",
+                  (int) address_length,
                   addr,
-                  ntohl (tgna->address_length));
+                  address_length);
 
       if (NULL != nh)
         GNUNET_NAT_add_global_address (nh, addr, ntohl (tgna->address_length));
@@ -13039,9 +13058,11 @@ contains_address (void *cls,
   struct TransportGlobalNattedAddress *tgna = value;
   char *addr = (char *) &tgna[1];
 
+  /* NOTE: @a addr is NOT 0-terminated. */
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Checking tgna %p with addr %s and length %u compare length %lu\n",
+              "Checking tgna %p with addr %.*s and length %u compare length %lu\n",
               tgna,
+              (int) ntohl (tgna->address_length),
               addr,
               ntohl (tgna->address_length),
               strlen (tgna_cls->addr));
@@ -13274,7 +13295,10 @@ handle_add_queue_message (void *cls,
                                                                  next_neighbour)
       validated_until = GNUNET_TIME_absolute_max (validated_until, q->
                                                   validated_until);
-    if (0 == GNUNET_TIME_absolute_get_remaining (validated_until).rel_value_us)
+    /* Inherit the validity of the sibling queues, but only while it is
+       still in the future -- copying an already expired timestamp is
+       pointless (and the condition used to be inverted). */
+    if (0 != GNUNET_TIME_absolute_get_remaining (validated_until).rel_value_us)
     {
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                   "New queue with QID %u inherit validated until\n",
