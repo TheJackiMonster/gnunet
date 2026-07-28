@@ -3134,6 +3134,13 @@ static int in_shutdown;
   */
 static struct GNUNET_SCHEDULER_Task *burst_task;
 
+/**
+ * Closure of the currently scheduled #burst_task, or NULL.  Needed so that
+ * we can release it (and only it) when the task is cancelled or when the
+ * `struct VirtualLink` it refers to goes away.
+ */
+static struct GNUNET_StartBurstCls *burst_task_cls;
+
 struct GNUNET_SCHEDULER_Task *burst_timeout_task;
 
 enum GNUNET_GenericReturnValue use_burst;
@@ -3416,6 +3423,27 @@ free_reassembly_cb (void *cls, uint32_t key, void *value)
 
 
 /**
+ * Send ACK to communicator (if requested) and free @a cmc.
+ *
+ * @param cmc context for which we are done handling the message
+ * @param free_cmc should @a cmc be released?
+ */
+static void
+finish_cmc_handling_with_continue (struct CommunicatorMessageContext *cmc,
+                                   unsigned int free_cmc);
+
+
+/**
+ * Release a burst closure, detaching it from its virtual link and from
+ * the scheduled #burst_task (if that is the task the closure belongs to).
+ *
+ * @param sb_cls closure to release
+ */
+static void
+free_burst_cls (struct GNUNET_StartBurstCls *sb_cls);
+
+
+/**
  * Free virtual link.
  *
  * @param vl link data to free
@@ -3425,10 +3453,24 @@ free_virtual_link (struct VirtualLink *vl)
 {
   struct PendingMessage *pm;
   struct CoreSentContext *csc;
+  struct CommunicatorMessageContext *cmc;
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "free virtual link %p\n",
               vl);
+
+  /* Communicators that are blocked on CORE flow control for this link MUST
+     be resumed here.  Otherwise their `struct CommunicatorMessageContext's
+     leak and -- worse -- those clients never get their
+     GNUNET_SERVICE_client_continue() and stall forever. */
+  while (NULL != (cmc = vl->cmc_head))
+  {
+    GNUNET_CONTAINER_DLL_remove (vl->cmc_head, vl->cmc_tail, cmc);
+    if (GNUNET_NO == cmc->continue_send)
+      finish_cmc_handling_with_continue (cmc, GNUNET_YES);
+    else
+      GNUNET_free (cmc);
+  }
 
   if (NULL != vl->reassembly_map)
   {
@@ -3472,9 +3514,16 @@ free_virtual_link (struct VirtualLink *vl)
   }
   if (NULL != vl->ic)
   {
-    /* the closure of this iteration is @a vl itself */
+    /* the closure of this iteration is @e sb_cls, released just below */
     GNUNET_PEERSTORE_iteration_stop (vl->ic);
     vl->ic = NULL;
+  }
+  if (NULL != vl->sb_cls)
+  {
+    /* Cancels #burst_task if that task's closure is ours: it would
+       otherwise run on this (freed) link. */
+    free_burst_cls (vl->sb_cls);
+    GNUNET_assert (NULL == vl->sb_cls);
   }
   GNUNET_free (vl->burst_addr);
   GNUNET_break (NULL == vl->n);
@@ -10366,6 +10415,14 @@ check_for_burst_address (void *cls,
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Got failure from PEERSTORE: %s\n",
                 emsg);
+    /* The iteration is still alive; abandoning it here would stall it
+       forever and leak both it and @a sb_cls. */
+    if (NULL != vl->ic)
+    {
+      GNUNET_PEERSTORE_iteration_stop (vl->ic);
+      vl->ic = NULL;
+    }
+    free_burst_cls (sb_cls);
     return;
   }
   if (NULL == record)
@@ -10373,22 +10430,33 @@ check_for_burst_address (void *cls,
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Hello iteration end for %s\n",
                 GNUNET_i2s (&vl->target));
+    /* PEERSTORE destroys the context itself once it signals the end. */
     vl->ic = NULL;
-    GNUNET_free (sb_cls);
+    free_burst_cls (sb_cls);
     return;
   }
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "check_for_burst_address\n");
   hello = record->value;
+  /* @a hello was published by a remote peer, it may well be malformed. */
   parser = GNUNET_HELLO_parser_from_msg (hello, &record->peer);
-  GNUNET_HELLO_parser_iterate (parser,
-                               &iterate_address_start_burst,
-                               vl);
-  GNUNET_HELLO_parser_free (parser);
+  if (NULL != parser)
+  {
+    GNUNET_HELLO_parser_iterate (parser,
+                                 &iterate_address_start_burst,
+                                 vl);
+    GNUNET_HELLO_parser_free (parser);
+  }
 
-  GNUNET_PEERSTORE_iteration_stop (vl->ic);
-  GNUNET_free (sb_cls);
+  /* MUST clear @e ic: #GNUNET_PEERSTORE_iteration_stop() frees it, and
+     #free_virtual_link() would otherwise stop it a second time. */
+  if (NULL != vl->ic)
+  {
+    GNUNET_PEERSTORE_iteration_stop (vl->ic);
+    vl->ic = NULL;
+  }
+  free_burst_cls (sb_cls);
 }
 
 
@@ -10409,6 +10477,13 @@ start_burst (void *cls)
   char *uri_without_port = vl->burst_addr;
 
   burst_task = NULL;
+  burst_task_cls = NULL;
+  if (NULL == uri_without_port)
+  {
+    /* Lost the address in the meantime, nothing to burst to. */
+    free_burst_cls (sb_cls);
+    return;
+  }
   /*char buf[strlen (uri_without_port) + 1];
 
   GNUNET_memcpy (buf, uri_without_port,  strlen (uri_without_port));
@@ -10449,6 +10524,32 @@ start_burst (void *cls)
   }
   if (NULL != env)
     GNUNET_MQ_discard (env);
+  free_burst_cls (sb_cls);
+}
+
+
+/**
+ * Release a burst closure, detaching it from its virtual link and from
+ * the scheduled #burst_task (if that is the task the closure belongs to).
+ *
+ * @param sb_cls closure to release
+ */
+static void
+free_burst_cls (struct GNUNET_StartBurstCls *sb_cls)
+{
+  struct VirtualLink *vl = sb_cls->vl;
+
+  if (burst_task_cls == sb_cls)
+  {
+    if (NULL != burst_task)
+    {
+      GNUNET_SCHEDULER_cancel (burst_task);
+      burst_task = NULL;
+    }
+    burst_task_cls = NULL;
+  }
+  if ((NULL != vl) && (vl->sb_cls == sb_cls))
+    vl->sb_cls = NULL;
   GNUNET_free (sb_cls);
 }
 
@@ -10460,7 +10561,12 @@ queue_burst (void *cls)
   struct VirtualLink *vl = sb_cls->vl;
 
   if (GNUNET_YES != use_burst)
+  {
+    /* MUST release: nobody else owns @a sb_cls, and #handle_flow_control()
+       allocates one for every FLOW_CONTROL message we receive. */
+    free_burst_cls (sb_cls);
     return;
+  }
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "burst_task %p ready %s burst addr %s (%p)\n",
               burst_task,
@@ -10469,9 +10575,16 @@ queue_burst (void *cls)
               vl->burst_addr);
   if (NULL != burst_task && GNUNET_NO == sb_cls->sync_ready)
   {
+    /* Cancel the pending burst.  Both closures (the scheduled task's and
+       ours) are ours to release. */
+    struct GNUNET_StartBurstCls *pending = burst_task_cls;
+
     GNUNET_SCHEDULER_cancel (burst_task);
     burst_task = NULL;
-    GNUNET_free (sb_cls);
+    burst_task_cls = NULL;
+    if ((NULL != pending) && (pending != sb_cls))
+      free_burst_cls (pending);
+    free_burst_cls (sb_cls);
     return;
   }
   if (GNUNET_NO == burst_running && NULL != vl->burst_addr && NULL == burst_task
@@ -10480,15 +10593,29 @@ queue_burst (void *cls)
     burst_task = GNUNET_SCHEDULER_add_delayed (sb_cls->delay,
                                                &start_burst,
                                                sb_cls);
+    burst_task_cls = sb_cls;
   }
   else if (NULL == vl->burst_addr)
   {
+    if (NULL != vl->ic)
+    {
+      /* An address lookup is already running for this link; starting a
+         second one would leak the first. */
+      free_burst_cls (sb_cls);
+      return;
+    }
     vl->ic = GNUNET_PEERSTORE_iteration_start (peerstore,
                                                "peerstore",
                                                &vl->target,
                                                GNUNET_PEERSTORE_HELLO_KEY,
                                                check_for_burst_address,
                                                sb_cls);
+  }
+  else
+  {
+    /* A burst is already running or already scheduled; we have no use for
+       this closure. */
+    free_burst_cls (sb_cls);
   }
 }
 
@@ -10590,21 +10717,38 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
     struct GNUNET_BurstSync burst_sync;
     struct GNUNET_StartBurstCls *bcls;
 
-    bcls = GNUNET_new (struct GNUNET_StartBurstCls);
-    bcls->vl = vl;
-    vl->sb_cls = bcls;
-    if (NULL != vl->dv)
-      rtt = calculate_rtt (vl->dv);
+    if (NULL != vl->sb_cls)
+    {
+      /* A burst attempt for this link is already in flight.  Allocating a
+         second closure would orphan the first one: @e sb_cls is how
+         #free_virtual_link() finds (and cancels) the pending #burst_task,
+         and a peer that just keeps sending us FLOW_CONTROL messages would
+         otherwise make us leak one closure per message. */
+      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                  "Burst attempt to %s already pending\n",
+                  GNUNET_i2s (&vl->target));
+    }
     else
-      rtt = GNUNET_TIME_UNIT_FOREVER_REL;
-    burst_sync.rtt_average = fc->rtt;
-    bcls->rtt = GNUNET_TIME_relative_ntoh (burst_sync.rtt_average);
-    burst_sync.sync_ready = fc->sync_ready;
+    {
+      bcls = GNUNET_new (struct GNUNET_StartBurstCls);
+      bcls->vl = vl;
+      vl->sb_cls = bcls;
+      if (NULL != vl->dv)
+        rtt = calculate_rtt (vl->dv);
+      else
+        rtt = GNUNET_TIME_UNIT_FOREVER_REL;
+      burst_sync.rtt_average = fc->rtt;
+      bcls->rtt = GNUNET_TIME_relative_ntoh (burst_sync.rtt_average);
+      burst_sync.sync_ready = fc->sync_ready;
 
-    GNUNET_is_burst_ready (rtt,
-                           &burst_sync,
-                           &queue_burst,
-                           bcls);
+      /* NOTE: #GNUNET_is_burst_ready() does NOT invoke the task unless both
+         RTT estimates are known and close; #queue_burst() is thus not
+         guaranteed to run, which is why @e sb_cls stays owned by @a vl. */
+      GNUNET_is_burst_ready (rtt,
+                             &burst_sync,
+                             &queue_burst,
+                             bcls);
+    }
   }
   if (0 != ntohl (fc->number_of_addresses))
   {
