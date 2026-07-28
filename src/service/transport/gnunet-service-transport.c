@@ -270,6 +270,14 @@
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MINUTES, 4)
 
 /**
+ * Maximum number of messages we are willing to reassemble in parallel for
+ * a single virtual link.  Each context is sized from the *sender's*
+ * `msg_size' field (up to 64k) and lives for #REASSEMBLY_EXPIRATION, so
+ * this must be bounded.
+ */
+#define MAX_REASSEMBLY_CONTEXTS 32
+
+/**
  * What is the fastest rate at which we send challenges *if* we keep learning
  * an address (gossip, DHT, etc.)?
  */
@@ -6830,6 +6838,21 @@ handle_fragment_box (void *cls, const struct TransportFragmentBoxMessage *fb)
   fsize = ntohs (fb->header.size) - sizeof(*fb);
   if (NULL == (rc = fc.rc))
   {
+    /* Bound the RAM a single sender can pin here: @e msg_size is chosen by
+       the peer, not by us. */
+    while (GNUNET_CONTAINER_multihashmap32_size (vl->reassembly_map) >=
+           MAX_REASSEMBLY_CONTEXTS)
+    {
+      struct ReassemblyContext *drop;
+
+      drop = GNUNET_CONTAINER_heap_peek (vl->reassembly_heap);
+      GNUNET_assert (NULL != drop);
+      GNUNET_STATISTICS_update (GST_stats,
+                                "# Reassembly contexts dropped (limit reached)",
+                                1,
+                                GNUNET_NO);
+      free_reassembly_context (drop);
+    }
     rc = GNUNET_malloc (sizeof(*rc) + msize    /* reassembly payload buffer */
                         + (msize + 7) / 8 * sizeof(uint8_t) /* bitfield */);
     rc->msg_uuid = fb->msg_uuid;
@@ -6849,10 +6872,11 @@ handle_fragment_box (void *cls, const struct TransportFragmentBoxMessage *fb)
                      GNUNET_CONTAINER_MULTIHASHMAPOPTION_MULTIPLE));
     target = (char *) &rc[1];
     rc->bitfield = (uint8_t *) (target + rc->msg_size);
-    if (fsize != rc->msg_size)
-      rc->msg_missing = rc->msg_size;
-    else
-      rc->msg_missing = 0;
+    /* The bitfield loop below decrements @e msg_missing once per newly
+       received byte, so this must always start at the full message size:
+       initialising it to 0 for a single-fragment message made it
+       underflow, and the message was then never delivered. */
+    rc->msg_missing = rc->msg_size;
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Received fragment with size %u at offset %u/%u %u bytes missing from %s for NEW message %"
                 PRIu64 "\n",
@@ -6936,13 +6960,19 @@ handle_fragment_box (void *cls, const struct TransportFragmentBoxMessage *fb)
               (unsigned int) fb->msg_uuid.uuid);
   /* FIXME: check that the resulting msg is NOT a
      DV Box or Reliability Box, as that is NOT allowed! */
-  cmc->mh = msg;
-  demultiplex_with_cmc (cmc);
-  /* FIXME-OPTIMIZE: really free here? Might be bad if fragments are still
-     en-route and we forget that we finished this reassembly immediately!
-     -> keep around until timeout?
-     -> shorten timeout based on ACK? */
-  free_reassembly_context (rc);
+  {
+    uint16_t rsize = rc->msg_size;
+    char rbuf[rsize] GNUNET_ALIGN;
+
+    /* Copy the reassembled message out and release `rc' BEFORE
+       demultiplexing: the inner message may tear down the virtual link,
+       which frees every reassembly context of that link -- the old code
+       then used and freed `rc' a second time afterwards. */
+    memcpy (rbuf, msg, rsize);
+    free_reassembly_context (rc);
+    cmc->mh = (const struct GNUNET_MessageHeader *) rbuf;
+    demultiplex_with_cmc (cmc);
+  }
 }
 
 
