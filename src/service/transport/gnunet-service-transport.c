@@ -4049,12 +4049,17 @@ check_link_down (void *cls)
     }
   }
   q_timeout = GNUNET_TIME_UNIT_ZERO_ABS;
-  for (struct Queue *q = n->queue_head; NULL != q; q = q->next_neighbour)
-    q_timeout = GNUNET_TIME_absolute_max (q_timeout, q->validated_until);
-  if (0 == GNUNET_TIME_absolute_get_remaining (q_timeout).rel_value_us)
+  /* NOTE: @e n may be NULL here: #free_neighbour() clears vl->n and then
+     schedules us when the link still has a DV route. */
+  if (NULL != n)
   {
-    vl->n->vl = NULL;
-    vl->n = NULL;
+    for (struct Queue *q = n->queue_head; NULL != q; q = q->next_neighbour)
+      q_timeout = GNUNET_TIME_absolute_max (q_timeout, q->validated_until);
+    if (0 == GNUNET_TIME_absolute_get_remaining (q_timeout).rel_value_us)
+    {
+      vl->n->vl = NULL;
+      vl->n = NULL;
+    }
   }
   if ((NULL == vl->n) && (NULL == vl->dv))
   {
@@ -5637,7 +5642,8 @@ check_vl_transmission (struct VirtualLink *vl)
         else
         {
           vl_next_hop = lookup_virtual_link (&nh_iter->pid);
-          GNUNET_assert (NULL != vl_next_hop);
+          if (NULL == vl_next_hop)
+            continue;   /* no link to that next hop (anymore) */
           if (pm->bytes_msg + vl_next_hop->outbound_fc_window_size_used >
               vl_next_hop->outbound_fc_window_size)
           {
@@ -7355,6 +7361,7 @@ handle_backchannel_encapsulation (
   /* Find client providing this communicator */
   for (tc = clients_head; NULL != tc; tc = tc->next)
     if ((CT_COMMUNICATOR == tc->type) &&
+        (NULL != tc->details.communicator.address_prefix) &&
         (0 ==
          strcmp (tc->details.communicator.address_prefix, target_communicator)))
       break;
@@ -10362,11 +10369,11 @@ start_burst (void *cls)
   memcpy (&sb[1], uri_without_port, strlen (uri_without_port) + 1);
   for (struct TransportClient *tc = clients_head; NULL != tc; tc = tc->next)
   {
+    if (CT_COMMUNICATOR != tc->type)
+      continue;   /* MUST come first: the log below reads the union! */
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "iterate_address_start_burst client tc prefix %s\n",
                 tc->details.communicator.address_prefix);
-    if (CT_COMMUNICATOR != tc->type)
-      continue;
     if (GNUNET_YES == tc->details.communicator.can_burst)
     {
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
@@ -11494,6 +11501,8 @@ transmit_on_queue (void *cls)
     for (struct DistanceVectorHop *dvh = n->dv_head; NULL != dvh;
          dvh = dvh->next_neighbour)
     {
+      if (NULL == dvh->dv->vl)
+        continue;   /* route not (yet) visible to CORE, no messages for it */
       select_best_pending_from_link (&sc,
                                      queue,
                                      dvh->dv->vl,
@@ -12013,6 +12022,8 @@ lookup_communicator (const char *prefix)
   {
     if (CT_COMMUNICATOR != tc->type)
       continue;
+    if (NULL == tc->details.communicator.address_prefix)
+      continue;   /* receive-only communicator */
     if (0 == strcmp (prefix, tc->details.communicator.address_prefix))
       return tc;
   }
@@ -12980,6 +12991,14 @@ handle_update_queue_message (void *cls,
   struct TransportClient *tc = cls;
   struct Queue *target_queue = NULL;
 
+  if (CT_COMMUNICATOR != tc->type)
+  {
+    /* Without this we walk `details.communicator.queue_head' for a client
+       whose union holds something else entirely. */
+    GNUNET_break (0);
+    GNUNET_SERVICE_client_drop (tc->client);
+    return;
+  }
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Received queue update message for %u with q_len %llu and mtu %u\n",
               ntohl (msg->qid),
