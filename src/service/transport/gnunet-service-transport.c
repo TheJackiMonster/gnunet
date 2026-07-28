@@ -5175,15 +5175,24 @@ encapsulate_for_dv (struct DistanceVector *dv,
   box_hdr.total_hops = htons (0);
   box_hdr.without_fc = htons (without_fc);
   // update_ephemeral (dv);
-  if (0 ==
-      GNUNET_TIME_absolute_get_remaining (dv->ephemeral_validity).rel_value_us)
+  if ((0 ==
+       GNUNET_TIME_absolute_get_remaining (dv->ephemeral_validity).rel_value_us)
+      || (NULL == dv->km))
   {
     GNUNET_CRYPTO_eddsa_kem_encaps (&dv->target.public_key,
                                     &dv->ephemeral_key,
                                     (struct GNUNET_ShortHashCode*) &km);
+    GNUNET_free (dv->km);   /* do not leak the previous key material */
     dv->km = GNUNET_new (struct GNUNET_ShortHashCode);
     GNUNET_memcpy (dv->km, &km, sizeof(struct GNUNET_ShortHashCode));
     sign_ephemeral (dv);
+  }
+  else
+  {
+    /* The ephemeral key is still valid, so reuse the cached key material.
+       Without this @a km stayed UNINITIALISED stack memory and the
+       receiver could not decrypt the box. */
+    GNUNET_memcpy (&km, dv->km, sizeof(struct GNUNET_ShortHashCode));
   }
   box_hdr.ephemeral_key = dv->ephemeral_key;
   payload_hdr->sender_sig = dv->sender_sig;
