@@ -1200,6 +1200,7 @@ send_responder_hello (struct GSC_KeyExchangeInfo *kx)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Something went wrong encapsulating ss_e\n");
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   hc = GNUNET_CRYPTO_hash_context_copy (kx->transcript_hash_ctx);
@@ -1212,6 +1213,7 @@ send_responder_hello (struct GSC_KeyExchangeInfo *kx)
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Something went wrong encapsulating ss_I\n");
     GNUNET_CRYPTO_hash_context_abort (hc);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   //      7. generate RHTS (responder_handshare_secret_key) and RATS (responder_application_traffic_secret_key) (section 5)
@@ -1468,6 +1470,7 @@ handle_initiator_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_R)
       GNUNET_break_op (0);
       GNUNET_free (ihm_ctx->ihm_e);
       GNUNET_free (ihm_ctx);
+      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
       restart_kx (kx);
       return;
     }
@@ -1502,6 +1505,7 @@ handle_initiator_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_R)
     GNUNET_free (ihm_ctx);
     GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
     kx->transcript_hash_ctx = NULL;
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
 
@@ -1554,6 +1558,7 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
     GNUNET_break_op (0);
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "I am an initiator! Tearing down...\n");
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   if (kx->status == GNUNET_CORE_KX_STATE_INITIATOR_HELLO_RECEIVED)
@@ -1562,6 +1567,7 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Already received InitiatorHello: %d %d\n", kx->role, kx->status
                 );
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   else if ((kx->status > GNUNET_CORE_KX_STATE_INITIATOR_HELLO_RECEIVED) &&
@@ -1570,6 +1576,7 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Already received InitiatorHello and sent ResponderHello: %d %d\n",
                 kx->role, kx->status);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Received InitiatorHello: %d %d\n", kx->
@@ -1602,6 +1609,7 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
                 "This message is not meant for us (H(PID) mismatch)\n");
     GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
     kx->transcript_hash_ctx = NULL;
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   // FIXME this sometimes triggers in the tests - why?
@@ -1923,6 +1931,7 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "I am the responder! Ignoring.\n");
     GNUNET_CRYPTO_hash_context_abort (hc);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   GNUNET_CRYPTO_hash_context_read (hc,
@@ -1943,6 +1952,8 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Something went wrong decapsulating ss_e\n");
     GNUNET_CRYPTO_hash_context_abort (hc);
+    GNUNET_free (rh_ctx);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   // 3. Generate IHTS and RHTS from Section 5 and decrypt ServicesInfo, cI and ResponderFinished.
@@ -2005,6 +2016,7 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
       GNUNET_free (rh_ctx->rhp);
       GNUNET_free (rh_ctx);
       GNUNET_CRYPTO_hash_context_abort (hc);
+      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
       return;
     }
     // FIXME nonce reuse (see encryption)
@@ -2032,6 +2044,7 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
       GNUNET_free (rh_ctx->rhp);
       GNUNET_free (rh_ctx);
       GNUNET_CRYPTO_hash_context_abort (hc);
+      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
       return;
     }
     GNUNET_memcpy (rh_ctx->finished_enc,
@@ -2102,6 +2115,7 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     GNUNET_break_op (0);
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "I am the initiator! Tearing down...\n");
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   derive_per_message_secrets (&kx->ihts,
@@ -2124,6 +2138,7 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Something went wrong decrypting: %d\n", ret);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
 
@@ -2152,6 +2167,7 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Transcript `%s'\n",
                 GNUNET_h2s (&transcript));
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
 
@@ -2186,6 +2202,7 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Something went wrong decrypting the Ack: %d\n", ret);
     GNUNET_CRYPTO_hash_context_abort (hc);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   if ((sizeof ack_i != ntohs (ack_i.header.size)) ||
@@ -2194,6 +2211,7 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Ack invalid!\n");
     GNUNET_CRYPTO_hash_context_abort (hc);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   GNUNET_memcpy (&kx->their_ats[0],
@@ -2296,7 +2314,9 @@ handle_heartbeat (struct GSC_KeyExchangeInfo *kx,
                                                        &send_heartbeat,
                                                        kx);
   }
-  GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+  /* NOTE: no GNUNET_TRANSPORT_core_receive_continue() here.  We are called
+     from #handle_encrypted_message(), which owns the message and issues
+     exactly one call for it. */
 }
 
 
@@ -2387,6 +2407,7 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
     GSC_SESSIONS_end (&kx->peer);
     kx->status = GNUNET_CORE_KX_STATE_DOWN;
     monitor_notify_all (kx);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     restart_kx (kx);
     return;
   }
@@ -2416,6 +2437,7 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
       GSC_SESSIONS_end (&kx->peer);
       kx->status = GNUNET_CORE_KX_STATE_DOWN;
       monitor_notify_all (kx);
+      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
       restart_kx (kx);
       return;
     }
@@ -2430,6 +2452,7 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Epoch %" PRIu64 " is too old, cannot decrypt...\n",
                 epoch);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   derive_sn (
@@ -2496,6 +2519,7 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Something went wrong decrypting message\n");
     GNUNET_break_op (0); // FIXME handle gracefully
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
   kx->their_max_epoch = epoch;
@@ -2512,6 +2536,7 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
       GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                   "Dropping message as we are still waiting for handshake ACK\n");
       GNUNET_break_op (0);
+      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
       return;
     }
     if (GNUNET_OK !=
