@@ -174,6 +174,20 @@
 #define RECV_WINDOW_SIZE 4
 
 /**
+ * How long do we wait for CORE to return the flow control credit for the
+ * messages we handed it before we give up on them?
+ *
+ * While we wait, the communicator that delivered the message is not
+ * resumed -- and a communicator serves *every* peer, not just the link
+ * that ran out of window.  So this is deliberately far above any
+ * legitimate CORE processing time (which is synchronous, bar a PILS round
+ * trip during a key exchange) and still far below the point at which
+ * losing every other peer starts to matter.
+ */
+#define CORE_FC_STALL_TIMEOUT \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MINUTES, 1)
+
+/**
  * Minimum number of hops we should forward DV learn messages
  * even if they are NOT useful for us in hope of looping
  * back to the initiator?
@@ -1477,6 +1491,13 @@ struct VirtualLink
    * on the @e core_recv_window to increase.
    */
   struct CommunicatorMessageContext *cmc_tail;
+
+  /**
+   * Task bounding how long the communicators queued in @e cmc_head stay
+   * blocked waiting for CORE to increase @e core_recv_window.  NULL
+   * whenever that list is empty.
+   */
+  struct GNUNET_SCHEDULER_Task *core_fc_stall_task;
 
   /**
    * Head of list of messages pending for this VL.
@@ -3556,6 +3577,11 @@ free_virtual_link (struct VirtualLink *vl)
     else
       GNUNET_free (cmc);
   }
+  if (NULL != vl->core_fc_stall_task)
+  {
+    GNUNET_SCHEDULER_cancel (vl->core_fc_stall_task);
+    vl->core_fc_stall_task = NULL;
+  }
 
   if (NULL != vl->reassembly_map)
   {
@@ -4565,6 +4591,11 @@ resume_communicators (void *cls,
     if (GNUNET_NO == cmc->continue_send)
       finish_cmc_handling_with_continue (cmc, GNUNET_YES);
   }
+  if (NULL != vl->core_fc_stall_task)
+  {
+    GNUNET_SCHEDULER_cancel (vl->core_fc_stall_task);
+    vl->core_fc_stall_task = NULL;
+  }
   return GNUNET_OK;
 }
 
@@ -4880,6 +4911,11 @@ handle_client_recv_ok (void *cls, const struct RecvOkMessage *rom)
     GNUNET_CONTAINER_DLL_remove (vl->cmc_head, vl->cmc_tail, cmc);
     if (GNUNET_NO == cmc->continue_send)
       finish_cmc_handling_with_continue (cmc, GNUNET_YES);
+  }
+  if (NULL != vl->core_fc_stall_task)
+  {
+    GNUNET_SCHEDULER_cancel (vl->core_fc_stall_task);
+    vl->core_fc_stall_task = NULL;
   }
 }
 
@@ -6666,6 +6702,57 @@ core_env_sent_cb (void *cls)
 }
 
 
+/**
+ * CORE never returned the flow control credit for the messages we handed
+ * it for @a cls, so the communicators that delivered them are still
+ * waiting on us.  A communicator is shared by every peer it talks to, so
+ * one stuck link would otherwise take all of them down with it -- and
+ * nothing else ever unblocks this: #handle_client_recv_ok() is the only
+ * thing that drains @e cmc_head, and it needs the RECV_OK that is not
+ * coming.
+ *
+ * Give up on the parked messages and start the window over.  Note that a
+ * late RECV_OK can then push @e core_recv_window above
+ * #RECV_WINDOW_SIZE; that merely weakens flow control for a while, which
+ * is what the existing unconditional `+= delta' does anyway.
+ *
+ * The bytes we drop here need no accounting: the next FLOW_CONTROL
+ * exchange derives @e incoming_fc_window_size_loss from the difference
+ * between what the sender says it sent and what we counted as used, so
+ * the peer's window is corrected automatically.
+ *
+ * @param cls the `struct VirtualLink` whose CORE window is stuck
+ */
+static void
+core_fc_stalled (void *cls)
+{
+  struct VirtualLink *vl = cls;
+  struct CommunicatorMessageContext *cmc;
+
+  vl->core_fc_stall_task = NULL;
+  GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+              "CORE did not acknowledge messages from %s within %s; dropping "
+              "them and resuming the communicator\n",
+              GNUNET_i2s (&vl->target),
+              GNUNET_STRINGS_relative_time_to_string (CORE_FC_STALL_TIMEOUT,
+                                                      GNUNET_YES));
+  GNUNET_STATISTICS_update (GST_stats,
+                            "# CORE flow control stalls",
+                            1,
+                            GNUNET_NO);
+  while (NULL != (cmc = vl->cmc_tail))
+  {
+    GNUNET_CONTAINER_DLL_remove (vl->cmc_head, vl->cmc_tail, cmc);
+    if (GNUNET_NO == cmc->continue_send)
+      finish_cmc_handling_with_continue (cmc, GNUNET_YES);
+    else
+      GNUNET_free (cmc);
+  }
+  vl->core_recv_window = RECV_WINDOW_SIZE;
+  consider_sending_fc (vl);
+}
+
+
 static void
 finish_handling_raw_message (struct VirtualLink *vl,
                              const struct GNUNET_MessageHeader *mh,
@@ -6758,7 +6845,15 @@ finish_handling_raw_message (struct VirtualLink *vl,
   /* Wait with calling #finish_cmc_handling(cmc) until the message
      was processed by CORE MQs (for CORE flow control)! */
   if (GNUNET_YES == free_cmc)
+  {
     GNUNET_CONTAINER_DLL_insert (vl->cmc_head, vl->cmc_tail, cmc);
+    /* ... but not forever: see #core_fc_stalled(). */
+    if (NULL == vl->core_fc_stall_task)
+      vl->core_fc_stall_task =
+        GNUNET_SCHEDULER_add_delayed (CORE_FC_STALL_TIMEOUT,
+                                      &core_fc_stalled,
+                                      vl);
+  }
 }
 
 
