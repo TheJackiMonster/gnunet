@@ -4185,6 +4185,11 @@ schedule_transmit_on_queue (struct GNUNET_TIME_Relative delay,
 }
 
 
+static void
+start_address_validation (const struct GNUNET_PeerIdentity *pid,
+                          const char *address);
+
+
 /**
  * Task run to check whether the hops of the @a cls still
  * are validated, or if we need to core about disconnection.
@@ -4263,6 +4268,18 @@ check_link_down (void *cls)
   {
     cores_send_disconnect_info (&vl->target);
     free_virtual_link (vl);
+    /* @e n (if any) outlives the link, and so do its queues: the liveness cap
+       above drops a link whose addresses are still well inside
+       #ADDRESS_VALIDATION_LIFETIME.  In that state nothing would ever ask for
+       a fresh challenge -- @e revalidation_task does not fire until the four
+       hour validity is nearly over, and the HELLO path reaches
+       #start_address_validation() only to find an address that still counts
+       as valid.  Since #handle_validation_response() is the only thing that
+       can rebuild this link and tell CORE about the peer again, ask for that
+       validation now, or CORE never hears about this peer again. */
+    if (NULL != n)
+      for (struct Queue *q = n->queue_head; NULL != q; q = q->next_neighbour)
+        start_address_validation (&n->pid, q->address);
     return;
   }
   vl->visibility_task =
@@ -9937,11 +9954,21 @@ start_address_validation (const struct GNUNET_PeerIdentity *pid,
                                                      pid,
                                                      &check_known_address,
                                                      &ckac);
+  now = GNUNET_TIME_absolute_get_monotonic (GST_cfg);
   if (NULL != (vs = ckac.vs))
   {
-    /* if 'vs' is not currently valid, we need to speed up retrying the
-     * validation */
-    if (vs->validated_until.abs_value_us < vs->next_challenge.abs_value_us)
+    const struct VirtualLink *vl = lookup_virtual_link (pid);
+
+    /* Speed up retrying the validation if 'vs' is not currently valid, or if
+     * we have no confirmed virtual link to @a pid.  In the latter case the
+     * address may still be well inside its validity window -- but the link is
+     * down, and #handle_validation_response() is the only thing that can
+     * rebuild it and tell CORE about the peer again.  Without this we would
+     * wait for @e revalidation_task, which does not fire until
+     * #ADDRESS_VALIDATION_LIFETIME is nearly over. */
+    if ((vs->validated_until.abs_value_us < vs->next_challenge.abs_value_us) ||
+        (NULL == vl) ||
+        (GNUNET_NO == vl->confirmed))
     {
       /* reduce backoff as we got a fresh advertisement */
       vs->challenge_backoff =
@@ -9949,13 +9976,22 @@ start_address_validation (const struct GNUNET_PeerIdentity *pid,
                                   GNUNET_TIME_relative_divide (
                                     vs->challenge_backoff,
                                     2));
+      /* A successful validation parks @e first_challenge_use just before
+         @e validated_until, so that the *next* challenge is not used before
+         the current validation is about to expire.  #validation_start_cb()
+         refuses to run while that time is still in the future, so pulling
+         @e next_challenge in without this would only make it reschedule
+         itself four hours out.  The challenge has not been used yet, so
+         moving the start of its window to now stays truthful -- it is what
+         the fresh-@a vs path below does as well. */
+      if (GNUNET_TIME_absolute_cmp (vs->first_challenge_use, >, now))
+        vs->first_challenge_use = now;
       update_next_challenge_time (vs,
                                   GNUNET_TIME_relative_to_absolute (
                                     vs->challenge_backoff));
     }
     return;
   }
-  now = GNUNET_TIME_absolute_get_monotonic (GST_cfg);
   vs = GNUNET_new (struct ValidationState);
   vs->pid = *pid;
   vs->valid_until =
