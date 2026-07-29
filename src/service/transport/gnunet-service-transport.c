@@ -12675,6 +12675,20 @@ validation_start_cb (void *cls)
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "To early to start next address validation for challenge %s\n",
                 GNUNET_sh2s (&vs->challenge.value));
+    /* Do NOT just return: @e validation_task was set to NULL above and
+       nothing re-arms it by itself.  #update_next_challenge_time() only
+       schedules us again when it is called with a *changed* time for some
+       validation state, so bailing out here leaves a non-empty
+       #validation_heap with no task attached: address (re)validation and
+       the #suggest_to_connect() retries that go with it stop for *every*
+       peer until some unrelated event happens to come along.  A peer that
+       just lost its only connection has no such events left. */
+    validation_task =
+      GNUNET_SCHEDULER_add_delayed (GNUNET_TIME_absolute_get_difference (
+                                      now,
+                                      vs->first_challenge_use),
+                                    &validation_start_cb,
+                                    NULL);
     return;
   }
   if (NULL == q)
