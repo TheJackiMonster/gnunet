@@ -74,6 +74,14 @@
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 10)
 
 /**
+ * Size of the per-epoch anti-replay window, in records.  RFC 9147,
+ * Section 4.5.1: "The receiver SHOULD pick a window large enough to handle
+ * any plausible reordering, which depends on the data rate."  One machine
+ * word is the largest window we can check in constant time.
+ */
+#define REPLAY_WINDOW_SIZE 64
+
+/**
  * What is the minimum frequency for a HEARTBEAT message?
  */
 #define MIN_HEARTBEAT_FREQUENCY \
@@ -322,6 +330,20 @@ struct GSC_KeyExchangeInfo
   uint64_t their_max_epoch;
 
   /**
+   * Highest sequence number we have successfully deprotected in each
+   * epoch; the right edge of that epoch's anti-replay window.
+   * See RFC 9147, Section 4.5.1.
+   */
+  uint64_t replay_max[MAX_EPOCHS];
+
+  /**
+   * Anti-replay window for each epoch: bit @a k is set if the record with
+   * sequence number `replay_max[i] - k' has been deprotected.  Bit 0 is
+   * `replay_max[i]' itself.  See RFC 9147, Section 4.5.1.
+   */
+  uint64_t replay_bitmap[MAX_EPOCHS];
+
+  /**
    * Our current sequence number
    */
   uint64_t current_sqn;
@@ -357,6 +379,21 @@ struct GSC_KeyExchangeInfo
    * TODO still needed?
    */
   int has_excess_bandwidth;
+
+  /**
+   * #GNUNET_YES once application traffic keys are installed for this peer,
+   * i.e. once we have an association in the sense of RFC 9147.
+   *
+   * This is deliberately *not* derived from @e status.  RFC 9147,
+   * Section 5.11 requires that a peer which starts a new handshake over an
+   * existing association does not destroy that association until it has
+   * "demonstrated reachability [...] by completing a complete handshake
+   * including delivering a verifiable Finished message" -- so a handshake
+   * can be in flight while an association is up, and the record layer has
+   * to keep deprotecting records for the old epoch throughout.  @e status
+   * tracks the handshake, this tracks the association.
+   */
+  int association_up;
 
   /**
    * What is our connection state?
@@ -475,6 +512,101 @@ cleanup_handshake_secrets (struct GSC_KeyExchangeInfo *kx)
 }
 
 
+/**
+ * Forget the anti-replay window of @a epoch.  Called when the key material
+ * behind that slot of the epoch ring is replaced, either by a new
+ * association or by advancing past it, so that a sequence number is never
+ * checked against a window belonging to a different key.
+ *
+ * @param kx key exchange to update
+ * @param epoch epoch whose window to clear
+ */
+static void
+replay_reset (struct GSC_KeyExchangeInfo *kx,
+              uint64_t epoch)
+{
+  kx->replay_max[epoch % MAX_EPOCHS] = 0;
+  kx->replay_bitmap[epoch % MAX_EPOCHS] = 0;
+}
+
+
+/**
+ * Forget every anti-replay window (all of #MAX_EPOCHS).
+ *
+ * @param kx key exchange to update
+ */
+static void
+replay_reset_all (struct GSC_KeyExchangeInfo *kx)
+{
+  memset (kx->replay_max, 0, sizeof kx->replay_max);
+  memset (kx->replay_bitmap, 0, sizeof kx->replay_bitmap);
+}
+
+
+/**
+ * Would a record with sequence number @a sqn in @a epoch be a replay?
+ *
+ * RFC 9147, Section 4.5.1.  Note this only *checks*: the window must not
+ * be updated until the record has been deprotected successfully, which is
+ * what #replay_commit() is for.
+ *
+ * @param kx key exchange the record arrived on
+ * @param epoch epoch the record claims
+ * @param sqn sequence number the record claims
+ * @return #GNUNET_OK if the record is new, #GNUNET_SYSERR if it is a
+ *         replay or falls off the left edge of the window
+ */
+static enum GNUNET_GenericReturnValue
+replay_check (const struct GSC_KeyExchangeInfo *kx,
+              uint64_t epoch,
+              uint64_t sqn)
+{
+  unsigned int idx = epoch % MAX_EPOCHS;
+  uint64_t max = kx->replay_max[idx];
+  uint64_t behind;
+
+  if (sqn > max)
+    return GNUNET_OK;     /* to the right of the window */
+  behind = max - sqn;
+  if (behind >= REPLAY_WINDOW_SIZE)
+    return GNUNET_SYSERR;     /* too old to tell, so assume replay */
+  if (0 != (kx->replay_bitmap[idx] & (1ULL << behind)))
+    return GNUNET_SYSERR;     /* seen before */
+  return GNUNET_OK;
+}
+
+
+/**
+ * Record that a record with sequence number @a sqn in @a epoch has been
+ * deprotected successfully, sliding the window right if needed.
+ *
+ * @param kx key exchange the record arrived on
+ * @param epoch epoch of the record
+ * @param sqn sequence number of the record
+ */
+static void
+replay_commit (struct GSC_KeyExchangeInfo *kx,
+               uint64_t epoch,
+               uint64_t sqn)
+{
+  unsigned int idx = epoch % MAX_EPOCHS;
+  uint64_t max = kx->replay_max[idx];
+  uint64_t shift;
+
+  if (sqn > max)
+  {
+    shift = sqn - max;
+    kx->replay_bitmap[idx] = (shift >= REPLAY_WINDOW_SIZE)
+                             ? 0
+                             : (kx->replay_bitmap[idx] << shift);
+    kx->replay_bitmap[idx] |= 1ULL;
+    kx->replay_max[idx] = sqn;
+    return;
+  }
+  kx->replay_bitmap[idx] |= (1ULL << (max - sqn));
+}
+
+
 static void
 snapshot_transcript (const struct GNUNET_HashContext *ts_hash,
                      struct GNUNET_HashCode *snapshot)
@@ -550,6 +682,8 @@ send_heartbeat (void *cls)
   // FIXME when do we request update?
   hb.flags = 0;
   GSC_KX_encrypt_and_transmit (kx, &hb, sizeof hb);
+  if (GNUNET_YES != kx->association_up)
+    return;     /* #check_rekey() tore it down and restarted the exchange */
   retry = GNUNET_TIME_relative_max (GNUNET_TIME_relative_divide (left, 2),
                                     MIN_HEARTBEAT_FREQUENCY);
   kx->heartbeat_task =
@@ -629,6 +763,81 @@ deliver_message (void *cls, const struct GNUNET_MessageHeader *m)
 }
 
 
+/**
+ * Discard the state of the handshake @a kx is in the middle of, so that a
+ * new one can be started.  Deliberately leaves the *session* -- traffic
+ * keys, @e heartbeat_task, @e timeout, what clients were told -- alone:
+ * those stay valid until a new handshake actually completes.
+ *
+ * @param kx key exchange whose handshake state to drop
+ */
+static void
+reset_handshake (struct GSC_KeyExchangeInfo *kx)
+{
+  /* Any handshake message we were still resending belongs to the exchange
+     we are abandoning here.  #send_initiator_hello() /
+     #send_responder_hello() overwrite @e resend_env and @e resend_task
+     without clearing them first, so without this the old envelope leaks
+     and -- worse -- the old task keeps running with its handle lost: a
+     second resend chain that no GNUNET_SCHEDULER_cancel() can reach, still
+     firing on @a kx after #handle_transport_notify_disconnect() has freed
+     it. */
+  if (NULL != kx->resend_task)
+  {
+    GNUNET_SCHEDULER_cancel (kx->resend_task);
+    kx->resend_task = NULL;
+  }
+  if (NULL != kx->resend_env)
+  {
+    GNUNET_MQ_discard (kx->resend_env);
+    kx->resend_env = NULL;
+  }
+  if (NULL != kx->transcript_hash_ctx)
+  {
+    GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
+    kx->transcript_hash_ctx = NULL;
+  }
+  cleanup_handshake_secrets (kx);
+}
+
+
+/**
+ * Give up on the exchange @a kx is in *and* on the session it may have
+ * established, and return it to a state in which a fresh handshake can be
+ * run.  Leaves @a kx in #GNUNET_CORE_KX_STATE_DOWN without notifying
+ * monitors; every caller either moves on to a new state right away or
+ * notifies itself.
+ *
+ * @param kx key exchange to reset
+ */
+static void
+abandon_exchange (struct GSC_KeyExchangeInfo *kx)
+{
+  reset_handshake (kx);
+  GSC_SESSIONS_end (&kx->peer);
+  kx->association_up = GNUNET_NO;
+  /* An armed heartbeat task belongs to the association we are dropping
+     here.  Left behind it keeps encrypting heartbeats with key material
+     that is no longer current, and #handle_initiator_done() would find it
+     still set. */
+  if (NULL != kx->heartbeat_task)
+  {
+    GNUNET_SCHEDULER_cancel (kx->heartbeat_task);
+    kx->heartbeat_task = NULL;
+  }
+  /* A new association starts over at epoch 0 and sequence number 0.
+     Carrying @e their_max_epoch of a long-lived predecessor into it makes
+     #handle_encrypted_message() reject the first records of the new one as
+     "too old", and a stale anti-replay window would reject them as
+     replays. */
+  kx->their_max_epoch = 0;
+  kx->current_epoch = 0;
+  kx->current_sqn = 0;
+  replay_reset_all (kx);
+  kx->status = GNUNET_CORE_KX_STATE_DOWN;
+}
+
+
 static void
 restart_kx (struct GSC_KeyExchangeInfo *kx)
 {
@@ -648,30 +857,17 @@ restart_kx (struct GSC_KeyExchangeInfo *kx)
                             1,
                             GNUNET_NO);
 
+  /* Whatever we still had -- an exchange in progress, an established
+     session, an armed heartbeat -- does not survive this.  Drop it before
+     telling monitors where we are, so that they do not see the state of the
+     exchange we are leaving reported as if it were still current: that is
+     why a restart from #GNUNET_CORE_KX_STATE_INITIATOR_HELLO_SENT used to
+     show up as two consecutive "Hello sent (I)" notifications. */
+  abandon_exchange (kx);
   monitor_notify_all (kx);
   my_identity_hash = GNUNET_PILS_get_identity_hash (GSC_pils);
   GNUNET_assert (NULL != my_identity_hash);
   GNUNET_CRYPTO_hash (&kx->peer, sizeof(struct GNUNET_PeerIdentity), &h1);
-  if (NULL != kx->transcript_hash_ctx)
-    GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
-  kx->transcript_hash_ctx = NULL;
-  /* Any handshake message we were still resending belongs to the exchange we
-     are abandoning here.  #send_initiator_hello() / #send_responder_hello()
-     overwrite @e resend_env and @e resend_task without clearing them first,
-     so without this the old envelope leaks and -- worse -- the old task keeps
-     running with its handle lost: a second resend chain that no
-     GNUNET_SCHEDULER_cancel() can reach, still firing on @a kx after
-     #handle_transport_notify_disconnect() has freed it. */
-  if (NULL != kx->resend_task)
-  {
-    GNUNET_SCHEDULER_cancel (kx->resend_task);
-    kx->resend_task = NULL;
-  }
-  if (NULL != kx->resend_env)
-  {
-    GNUNET_MQ_discard (kx->resend_env);
-    kx->resend_env = NULL;
-  }
   if (0 < GNUNET_CRYPTO_hash_cmp (&h1, my_identity_hash))
   {
     /* peer with "lower" identity starts KX, otherwise we typically end up
@@ -1563,6 +1759,10 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
   }
   if (kx->status == GNUNET_CORE_KX_STATE_INITIATOR_HELLO_RECEIVED)
   {
+    /* #handle_initiator_hello_cont() is still outstanding on the PILS
+       request for the hello we are already processing and will use
+       @e transcript_hash_ctx when it runs, so this is the one state in
+       which we must not touch it. */
     GNUNET_break_op (0);
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Already received InitiatorHello: %d %d\n", kx->role, kx->status
@@ -1570,14 +1770,44 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
-  else if ((kx->status > GNUNET_CORE_KX_STATE_INITIATOR_HELLO_RECEIVED) &&
-           (NULL != kx->transcript_hash_ctx))
+  else if (kx->status > GNUNET_CORE_KX_STATE_INITIATOR_HELLO_RECEIVED)
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                "Already received InitiatorHello and sent ResponderHello: %d %d\n",
-                kx->role, kx->status);
-    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-    return;
+    /* The initiator has given up on whatever we still hold and started
+       over.  Only the initiator drives this handshake, so follow it rather
+       than dropping the hello.
+       This used to return, which deadlocks the pair whenever we are in
+       #GNUNET_CORE_KX_STATE_RESPONDER_CONNECTED: an InitiatorHello is not
+       an EncryptedMessage and so does not refresh @e timeout, and nothing
+       else ever leaves that state, so we would reject every retransmit
+       until our own idle timeout fires -- five minutes during which the
+       initiator restarts its exchange every 50s and we report the peer as
+       connected.  In #GNUNET_CORE_KX_STATE_RESPONDER_HELLO_SENT it is a
+       plain retransmit: the initiator resends precisely because it did not
+       get our ResponderHello, and answering the hello it actually sent
+       converges instead of leaving both sides to turn over on unrelated
+       50s timers that need not ever re-phase.
+
+       This is RFC 9147, Section 5.11: "In cases where a server believes it
+       has an existing association [...] and it receives an epoch=0
+       ClientHello, it SHOULD proceed with a new handshake but MUST NOT
+       destroy the existing association until the client has demonstrated
+       reachability [...] by completing a complete handshake including
+       delivering a verifiable Finished message."
+
+       So only the handshake state goes.  An InitiatorHello is not
+       authenticated -- @e finished_I in the InitiatorDone is our Finished
+       -- and must not be able to cost us an association on its own.  What
+       we have keeps its traffic keys (@e association_up stays set, and the
+       record layer keys off that rather than off @e status), its
+       @e heartbeat_task and its @e timeout, and clients keep being told the
+       peer is connected.  #handle_initiator_done() does the swap once, and
+       only once, @e finished_I verifies.  If it never does, the old
+       association dies of its own idle timeout exactly as it would have. */
+    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+                "Peer `%s' restarted the key exchange in state %d, following\n",
+                GNUNET_i2s (&kx->peer),
+                kx->status);
+    reset_handshake (kx);
   }
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Received InitiatorHello: %d %d\n", kx->
               role, kx->status);
@@ -1847,6 +2077,21 @@ handle_responder_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_I)
                       &kx->current_ats);
   kx->current_epoch = 0;
   kx->current_sqn = 0;
+  /* We start sending under this epoch here, so it has to be dated here too.
+     #check_if_ack_or_heartbeat() only sets @e current_epoch_expiration once
+     the responder's Ack arrives; until then it holds whatever the previous
+     association left (zero for a first exchange), and #check_rekey() treats
+     a past expiration as "rekey now".  Anything we send while waiting for
+     the Ack -- the Ack we answer an early heartbeat with, say -- would then
+     burn an epoch the responder has no reason to expect. */
+  kx->current_epoch_expiration =
+    GNUNET_TIME_relative_to_absolute (EPOCH_EXPIRATION);
+  /* Application traffic keys are installed, so from the record layer's
+     point of view the association exists from here: we have to be able to
+     deprotect the responder's Ack, which arrives before the handshake is
+     confirmed.  The client-visible session is created only once it does. */
+  replay_reset_all (kx);
+  kx->association_up = GNUNET_YES;
   // 8. optionally encrypt payload TODO
   derive_per_message_secrets (&kx->current_ats,
                               kx->current_sqn,
@@ -2285,9 +2530,29 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     GNUNET_TIME_relative_to_absolute (EPOCH_EXPIRATION);
   cleanup_handshake_secrets (kx);
   monitor_notify_all (kx);
+  /* @e finished_I has verified.  RFC 9147, Section 5.11: the peer has now
+     "demonstrated reachability [...] by completing a complete handshake
+     including delivering a verifiable Finished message", so this is the
+     point -- and the only point -- at which the old association may be
+     destroyed.  #handle_initiator_hello() deliberately left it running.
+     GSC_SESSIONS_create() puts into @e sessions with
+     #GNUNET_CONTAINER_MULTIHASHMAPOPTION_UNIQUE_ONLY under a
+     GNUNET_assert(), so a leftover session is not merely untidy. */
+  GSC_SESSIONS_end (&kx->peer);
+  if (NULL != kx->heartbeat_task)
+  {
+    GNUNET_SCHEDULER_cancel (kx->heartbeat_task);
+    kx->heartbeat_task = NULL;
+  }
+  /* #send_initiator_done() starts the initiator at epoch 0 and we have to
+     agree: on a kx that had an association before, these still hold the
+     predecessor's values, and none of them was ever reset here. */
+  kx->current_epoch = 0;
+  kx->their_max_epoch = 0;
   kx->current_sqn = 1;
+  replay_reset_all (kx);
+  kx->association_up = GNUNET_YES;
   GSC_SESSIONS_create (&kx->peer, kx, kx->class);
-  GNUNET_assert (NULL == kx->heartbeat_task);
   update_timeout (kx);
   ack_r.header.type = htons (GNUNET_MESSAGE_TYPE_CORE_ACK);
   ack_r.header.size = htons (sizeof ack_r);
@@ -2453,18 +2718,26 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
   // TODO look at handle_encrypted
   //       - statistics
 
-  if ((kx->status != GNUNET_CORE_KX_STATE_RESPONDER_CONNECTED) &&
-      (kx->status != GNUNET_CORE_KX_STATE_INITIATOR_CONNECTED) &&
-      (kx->status != GNUNET_CORE_KX_STATE_INITIATOR_DONE_SENT))
+  /* The record layer answers to @e association_up, not to @e status: a
+     handshake may be in flight over an association that is still live
+     (RFC 9147, Section 5.11), and records of the old epoch have to keep
+     being deprotected while it is.  Conversely a record we have no keys
+     for is simply an invalid record -- RFC 9147, Section 4.5.2: "In
+     general, invalid records SHOULD be silently discarded, thus preserving
+     the association" -- so it must not end a session or restart anything.
+     If we are idle it does tell us the peer believes in an association we
+     do not have, which is worth one exchange. */
+  if (GNUNET_YES != kx->association_up)
   {
-    GSC_SESSIONS_end (&kx->peer);
-    kx->status = GNUNET_CORE_KX_STATE_DOWN;
-    monitor_notify_all (kx);
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Discarding record from `%s': no keys for epoch %" PRIu64 "\n",
+                GNUNET_i2s (&kx->peer),
+                GNUNET_ntohll (m->epoch));
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-    restart_kx (kx);
+    if (GNUNET_CORE_KX_STATE_DOWN == kx->status)
+      restart_kx (kx);
     return;
   }
-  update_timeout (kx);
   epoch = GNUNET_ntohll (m->epoch);
   /**
    * Derive temporarily as we want to discard on
@@ -2484,20 +2757,24 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
      */
     if ((epoch - kx->their_max_epoch) > 2 * MAX_EPOCHS)
     {
+      /* @e epoch is plaintext and not covered by the AEAD tag, so this is
+         reached by a single flipped bit as readily as by a peer that really
+         did skip ahead.  Drop the message like the "too old" case below
+         does; tearing the session down here means one unauthenticated
+         header field costs a full re-handshake. */
       GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                   "Epoch %" PRIu64 " is too new, will not decrypt...\n",
                   epoch);
-      GSC_SESSIONS_end (&kx->peer);
-      kx->status = GNUNET_CORE_KX_STATE_DOWN;
-      monitor_notify_all (kx);
       GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-      restart_kx (kx);
       return;
     }
     for (uint64_t i = kx->their_max_epoch; i < epoch; i++)
     {
       derive_next_ats (&new_ats[i % MAX_EPOCHS],
                        &new_ats[(i + 1) % MAX_EPOCHS]);
+      /* This slot of the ring now holds a different key, so the window
+         that went with the old one no longer means anything. */
+      replay_reset (kx, i + 1);
     }
   }
   else if ((kx->their_max_epoch - epoch) > MAX_EPOCHS)
@@ -2544,6 +2821,24 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
               epoch,
               m_seq,
               m->sequence_number);
+  /* RFC 9147, Section 4.5.1.  Cheap enough to do before deprotection, and
+     doing it first means a flood of replayed records costs no AEAD work.
+     The window itself is only moved once the record verifies, below. */
+  if (GNUNET_OK != replay_check (kx, epoch, m_seq))
+  {
+    GNUNET_STATISTICS_update (GSC_stats,
+                              gettext_noop ("# replayed records discarded"),
+                              1,
+                              GNUNET_NO);
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Discarding replayed record %" PRIu64 "/%" PRIu64
+                " from `%s'\n",
+                epoch,
+                m_seq,
+                GNUNET_i2s (&kx->peer));
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+    return;
+  }
   /* We are the initiator and as we are going to receive,
    * we are using the responder key material */
   derive_per_message_secrets (&new_ats[epoch % MAX_EPOCHS],
@@ -2569,16 +2864,37 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
     );
   if (0 != ret)
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Something went wrong decrypting message\n");
-    GNUNET_break_op (0); // FIXME handle gracefully
+    /* RFC 9147, Section 4.5.2: "invalid records SHOULD be silently
+       discarded, thus preserving the association; however, an error MAY be
+       logged for diagnostic purposes."  Not a protocol violation on the
+       peer's part either -- anything at all can arrive here -- so no
+       GNUNET_break_op(). */
+    GNUNET_STATISTICS_update (GSC_stats,
+                              gettext_noop ("# invalid records discarded"),
+                              1,
+                              GNUNET_NO);
+    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+                "Discarding record %" PRIu64 "/%" PRIu64 " from `%s':"
+                " does not deprotect\n",
+                epoch,
+                m_seq,
+                GNUNET_i2s (&kx->peer));
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
+  /* Deprotected, so the record is authentic and everything derived from it
+     may now be committed: the epoch ring, the anti-replay window (RFC 9147,
+     Section 4.5.1: "The window MUST NOT be updated due to a received record
+     until that record has been deprotected successfully") and @e timeout.
+     @e timeout is the only liveness signal CORE has and is what
+     `gnunet-core -m' reports, so refreshing it any earlier would let
+     anything merely shaped like a record keep a session nominally alive. */
   kx->their_max_epoch = epoch;
   memcpy (&kx->their_ats,
           new_ats,
           MAX_EPOCHS * sizeof (struct GNUNET_ShortHashCode));
+  replay_commit (kx, epoch, m_seq);
+  update_timeout (kx);
 
   if (GNUNET_NO == check_if_ack_or_heartbeat (kx,
                                               buf,
@@ -2819,7 +3135,14 @@ send_initiator_hello (struct GSC_KeyExchangeInfo *kx)
 }
 
 
-static void
+/**
+ * Move to the next epoch if the current one is exhausted.
+ *
+ * @param kx key exchange to check
+ * @return #GNUNET_OK if @a kx may be used to send, #GNUNET_SYSERR if the
+ *         association had to be torn down instead
+ */
+static enum GNUNET_GenericReturnValue
 check_rekey (struct GSC_KeyExchangeInfo *kx)
 {
   struct GNUNET_ShortHashCode new_ats;
@@ -2832,9 +3155,17 @@ check_rekey (struct GSC_KeyExchangeInfo *kx)
                 ", incrementing epoch...\n",
                 kx->current_epoch_expiration.abs_value_us,
                 kx->current_sqn);
-    // Can this trigger? Maybe if we receive a lot of
-    // heartbeats?
-    GNUNET_assert (UINT64_MAX > kx->current_epoch);
+    if (UINT64_MAX == kx->current_epoch)
+    {
+      /* RFC 9147, Section 6.1: "Implementations MUST NOT allow the epoch to
+         wrap, but instead MUST establish a new association, terminating the
+         old association".  This used to be a GNUNET_assert(). */
+      GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                  "Epoch exhausted for `%s', starting a new association\n",
+                  GNUNET_i2s (&kx->peer));
+      restart_kx (kx);
+      return GNUNET_SYSERR;
+    }
     kx->current_epoch++;
     kx->current_epoch_expiration =
       GNUNET_TIME_relative_to_absolute (EPOCH_EXPIRATION);
@@ -2845,6 +3176,7 @@ check_rekey (struct GSC_KeyExchangeInfo *kx)
             &new_ats,
             sizeof new_ats);
   }
+  return GNUNET_OK;
 }
 
 
@@ -2870,7 +3202,16 @@ GSC_KX_encrypt_and_transmit (struct GSC_KeyExchangeInfo *kx,
 
   encrypted_msg = NULL;
 
-  check_rekey (kx);
+  if (GNUNET_YES != kx->association_up)
+  {
+    /* No application traffic keys installed -- there is nothing to protect
+       this with.  Callers reach this through a session, which only exists
+       while the association does, so this is a should-not-happen. */
+    GNUNET_break (0);
+    return;
+  }
+  if (GNUNET_OK != check_rekey (kx))
+    return;     /* association was torn down, @e current_ats is gone */
   sqn = kx->current_sqn;
   epoch = kx->current_epoch;
   /* We are the sender and as we are going to send,
