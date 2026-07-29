@@ -51,12 +51,18 @@
 #define DEBUG_KX 0
 
 /**
- * Number of times we try to resend a handshake flight.  With the
- * exponential backoff of RFC 9147, Section 5.8 this covers
- * 1 + 2 + 4 + 8 + 16 + 32 = 63s before we give up on the flight and start
- * a fresh exchange.
+ * Number of times we retransmit a handshake flight before giving up on it
+ * and starting a fresh exchange.  With the exponential backoff of RFC 9147,
+ * Section 5.8, the retransmissions go out 1, 3, 7, 15 and 31 seconds into
+ * the flight; the flight is then abandoned one further interval after the
+ * last of them, at 63s.
+ *
+ * Note that the give-up is observed by the *next* firing of @e resend_task,
+ * which #schedule_resend() has already armed with the doubled delay -- so
+ * the flight always outlasts its last retransmission by one interval, and
+ * raising this by one costs far more than the interval it adds.
  */
-#define RESEND_MAX_TRIES 6
+#define RESEND_MAX_TRIES 5
 
 /**
  * libsodium has very long symbol names
