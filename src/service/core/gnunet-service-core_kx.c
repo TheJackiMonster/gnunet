@@ -51,9 +51,12 @@
 #define DEBUG_KX 0
 
 /**
- * Number of times we try to resend a handshake flight.
+ * Number of times we try to resend a handshake flight.  With the
+ * exponential backoff of RFC 9147, Section 5.8 this covers
+ * 1 + 2 + 4 + 8 + 16 + 32 = 63s before we give up on the flight and start
+ * a fresh exchange.
  */
-#define RESEND_MAX_TRIES 4
+#define RESEND_MAX_TRIES 6
 
 /**
  * libsodium has very long symbol names
@@ -70,8 +73,19 @@
  */
 #define AEAD_TAG_BYTES crypto_aead_xchacha20poly1305_ietf_ABYTES
 
+/**
+ * Initial handshake retransmission timer.  RFC 9147, Section 5.8:
+ * "implementations SHOULD use an initial timer value of 1000 ms and double
+ * the value at each retransmission, up to no less than 60 seconds."
+ */
 #define RESEND_TIMEOUT \
-        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 10)
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 1)
+
+/**
+ * Ceiling for the handshake retransmission timer (RFC 9147, Section 5.8).
+ */
+#define RESEND_TIMEOUT_MAX \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 60)
 
 /**
  * Size of the per-epoch anti-replay window, in records.  RFC 9147,
@@ -362,6 +376,13 @@ struct GSC_KeyExchangeInfo
    * Task for resending messages during handshake.
    */
   struct GNUNET_SCHEDULER_Task *resend_task;
+
+  /**
+   * How long to wait before the next retransmission of the handshake
+   * message in @e resend_env.  Doubles with every retransmission, capped
+   * at #RESEND_TIMEOUT_MAX.  See RFC 9147, Section 5.8.
+   */
+  struct GNUNET_TIME_Relative resend_delay;
 
   /**
    * Resend tries left
@@ -760,6 +781,47 @@ deliver_message (void *cls, const struct GNUNET_MessageHeader *m)
                                sizeof(struct GNUNET_MessageHeader),
                                GNUNET_CORE_OPTION_SEND_HDR_INBOUND);
   return GNUNET_OK;
+}
+
+
+/**
+ * Arm @e resend_task for the next retransmission of the flight in
+ * @e resend_env and back the timer off for the one after that.
+ *
+ * RFC 9147, Section 5.8: "implementations SHOULD use an initial timer
+ * value of 1000 ms and double the value at each retransmission, up to no
+ * less than 60 seconds."
+ *
+ * @param kx key exchange whose flight to schedule
+ * @param cb task to run when the timer fires
+ */
+static void
+schedule_resend (struct GSC_KeyExchangeInfo *kx,
+                 GNUNET_SCHEDULER_TaskCallback cb)
+{
+  GNUNET_assert (NULL == kx->resend_task);
+  kx->resend_task = GNUNET_SCHEDULER_add_delayed (kx->resend_delay, cb, kx);
+  kx->resend_delay =
+    GNUNET_TIME_relative_min (RESEND_TIMEOUT_MAX,
+                              GNUNET_TIME_relative_multiply (kx->resend_delay,
+                                                             2));
+}
+
+
+/**
+ * Start a handshake flight: @a kx will retransmit it #RESEND_MAX_TRIES
+ * times, starting after #RESEND_TIMEOUT and backing off from there.
+ *
+ * @param kx key exchange whose flight to start
+ * @param cb task to run when the timer fires
+ */
+static void
+start_resend (struct GSC_KeyExchangeInfo *kx,
+              GNUNET_SCHEDULER_TaskCallback cb)
+{
+  kx->resend_tries_left = RESEND_MAX_TRIES;
+  kx->resend_delay = RESEND_TIMEOUT;
+  schedule_resend (kx, cb);
 }
 
 
@@ -1363,9 +1425,7 @@ resend_responder_hello (void *cls)
               "Resending responder hello. Retries left: %u\n",
               kx->resend_tries_left);
   GNUNET_MQ_send_copy (kx->mq, kx->resend_env);
-  kx->resend_task = GNUNET_SCHEDULER_add_delayed (RESEND_TIMEOUT,
-                                                  &resend_responder_hello,
-                                                  kx);
+  schedule_resend (kx, &resend_responder_hello);
 }
 
 
@@ -1579,13 +1639,9 @@ send_responder_hello (struct GSC_KeyExchangeInfo *kx)
 
   GNUNET_MQ_send_copy (kx->mq, env);
   kx->resend_env = env;
-  kx->resend_tries_left = RESEND_MAX_TRIES;
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Sent ResponderHello: %d %d\n", kx->role,
               kx->status);
-
-  kx->resend_task = GNUNET_SCHEDULER_add_delayed (RESEND_TIMEOUT,
-                                                  &resend_responder_hello,
-                                                  kx);
+  start_resend (kx, &resend_responder_hello);
   kx->status = GNUNET_CORE_KX_STATE_RESPONDER_HELLO_SENT;
   monitor_notify_all (kx);
   GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
@@ -1918,9 +1974,7 @@ resend_initiator_done (void *cls)
               "Resending initiator done. Retries left: %u\n",
               kx->resend_tries_left);
   GNUNET_MQ_send_copy (kx->mq, kx->resend_env);
-  kx->resend_task = GNUNET_SCHEDULER_add_delayed (RESEND_TIMEOUT,
-                                                  &resend_initiator_done,
-                                                  kx);
+  schedule_resend (kx, &resend_initiator_done);
 }
 
 
@@ -2117,10 +2171,7 @@ handle_responder_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_I)
 
 
   kx->resend_env = env;
-  kx->resend_tries_left = RESEND_MAX_TRIES;
-  kx->resend_task = GNUNET_SCHEDULER_add_delayed (RESEND_TIMEOUT,
-                                                  &resend_initiator_done,
-                                                  kx);
+  start_resend (kx, &resend_initiator_done);
   kx->status = GNUNET_CORE_KX_STATE_INITIATOR_DONE_SENT;
   monitor_notify_all (kx);
   GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
@@ -2985,7 +3036,7 @@ resend_initiator_hello (void *cls)
        generated by #send_initiator_hello(), and only #restart_kx() ever
        generates a new one.  Retrying the same message forever therefore
        never recovers from a responder that has dropped the exchange -- it
-       just keeps a 10s retransmit running against a peer that is not
+       just keeps a retransmit timer running against a peer that is not
        answering.  Give up like #resend_responder_hello() and
        #resend_initiator_done() do and start a fresh exchange. */
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
@@ -2995,14 +3046,11 @@ resend_initiator_hello (void *cls)
     return;
   }
   kx->resend_tries_left--;
-  // FIXME (Exponential) backoff?
   GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
               "Resending InitiatorHello. Retries left: %u\n",
               kx->resend_tries_left);
   GNUNET_MQ_send_copy (kx->mq, kx->resend_env);
-  kx->resend_task = GNUNET_SCHEDULER_add_delayed (RESEND_TIMEOUT,
-                                                  &resend_initiator_hello,
-                                                  kx);
+  schedule_resend (kx, &resend_initiator_hello);
 }
 
 
@@ -3128,10 +3176,7 @@ send_initiator_hello (struct GSC_KeyExchangeInfo *kx)
   monitor_notify_all (kx);
   GNUNET_MQ_send_copy (kx->mq, env);
   kx->resend_env = env;
-  kx->resend_tries_left = RESEND_MAX_TRIES;
-  kx->resend_task = GNUNET_SCHEDULER_add_delayed (RESEND_TIMEOUT,
-                                                  &resend_initiator_hello,
-                                                  kx);
+  start_resend (kx, &resend_initiator_hello);
 }
 
 
