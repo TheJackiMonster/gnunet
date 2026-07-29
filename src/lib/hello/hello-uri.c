@@ -465,7 +465,7 @@ GNUNET_HELLO_parser_from_msg (const struct GNUNET_MessageHeader *msg,
       return p;
     }
   default:
-    GNUNET_break (0);
+    GNUNET_break_op (0);
     return NULL;
   }
 }
@@ -641,7 +641,7 @@ GNUNET_HELLO_get_expiration_time_from_msg (const struct
     if (ntohs (msg->size) <=
         sizeof (struct HelloUriMessage) + sizeof (struct BlockHeader))
     {
-      GNUNET_break (0);
+      GNUNET_break_op (0);
       return GNUNET_TIME_UNIT_ZERO_ABS;
     }
 
@@ -654,7 +654,7 @@ GNUNET_HELLO_get_expiration_time_from_msg (const struct
       = (const struct DhtHelloMessage *) msg;
     if (ntohs (msg->size) < sizeof (struct DhtHelloMessage))
     {
-      GNUNET_break (0);
+      GNUNET_break_op (0);
       return GNUNET_TIME_UNIT_ZERO_ABS;
     }
 
@@ -662,7 +662,7 @@ GNUNET_HELLO_get_expiration_time_from_msg (const struct
     return et;
   }
   else
-    GNUNET_break (0);
+    GNUNET_break_op (0);
   return GNUNET_TIME_UNIT_ZERO_ABS;
 }
 
@@ -835,7 +835,7 @@ GNUNET_HELLO_parser_from_url (const char *url)
     ret = verify_hello (p,
                         et,
                         &p->sig);
-    GNUNET_break (GNUNET_SYSERR != ret);
+    GNUNET_break_op (GNUNET_SYSERR != ret);
     if (GNUNET_OK != ret)
     {
       GNUNET_HELLO_parser_free (p);
@@ -878,7 +878,7 @@ GNUNET_HELLO_parser_to_url (const struct GNUNET_HELLO_Parser *parser)
                   "://");
     if (NULL == eou)
     {
-      GNUNET_break (0);
+      GNUNET_break_op (0);
       GNUNET_free (result);
       return NULL;
     }
@@ -955,7 +955,7 @@ GNUNET_HELLO_parser_to_env (const struct GNUNET_HELLO_Parser *parser)
 
   if (parser->a_length > UINT16_MAX)
   {
-    GNUNET_break (0);
+    GNUNET_break_op (0);
     return NULL;
   }
   blen = 0;
@@ -1056,7 +1056,7 @@ GNUNET_HELLO_dht_msg_to_block (const struct GNUNET_MessageHeader *hello,
 
   if (GNUNET_MESSAGE_TYPE_DHT_P2P_HELLO != ntohs (hello->type))
   {
-    GNUNET_break (0);
+    GNUNET_break_op (0);
     return GNUNET_SYSERR;
   }
   if (len < sizeof (*msg))
@@ -1152,7 +1152,7 @@ GNUNET_HELLO_build_url (const struct GNUNET_HELLO_Builder *builder,
                   "://");
     if (NULL == eou)
     {
-      GNUNET_break (0);
+      GNUNET_break_op (0);
       GNUNET_free (*result);
       return GNUNET_SYSERR;
     }
@@ -1198,7 +1198,7 @@ GNUNET_HELLO_builder_to_env (
 
   if (builder->a_length > UINT16_MAX)
   {
-    GNUNET_break (0);
+    GNUNET_break_op (0);
     return NULL;
   }
   blen = GNUNET_HELLO_get_builder_to_block_size (builder);
