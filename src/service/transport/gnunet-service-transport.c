@@ -12350,8 +12350,22 @@ handle_del_queue_message (void *cls,
     GNUNET_SERVICE_client_continue (tc->client);
     return;
   }
-  GNUNET_break (0);
-  GNUNET_SERVICE_client_drop (tc->client);
+  /* Not finding the queue is a race, not a protocol violation: we may have
+     freed it ourselves already, or the communicator may be tearing down a
+     queue we never fully learned about.  Do NOT drop the client over it --
+     that runs #client_disconnect_cb(), which frees *every* queue this
+     communicator owns, so one stale QUEUE_TEARDOWN would disconnect us from
+     every peer it serves at once.  Compare #handle_send_message_ack(), which
+     tolerates the same lookup miss. */
+  GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+              "QUEUE_TEARDOWN for unknown queue QID %u to peer %s ignored\n",
+              ntohl (dqm->qid),
+              GNUNET_i2s (&dqm->receiver));
+  GNUNET_STATISTICS_update (GST_stats,
+                            "# QUEUE_TEARDOWN dropped: queue unknown",
+                            1,
+                            GNUNET_NO);
+  GNUNET_SERVICE_client_continue (tc->client);
 }
 
 
