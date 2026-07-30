@@ -3550,6 +3550,38 @@ free_burst_cls (struct GNUNET_StartBurstCls *sb_cls);
 
 
 /**
+ * Return one unit of send window credit for @a pid to @a tc.
+ *
+ * #GNUNET_MESSAGE_TYPE_TRANSPORT_SEND_OK is the *only* way a CORE client
+ * ever learns that it may hand us another message for a peer: the client
+ * side (#SEND_WINDOW_SIZE in transport_api_core.c) decrements a per-peer
+ * window on every send and only #handle_send_ok() ever raises it again.
+ * So every SEND we accept has to be answered exactly once, whatever became
+ * of the message -- it is a window, not a delivery confirmation ("in either
+ * case, it is now OK for this client to send us another message for the
+ * given peer", see `struct SendOkMessage').  Swallow one and the client
+ * loses that slot for good; swallow #SEND_WINDOW_SIZE of them and it can
+ * never send to that peer again, with nothing to tell it why.
+ *
+ * @param tc client to credit, may be NULL (message was not from a client)
+ * @param pid peer the credit is for
+ */
+static void
+send_ok_to_client (struct TransportClient *tc,
+                   const struct GNUNET_PeerIdentity *pid)
+{
+  struct GNUNET_MQ_Envelope *env;
+  struct SendOkMessage *so_msg;
+
+  if (NULL == tc)
+    return;
+  env = GNUNET_MQ_msg (so_msg, GNUNET_MESSAGE_TYPE_TRANSPORT_SEND_OK);
+  so_msg->peer = *pid;
+  GNUNET_MQ_send (tc->mq, env);
+}
+
+
+/**
  * Free virtual link.
  *
  * @param vl link data to free
@@ -3599,7 +3631,16 @@ free_virtual_link (struct VirtualLink *vl)
     vl->reassembly_timeout_task = NULL;
   }
   while (NULL != (pm = vl->pending_msg_head))
+  {
+    /* These never got transmitted, so #completed_pending_message() will not
+       run for them and nobody else answers their SEND either.  Return the
+       window credit anyway: CORE keeps its `struct Neighbour' -- and thus
+       the window -- until it sees our DISCONNECT, and #handle_client_send()
+       deliberately tolerates a SEND for a link that is already gone, so a
+       client can easily still be sending while we free this. */
+    send_ok_to_client (pm->client, &vl->target);
     free_pending_message (pm);
+  }
   GNUNET_assert (GNUNET_YES ==
                  GNUNET_CONTAINER_multipeermap_remove (links, &vl->target, vl));
   if (NULL != vl->visibility_task)
@@ -4717,16 +4758,11 @@ client_send_response (struct PendingMessage *pm)
               "client send response\n");
   if (NULL != tc)
   {
-    struct GNUNET_MQ_Envelope *env;
-    struct SendOkMessage *so_msg;
-
-    env = GNUNET_MQ_msg (so_msg, GNUNET_MESSAGE_TYPE_TRANSPORT_SEND_OK);
-    so_msg->peer = vl->target;
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Confirming transmission of <%" PRIu64 "> to %s\n",
                 pm->logging_uuid,
                 GNUNET_i2s (&vl->target));
-    GNUNET_MQ_send (tc->mq, env);
+    send_ok_to_client (tc, &vl->target);
   }
   free_pending_message (pm);
 }
@@ -6026,6 +6062,17 @@ handle_client_send (void *cls, const struct OutboundMessage *obm)
        Might have gone down asynchronously, so this is NOT
        a protocol violation by CORE. Still count the event,
        as this should be rare. */
+    /* Precisely because this is not a protocol violation we leave the
+       client's `struct Neighbour' -- and its send window -- in place, so we
+       owe it the SEND_OK for the message we are dropping here.  Without it
+       the window shrinks by one every time this happens and never grows
+       back; after #SEND_WINDOW_SIZE such drops #mq_send_impl() parks every
+       further message for this peer forever ("Flow control delays
+       transmission to CORE until we see SEND_OK") and CORE goes mute
+       towards a peer it still believes it is connected to -- while
+       continuing to receive from it, so its own idle timeout is what
+       eventually reports the peer down. */
+    send_ok_to_client (tc, &obm->peer);
     GNUNET_SERVICE_client_continue (tc->client);
     GNUNET_STATISTICS_update (GST_stats,
                               "# messages dropped (neighbour unknown)",
