@@ -107,6 +107,19 @@ struct GNUNET_PILS_Handle
   /* The hash from the last set of addresses fed to PILS. */
   struct GNUNET_HashCode hash;
 
+  /* The peer's master key, as loaded from [PEER]/PRIVATE_KEY.  Only
+     valid if @e have_ikm is true. */
+  unsigned char initial_key_material[256 / 8];
+
+  /* The private key of the current peer identity, derived from
+     @e initial_key_material and @e hash.  NULL if local key access was
+     not enabled, or if no peer identity is known yet. */
+  struct GNUNET_CRYPTO_EddsaPrivateKey *private_key;
+
+  /* Did we load @e initial_key_material (i.e. was
+     #GNUNET_PILS_enable_private_key() called successfully)? */
+  bool have_ikm;
+
   /**
    * DLL
    */
@@ -218,6 +231,56 @@ check_peer_id (void *cls, const struct PeerIdUpdateMessage *msg)
 
 
 /**
+ * Re-derive the private key of the current peer identity of @a h.
+ *
+ * Does nothing unless local key access was enabled with
+ * #GNUNET_PILS_enable_private_key().  Must be called after @e peer_id
+ * and @e hash were updated, and before the application's
+ * #GNUNET_PILS_PidChangeCallback runs, so that a caller which sees an
+ * identity always sees the matching private key.
+ *
+ * If the derived key does not belong to the peer identity the service
+ * announced, our [PEER]/PRIVATE_KEY does not match the one the service
+ * uses.  Signing with it would produce signatures nobody can verify, so
+ * the key is discarded and callers fall back to asking the service.
+ *
+ * @param h handle to update
+ */
+static void
+derive_private_key (struct GNUNET_PILS_Handle *h)
+{
+  struct GNUNET_PeerIdentity pid;
+
+  if (! h->have_ikm)
+    return;
+  if (NULL == h->private_key)
+    h->private_key = GNUNET_new (struct GNUNET_CRYPTO_EddsaPrivateKey);
+  GNUNET_PILS_derive_pid (sizeof (h->initial_key_material),
+                          h->initial_key_material,
+                          &h->hash,
+                          h->private_key);
+  GNUNET_CRYPTO_eddsa_key_get_public (h->private_key,
+                                      &pid.public_key);
+  if (0 != GNUNET_memcmp (&pid,
+                          h->peer_id))
+  {
+    LOG (GNUNET_ERROR_TYPE_ERROR,
+         "Locally derived peer identity %s does not match %s announced by the service; check [PEER]/PRIVATE_KEY\n",
+         GNUNET_i2s (&pid),
+         GNUNET_i2s (h->peer_id));
+    GNUNET_CRYPTO_zero_keys (h->private_key,
+                             sizeof (*h->private_key));
+    GNUNET_free (h->private_key);
+    h->private_key = NULL;
+    return;
+  }
+  LOG (GNUNET_ERROR_TYPE_DEBUG,
+       "Derived private key for peer identity %s\n",
+       GNUNET_i2s (h->peer_id));
+}
+
+
+/**
  * Handles peer ids sent from the service.
  *
  * @param cls closure - Handle to the PILS service
@@ -249,6 +312,7 @@ handle_peer_id (void *cls, const struct PeerIdUpdateMessage *pid_msg)
           sizeof (struct GNUNET_PeerIdentity));
   GNUNET_CRYPTO_hash (h->peer_id, sizeof (struct GNUNET_PeerIdentity),
                       &h->peer_hash);
+  derive_private_key (h);
 
   if (NULL != h->pid_change_cb)
   {
@@ -510,6 +574,14 @@ GNUNET_PILS_disconnect (struct GNUNET_PILS_Handle *handle)
   }
   if (handle->peer_id)
     GNUNET_free (handle->peer_id);
+  if (NULL != handle->private_key)
+  {
+    GNUNET_CRYPTO_zero_keys (handle->private_key,
+                             sizeof (*handle->private_key));
+    GNUNET_free (handle->private_key);
+  }
+  GNUNET_CRYPTO_zero_keys (handle->initial_key_material,
+                           sizeof (handle->initial_key_material));
   GNUNET_free (handle);
 }
 
@@ -741,6 +813,62 @@ GNUNET_PILS_get_identity_hash (const struct GNUNET_PILS_Handle *handle)
     return NULL;
 
   return &handle->peer_hash;
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_PILS_enable_private_key (struct GNUNET_PILS_Handle *handle)
+{
+  char *keyfile;
+  struct GNUNET_CRYPTO_EddsaPrivateKey key;
+
+  GNUNET_assert (handle);
+  if (handle->have_ikm)
+    return GNUNET_OK; /* already enabled */
+  if (GNUNET_OK !=
+      GNUNET_CONFIGURATION_get_value_filename (handle->cfg,
+                                               "PEER",
+                                               "PRIVATE_KEY",
+                                               &keyfile))
+  {
+    GNUNET_log_config_missing (GNUNET_ERROR_TYPE_ERROR,
+                               "PEER",
+                               "PRIVATE_KEY");
+    return GNUNET_SYSERR;
+  }
+  if (GNUNET_SYSERR ==
+      GNUNET_CRYPTO_eddsa_key_from_file (keyfile,
+                                         GNUNET_YES,
+                                         &key))
+  {
+    LOG (GNUNET_ERROR_TYPE_ERROR,
+         "Failed to load the peer's private key from `%s'\n",
+         keyfile);
+    GNUNET_free (keyfile);
+    return GNUNET_SYSERR;
+  }
+  GNUNET_free (keyfile);
+  GNUNET_assert (sizeof (handle->initial_key_material) == sizeof (key.d));
+  memcpy (handle->initial_key_material,
+          key.d,
+          sizeof (handle->initial_key_material));
+  GNUNET_CRYPTO_zero_keys (&key,
+                           sizeof (key));
+  handle->have_ikm = true;
+  /* If the service already told us our identity, catch up now so that
+     callers do not have to wait for the next PID change. */
+  if (NULL != handle->peer_id)
+    derive_private_key (handle);
+  return GNUNET_OK;
+}
+
+
+const struct GNUNET_CRYPTO_EddsaPrivateKey*
+GNUNET_PILS_get_private_key (const struct GNUNET_PILS_Handle *handle)
+{
+  GNUNET_assert (handle);
+
+  return handle->private_key;
 }
 
 

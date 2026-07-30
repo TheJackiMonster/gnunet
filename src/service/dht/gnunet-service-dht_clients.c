@@ -519,6 +519,21 @@ handle_dht_local_put (void *cls,
        (unsigned long) (size - sizeof(struct GNUNET_DHT_ClientPutMessage)),
        GNUNET_h2s (&dht_msg->key),
        (unsigned int) bd.type);
+  if (NULL == GNUNET_PILS_get_identity (GDS_pils))
+  {
+    /* Without our own identity we can neither decide whether to store
+       this block nor route it: GDS_am_closest_peer(),
+       GDS_DATACACHE_handle_put() and GDS_NEIGHBOURS_handle_put() all
+       require it.  Should not happen -- the service stays suspended
+       until PILS answers -- but drop the request rather than abort. */
+    GNUNET_break (0);
+    GNUNET_STATISTICS_update (GDS_stats,
+                              "# PUT requests dropped (no identity yet)",
+                              1,
+                              GNUNET_NO);
+    GNUNET_SERVICE_client_continue (ch->client);
+    return;
+  }
 #if SANITY_CHECKS > 0
   if (GNUNET_OK !=
       GNUNET_BLOCK_check_block (GDS_block_context,
@@ -637,6 +652,19 @@ handle_dht_local_get (void *cls,
   LOG_TRAFFIC (GNUNET_ERROR_TYPE_DEBUG,
                "CLIENT-GET %s\n",
                GNUNET_h2s_full (&get->key));
+  if (NULL == GNUNET_PILS_get_identity (GDS_pils))
+  {
+    /* GDS_NEIGHBOURS_handle_get() requires our identity.  Should not
+       happen -- the service stays suspended until PILS answers -- but
+       drop the request rather than abort. */
+    GNUNET_break (0);
+    GNUNET_STATISTICS_update (GDS_stats,
+                              "# GET requests dropped (no identity yet)",
+                              1,
+                              GNUNET_NO);
+    GNUNET_SERVICE_client_continue (ch->client);
+    return;
+  }
 
   cqr = GNUNET_malloc (sizeof(struct ClientQueryRecord) + xquery_size);
   cqr->key = get->key;

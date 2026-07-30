@@ -295,6 +295,44 @@ const struct GNUNET_HashCode*
 GNUNET_PILS_get_identity_hash (const struct GNUNET_PILS_Handle *handle);
 
 /**
+ * Enable local access to the private key of the current peer identity.
+ *
+ * Loads the peer's master key from `[PEER]/PRIVATE_KEY` (the same file
+ * the PILS service itself uses) and derives the private key belonging to
+ * the current peer identity from it, re-deriving it whenever the peer
+ * identity changes.  This lets a caller sign directly with
+ * #GNUNET_CRYPTO_eddsa_sign() instead of round-tripping through the
+ * service with #GNUNET_PILS_sign_by_peer_identity(), which is what you
+ * want when the signature is needed in the middle of a synchronous
+ * operation.
+ *
+ * Only call this from components that may hold the peer's private key.
+ *
+ * @param handle handle to the pils service
+ * @return #GNUNET_OK on success, #GNUNET_SYSERR if the key could not be
+ *         loaded (the handle stays usable, just without local key access)
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_PILS_enable_private_key (struct GNUNET_PILS_Handle *handle);
+
+/**
+ * Return the private key of the current peer identity.
+ *
+ * Requires a preceding successful call to
+ * #GNUNET_PILS_enable_private_key().  The returned key belongs to the
+ * identity #GNUNET_PILS_get_identity() reports and stays valid until the
+ * peer identity changes, so do not cache it across
+ * #GNUNET_PILS_PidChangeCallback invocations.
+ *
+ * @param handle handle to the pils service
+ * @return the private key, or NULL if local key access was not enabled,
+ *         no peer identity is known yet, or the loaded key does not match
+ *         the identity announced by the service
+ */
+const struct GNUNET_CRYPTO_EddsaPrivateKey*
+GNUNET_PILS_get_private_key (const struct GNUNET_PILS_Handle *handle);
+
+/**
  * Create a key ring handle to use the current
  * peer identity key.
  *
