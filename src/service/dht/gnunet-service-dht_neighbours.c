@@ -1402,7 +1402,7 @@ GDS_NEIGHBOURS_handle_put (const struct GNUNET_DATACACHE_Block *bd,
 
     ppm = (struct PeerPutMessage *) buf;
     GDS_helper_make_put_message (ppm, msize,
-                                 NULL,
+                                 GNUNET_PILS_get_private_key (GDS_pils),
                                  &target->id,
                                  &target->phash,
                                  bf,
@@ -1864,7 +1864,7 @@ GDS_NEIGHBOURS_handle_reply (struct PeerInfo *pi,
          so this is crucial to avoid sending garbage. */
       GDS_helper_sign_path (bd->data,
                             bd->data_size,
-                            NULL,
+                            GNUNET_PILS_get_private_key (GDS_pils),
                             bd->expiration_time,
                             pred,
                             &pi->id,

@@ -531,6 +531,15 @@ run (void *cls,
   GNUNET_SERVICE_suspend (service);
   GDS_pils = GNUNET_PILS_connect (GDS_cfg, pid_change_cb, NULL);
   GNUNET_assert (NULL != GDS_pils);
+  /* Sign path elements ourselves instead of asking the PILS service:
+     the signature is needed in the middle of building a message, and
+     the asynchronous round-trip forces every caller to keep the
+     half-built message alive across the callback. */
+  if (GNUNET_OK !=
+      GNUNET_PILS_enable_private_key (GDS_pils))
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                _ (
+                  "Failed to load our private key, falling back to signing via the PILS service\n"));
 
   GDS_block_context = GNUNET_BLOCK_context_create (GDS_cfg);
   GDS_stats = GNUNET_STATISTICS_create ("dht",
