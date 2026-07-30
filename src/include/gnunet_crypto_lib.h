@@ -3057,6 +3057,28 @@ GNUNET_CRYPTO_eddsa_verify_ (
 
 /**
  * @ingroup crypto
+ * @brief Verify an EdDSA signature over an arbitrary message.
+ *
+ * The counterpart to #GNUNET_CRYPTO_eddsa_sign_raw().  Unlike
+ * #GNUNET_CRYPTO_eddsa_verify(), the signed data carries no purpose
+ * header, so this is what to use for messages whose layout is fixed
+ * by an external specification.
+ *
+ * @param data the signed message
+ * @param size number of bytes in @a data
+ * @param sig signature that is being validated
+ * @param pub public key of the signer
+ * @return #GNUNET_OK if the signature is valid
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_CRYPTO_eddsa_verify_raw (
+  const void *data,
+  size_t size,
+  const struct GNUNET_CRYPTO_EddsaSignature *sig,
+  const struct GNUNET_CRYPTO_EddsaPublicKey *pub);
+
+/**
+ * @ingroup crypto
  * @brief Verify ECDSA signature.
  *
  * The @a validate data is the beginning of the data of which the signature is

@@ -101,6 +101,112 @@ testSignVerify (void)
 
 
 static int
+testSignVerifyRaw (void)
+{
+  struct GNUNET_CRYPTO_EddsaSignature sig;
+  struct GNUNET_CRYPTO_EddsaPublicKey pkey;
+  struct GNUNET_CRYPTO_EddsaPrivateKey okey;
+  struct GNUNET_CRYPTO_EddsaPublicKey opub;
+  unsigned char msg[42];
+
+  GNUNET_CRYPTO_eddsa_key_get_public (&key,
+                                      &pkey);
+  memset (msg,
+          0x5A,
+          sizeof (msg));
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_eddsa_sign_raw (&key,
+                                    msg,
+                                    sizeof (msg),
+                                    &sig))
+  {
+    fprintf (stderr,
+             "GNUNET_CRYPTO_eddsa_sign_raw failed!\n");
+    return GNUNET_SYSERR;
+  }
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_eddsa_verify_raw (msg,
+                                      sizeof (msg),
+                                      &sig,
+                                      &pkey))
+  {
+    fprintf (stderr,
+             "GNUNET_CRYPTO_eddsa_verify_raw failed!\n");
+    return GNUNET_SYSERR;
+  }
+  /* a modified message must not verify */
+  msg[0] ^= 0x01;
+  if (GNUNET_SYSERR !=
+      GNUNET_CRYPTO_eddsa_verify_raw (msg,
+                                      sizeof (msg),
+                                      &sig,
+                                      &pkey))
+  {
+    fprintf (stderr,
+             "GNUNET_CRYPTO_eddsa_verify_raw failed to fail!\n");
+    return GNUNET_SYSERR;
+  }
+  msg[0] ^= 0x01;
+  /* a truncated message must not verify */
+  if (GNUNET_SYSERR !=
+      GNUNET_CRYPTO_eddsa_verify_raw (msg,
+                                      sizeof (msg) - 1,
+                                      &sig,
+                                      &pkey))
+  {
+    fprintf (stderr,
+             "GNUNET_CRYPTO_eddsa_verify_raw failed to fail!\n");
+    return GNUNET_SYSERR;
+  }
+  /* another key must not verify */
+  GNUNET_CRYPTO_eddsa_key_create (&okey);
+  GNUNET_CRYPTO_eddsa_key_get_public (&okey,
+                                      &opub);
+  if (GNUNET_SYSERR !=
+      GNUNET_CRYPTO_eddsa_verify_raw (msg,
+                                      sizeof (msg),
+                                      &sig,
+                                      &opub))
+  {
+    fprintf (stderr,
+             "GNUNET_CRYPTO_eddsa_verify_raw failed to fail!\n");
+    return GNUNET_SYSERR;
+  }
+  /* RFC 8032 requires verifiers to reject S >= L */
+  {
+    static const unsigned char L[32] = {
+      0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58,
+      0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10
+    };
+    struct GNUNET_CRYPTO_EddsaSignature mauled = sig;
+    unsigned char *s = ((unsigned char *) &mauled) + 32;
+    unsigned int carry = 0;
+
+    for (unsigned int i = 0; i < sizeof (L); i++)
+    {
+      unsigned int v = s[i] + L[i] + carry;
+
+      s[i] = (unsigned char) (v & 0xff);
+      carry = v >> 8;
+    }
+    if (GNUNET_SYSERR !=
+        GNUNET_CRYPTO_eddsa_verify_raw (msg,
+                                        sizeof (msg),
+                                        &mauled,
+                                        &pkey))
+    {
+      fprintf (stderr,
+               "GNUNET_CRYPTO_eddsa_verify_raw accepted non-canonical S!\n");
+      return GNUNET_SYSERR;
+    }
+  }
+  return GNUNET_OK;
+}
+
+
+static int
 testDeriveSignVerify (void)
 {
   struct GNUNET_CRYPTO_EddsaSignature sig;
@@ -290,6 +396,8 @@ main (int argc, char *argv[])
     failure_count++;
 #endif
   if (GNUNET_OK != testSignVerify ())
+    failure_count++;
+  if (GNUNET_OK != testSignVerifyRaw ())
     failure_count++;
   if (GNUNET_OK != testCreateFromFile ())
     failure_count++;

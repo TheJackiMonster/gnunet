@@ -750,6 +750,25 @@ GNUNET_CRYPTO_eddsa_verify_ (
 
 
 enum GNUNET_GenericReturnValue
+GNUNET_CRYPTO_eddsa_verify_raw (
+  const void *data,
+  size_t size,
+  const struct GNUNET_CRYPTO_EddsaSignature *sig,
+  const struct GNUNET_CRYPTO_EddsaPublicKey *pub)
+{
+  int res;
+
+  BENCHMARK_START (eddsa_verify);
+  res = crypto_sign_verify_detached ((const unsigned char *) sig,
+                                     (const unsigned char *) data,
+                                     size,
+                                     pub->q_y);
+  BENCHMARK_END (eddsa_verify);
+  return (res == 0) ? GNUNET_OK : GNUNET_SYSERR;
+}
+
+
+enum GNUNET_GenericReturnValue
 GNUNET_CRYPTO_ecc_ecdh (const struct GNUNET_CRYPTO_EcdhePrivateKey *priv,
                         const struct GNUNET_CRYPTO_EcdhePublicKey *pub,
                         struct GNUNET_HashCode *key_material)
