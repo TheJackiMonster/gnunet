@@ -11416,9 +11416,32 @@ demultiplex_with_cmc (struct CommunicatorMessageContext *cmc)
   ret = GNUNET_MQ_handle_message (handlers, msg);
   if (GNUNET_SYSERR == ret)
   {
-    GNUNET_break (0);
-    GNUNET_SERVICE_client_drop (cmc->tc->client);
-    GNUNET_free (cmc);
+    /* @a msg is the message a *remote peer* sent us: #handle_incoming_msg()
+       points @e mh into the payload of the
+       #GNUNET_MESSAGE_TYPE_TRANSPORT_INCOMING_MSG the communicator
+       delivered, and every other caller unwraps it from remote traffic as
+       well.  So failing a check here is that peer's protocol violation, and
+       it says nothing at all about the communicator that carried it.
+
+       Dropping the client therefore punishes the wrong party, and it
+       punishes it hard: #GNUNET_SERVICE_client_drop() disconnects the
+       communicator *process*, which takes down every queue it owns and thus
+       every neighbour reachable through it.  One malformed DV box on a
+       shared UDP communicator disconnects every peer we have on it, CORE
+       tears the sessions down, and the key exchanges that would rebuild
+       them have to wait for the communicator to come back and revalidate.
+       Since the offending bytes arrive from the network, any peer can do
+       this to us at will, repeatedly.
+
+       Drop the message and keep the communicator: resume it exactly as the
+       success path does, so it still gets its flow-control ACK and its
+       GNUNET_SERVICE_client_continue(). */
+    GNUNET_break_op (0);
+    GNUNET_STATISTICS_update (GST_stats,
+                              "# malformed messages discarded",
+                              1,
+                              GNUNET_NO);
+    finish_cmc_handling_with_continue (cmc, GNUNET_YES);
     return;
   }
   if (GNUNET_NO == ret)
