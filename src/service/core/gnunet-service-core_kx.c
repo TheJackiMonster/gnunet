@@ -2794,13 +2794,6 @@ handle_heartbeat (struct GSC_KeyExchangeInfo *kx,
   GSC_KX_encrypt_and_transmit (kx,
                                &ack,
                                sizeof ack);
-  if (NULL != kx->heartbeat_task)
-  {
-    GNUNET_SCHEDULER_cancel (kx->heartbeat_task);
-    kx->heartbeat_task = GNUNET_SCHEDULER_add_delayed (MIN_HEARTBEAT_FREQUENCY,
-                                                       &send_heartbeat,
-                                                       kx);
-  }
   /* NOTE: no GNUNET_TRANSPORT_core_receive_continue() here.  We are called
      from #handle_encrypted_message(), which owns the message and issues
      exactly one call for it. */
