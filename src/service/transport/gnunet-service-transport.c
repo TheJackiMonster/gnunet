@@ -2524,6 +2524,15 @@ struct PendingMessage
    */
   int16_t msg_uuid_set;
 
+  /**
+   * #GNUNET_YES once the CORE send window credit for this message has been
+   * returned to @e client.  Only meaningful on a top-level message; makes
+   * #credit_client() idempotent, so that the credit handed back when the
+   * message reaches a queue is not handed back again when it completes,
+   * when it is retransmitted, or when its link is freed.
+   */
+  int16_t client_credited;
+
   /* Followed by @e bytes_msg to transmit */
 };
 
@@ -3582,6 +3591,28 @@ send_ok_to_client (struct TransportClient *tc,
 
 
 /**
+ * Return the send window credit that @a pm's client is owed, at most once
+ * for @a pm.
+ *
+ * A top-level message can reach more than one place that owes the credit --
+ * it is credited when it is handed to a queue, and its completion path may
+ * run afterwards, it may be picked up again for retransmission, and its
+ * link may be freed underneath it.  The window would grow past
+ * #SEND_WINDOW_SIZE if any two of those paid out for the same message.
+ *
+ * @param pm top-level pending message whose credit to return
+ */
+static void
+credit_client (struct PendingMessage *pm)
+{
+  if ((NULL == pm->client) || (GNUNET_YES == pm->client_credited))
+    return;
+  pm->client_credited = GNUNET_YES;
+  send_ok_to_client (pm->client, &pm->vl->target);
+}
+
+
+/**
  * Free virtual link.
  *
  * @param vl link data to free
@@ -3638,7 +3669,7 @@ free_virtual_link (struct VirtualLink *vl)
        the window -- until it sees our DISCONNECT, and #handle_client_send()
        deliberately tolerates a SEND for a link that is already gone, so a
        client can easily still be sending while we free this. */
-    send_ok_to_client (pm->client, &vl->target);
+    credit_client (pm);
     free_pending_message (pm);
   }
   GNUNET_assert (GNUNET_YES ==
@@ -4785,7 +4816,7 @@ client_send_response (struct PendingMessage *pm)
                 "Confirming transmission of <%" PRIu64 "> to %s\n",
                 pm->logging_uuid,
                 GNUNET_i2s (&vl->target));
-    send_ok_to_client (tc, &vl->target);
+    credit_client (pm);
   }
   free_pending_message (pm);
 }
@@ -12374,6 +12405,24 @@ transmit_on_queue (void *cls)
   }
 
   queue_send_msg (queue, pm, &pm[1], pm->bytes_msg);
+
+  /* The message is with the communicator now, so return the CORE send
+     window credit for it -- see #credit_client().
+
+     It used to be returned here only for an unboxed message or a reliable
+     communicator, and otherwise not until the *peer* acknowledged the
+     message below.  That makes a window into a delivery confirmation: over
+     an unreliable communicator every reliability-boxed or fragmented
+     message holds one of the client's #SEND_WINDOW_SIZE slots for as long
+     as its ACK takes, and a lost ACK holds it for the whole retransmission
+     chain.  Four of those and CORE cannot send to that peer at all -- not
+     payload, but also not its HEARTBEATs and not one message of its key
+     exchange.  So the session times out for want of a heartbeat that is
+     sitting in a queue, and the handshake that would rebuild it cannot go
+     out either; CORE only recovers when a reconnect resets the window
+     wholesale.  Acknowledgements still drive retransmission below, they
+     just no longer gate the client. */
+  credit_client (sc.best);
 
   /* Check if this transmission somehow conclusively finished handing 'pm'
      even without any explicit ACKs */
