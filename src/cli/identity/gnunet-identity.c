@@ -527,8 +527,8 @@ run (void *cls,
                                 create_ego,
                                 NULL,
                                 (type_ecdsa) ?
-                                GNUNET_PUBLIC_KEY_TYPE_EDDSA :
-                                GNUNET_PUBLIC_KEY_TYPE_ECDSA,
+                                GNUNET_PUBLIC_KEY_TYPE_ECDSA :
+                                GNUNET_PUBLIC_KEY_TYPE_EDDSA,
                                 &create_finished,
                                 &create_op);
   }
