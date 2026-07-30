@@ -281,6 +281,22 @@ struct GSC_KeyExchangeInfo
   struct GNUNET_CRYPTO_HpkePublicKey pk_e;
 
   /**
+   * Hash over the entire InitiatorHello we are currently answering, or all
+   * zeroes if there is none.  A retransmitted flight is byte-identical to
+   * the one that was lost (#GNUNET_MQ_send_copy() of @e resend_env), so this
+   * is what tells a retransmission apart from a genuinely new exchange.
+   * Only meaningful while we are the responder.
+   */
+  struct GNUNET_HashCode ih_hash;
+
+  /**
+   * Hash over the entire ResponderHello we are currently answering, or all
+   * zeroes if there is none.  Counterpart of @e ih_hash; only meaningful
+   * while we are the initiator.
+   */
+  struct GNUNET_HashCode rh_hash;
+
+  /**
    * The transcript hash context.
    * It is fed data from the handshake to be implicitly validated and used to
    * derive key material.
@@ -865,6 +881,9 @@ reset_handshake (struct GSC_KeyExchangeInfo *kx)
     GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
     kx->transcript_hash_ctx = NULL;
   }
+  /* There is no flight to recognise a retransmission of any more. */
+  memset (&kx->ih_hash, 0, sizeof (kx->ih_hash));
+  memset (&kx->rh_hash, 0, sizeof (kx->rh_hash));
   cleanup_handshake_secrets (kx);
 }
 
@@ -1809,8 +1828,13 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
   const struct GNUNET_HashCode *my_identity_hash;
   struct GSC_KeyExchangeInfo *kx = cls;
   struct InitiatorHelloCtx *initiator_hello_cls;
+  struct GNUNET_HashCode ih_hash;
   size_t ihm_len;
 
+  ihm_len = ntohs (ihm_e->header.size);
+  GNUNET_CRYPTO_hash (ihm_e,
+                      ihm_len,
+                      &ih_hash);
   if (ROLE_INITIATOR == kx->role)
   {
     GNUNET_break_op (0);
@@ -1834,6 +1858,56 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
   }
   else if (kx->status > GNUNET_CORE_KX_STATE_INITIATOR_HELLO_RECEIVED)
   {
+    if (0 == GNUNET_memcmp (&ih_hash,
+                            &kx->ih_hash))
+    {
+      /* Not a new exchange at all: the initiator resent the very hello we
+         are already answering, because our ResponderHello did not make it
+         back in time (#resend_initiator_hello() sends a copy of the same
+         envelope, so a retransmission is byte-identical).
+
+         Starting over here is what breaks the pair.  A fresh
+         #send_responder_hello() picks a new @e ss_e and feeds a new
+         ResponderHello into the transcript, and the transcript is what both
+         @e finished_R and @e finished_I are computed over.  The initiator
+         answers whichever ResponderHello reaches it first and binds its
+         InitiatorDone to *that* transcript, while we have moved on to the
+         transcript of our latest one -- so #handle_initiator_done() cannot
+         verify @e finished_I and drops it, every retransmission included.
+         Neither side can make progress and neither side sees an error: the
+         initiator sits in #GNUNET_CORE_KX_STATE_INITIATOR_DONE_SENT
+         reporting "Unexpected ResponderHello", we sit in
+         #GNUNET_CORE_KX_STATE_RESPONDER_HELLO_SENT, and both merely run out
+         of retries after RESEND_MAX_TRIES and start over -- with no reason
+         for the next attempt to be any luckier.  One InitiatorHello
+         retransmission, which any hiccup on the path produces, is enough to
+         lose the peer indefinitely.
+
+         Retransmit our flight instead and leave the handshake state alone,
+         per RFC 9147, Section 5.8: "implementations MUST retransmit their
+         last flight in response to a retransmitted flight from the peer".
+         Our own @e resend_task keeps its schedule; this only adds the
+         answer the initiator is waiting for. */
+      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                  "InitiatorHello repeated by `%s' in state %d\n",
+                  GNUNET_i2s (&kx->peer),
+                  kx->status);
+      GNUNET_STATISTICS_update (GSC_stats,
+                                gettext_noop (
+                                  "# InitiatorHello retransmissions received"),
+                                1,
+                                GNUNET_NO);
+      if ((GNUNET_CORE_KX_STATE_RESPONDER_HELLO_SENT == kx->status) &&
+          (NULL != kx->resend_env))
+        GNUNET_MQ_send_copy (kx->mq,
+                             kx->resend_env);
+      /* Past that state the initiator already had our ResponderHello (we
+         only leave it once @e finished_I verifies), so this is a duplicate
+         that crossed with its InitiatorDone.  Nothing to answer, and
+         nothing that may cost us the association we just built. */
+      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+      return;
+    }
     /* The initiator has given up on whatever we still hold and started
        over.  Only the initiator drives this handshake, so follow it rather
        than dropping the hello.
@@ -1906,7 +1980,9 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
   }
   // FIXME this sometimes triggers in the tests - why?
   //      3. decaps -> shared_secret_R, c_R (kemChallenge)
-  ihm_len = ntohs (ihm_e->header.size);
+  /* From here on this is the hello we answer, so a byte-identical one is a
+     retransmission of it and must not restart the exchange. */
+  kx->ih_hash = ih_hash;
   initiator_hello_cls = GNUNET_new (struct InitiatorHelloCtx);
   initiator_hello_cls->kx = kx;
   initiator_hello_cls->ihm_e = GNUNET_malloc (ihm_len);
@@ -2212,6 +2288,7 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
   struct PilsRequest *req;
   struct ResponderHelloCls *rh_ctx;
   struct GNUNET_HashCode transcript;
+  struct GNUNET_HashCode rh_hash;
   struct GNUNET_HashContext *hc;
   unsigned char enc_key[AEAD_KEY_BYTES];
   unsigned char enc_nonce[AEAD_NONCE_BYTES];
@@ -2220,6 +2297,9 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Received ResponderHello: %d %d\n", kx->
               role, kx->status);
 
+  GNUNET_CRYPTO_hash (rhm_e,
+                      ntohs (rhm_e->header.size),
+                      &rh_hash);
   if (ROLE_RESPONDER == kx->role)
   {
     GNUNET_break_op (0);
@@ -2230,6 +2310,34 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
   }
   if (GNUNET_CORE_KX_STATE_INITIATOR_HELLO_SENT != kx->status)
   {
+    if ((GNUNET_CORE_KX_STATE_INITIATOR_DONE_SENT == kx->status) &&
+        (0 == GNUNET_memcmp (&rh_hash,
+                             &kx->rh_hash)))
+    {
+      /* The responder resent the ResponderHello we already answered, which
+         means our InitiatorDone did not reach it.  That is an ordinary
+         retransmission, not a protocol violation -- the GNUNET_break_op()
+         below used to report it as one, which is what "Unexpected
+         ResponderHello in state 6" in the logs is.  Answer it the way
+         RFC 9147, Section 5.8 requires: "implementations MUST retransmit
+         their last flight in response to a retransmitted flight from the
+         peer".  Our @e resend_task would get there on its own eventually;
+         doing it here converges at the pace of the peer's timer instead of
+         ours, and both are bounded by RESEND_MAX_TRIES. */
+      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                  "ResponderHello repeated by `%s', resending InitiatorDone\n",
+                  GNUNET_i2s (&kx->peer));
+      GNUNET_STATISTICS_update (GSC_stats,
+                                gettext_noop (
+                                  "# ResponderHello retransmissions received"),
+                                1,
+                                GNUNET_NO);
+      if (NULL != kx->resend_env)
+        GNUNET_MQ_send_copy (kx->mq,
+                             kx->resend_env);
+      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+      return;
+    }
     /* Outside of that state there is no handshake this message could
        belong to.  In particular @e transcript_hash_ctx is then NULL, and
        #GNUNET_CRYPTO_hash_context_copy() dereferences its argument -- so
@@ -2244,6 +2352,10 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
+  /* From here on this is the hello we answer; recognising a retransmission
+     of it is what lets us resend our InitiatorDone above instead of
+     dropping the peer's flight on the floor. */
+  kx->rh_hash = rh_hash;
   GNUNET_assert (NULL != kx->transcript_hash_ctx);
   hc = GNUNET_CRYPTO_hash_context_copy (kx->transcript_hash_ctx);
   if (NULL != kx->resend_task)
