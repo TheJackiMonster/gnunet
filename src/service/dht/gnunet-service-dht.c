@@ -178,6 +178,12 @@ static struct MyAddress *a_tail;
  */
 static double log_of_network_size_estimate;
 
+/**
+ * Are we already serving clients?  We suspend the service until PILS
+ * told us our peer identity, as virtually every DHT operation needs it.
+ */
+static bool serving_clients;
+
 
 /**
  * Callback that is called when network size estimate is updated.
@@ -490,6 +496,16 @@ pid_change_cb (void *cls,
     }
   }
 
+  if (! serving_clients)
+  {
+    /* We have an identity now, so we can answer clients. */
+    serving_clients = true;
+    GNUNET_SERVICE_resume (GDS_service);
+    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+                _ ("DHT service of `%s' ready.\n"),
+                GNUNET_i2s (GNUNET_PILS_get_identity (GDS_pils)));
+  }
+
   GDS_NEIGHBOURS_broadcast (GDS_my_hello);
 }
 
@@ -508,6 +524,11 @@ run (void *cls,
 {
   GDS_cfg = c;
   GDS_service = service;
+  /* Do not accept clients until PILS gave us our peer identity: without
+     it we can neither store nor route anything (#GDS_am_closest_peer(),
+     #GDS_DATACACHE_handle_put() and #GDS_NEIGHBOURS_handle_put() all
+     need it).  #pid_change_cb() resumes us. */
+  GNUNET_SERVICE_suspend (service);
   GDS_pils = GNUNET_PILS_connect (GDS_cfg, pid_change_cb, NULL);
   GNUNET_assert (NULL != GDS_pils);
 
