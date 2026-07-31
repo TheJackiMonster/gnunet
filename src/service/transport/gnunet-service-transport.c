@@ -372,6 +372,25 @@
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MINUTES, 15)
 
 /**
+ * How long may a confirmed virtual link go without us sending anything on
+ * it before we transmit an otherwise unnecessary FLOW_CONTROL message,
+ * purely so that the peer at the other end keeps seeing traffic from us?
+ *
+ * #check_link_down() drops a neighbour that has said nothing for
+ * #NEIGHBOUR_LIVENESS_TIMEOUT, which silently assumes that *something*
+ * generates traffic on a healthy link.  Nothing in this service did: FC is
+ * event-driven and #handle_flow_control() deliberately stops retransmitting
+ * once both ends agree on the window, which on an idle link is immediately.
+ * A link with no application traffic therefore fell completely silent and
+ * then tore itself down on the very timer meant to catch broken ones.
+ *
+ * MUST stay comfortably below #NEIGHBOUR_LIVENESS_TIMEOUT so that a couple
+ * of lost keepalives are not enough to trip it.
+ */
+#define FC_KEEPALIVE_INTERVAL \
+        GNUNET_TIME_relative_divide (NEIGHBOUR_LIVENESS_TIMEOUT, 3)
+
+/**
  * What is the maximum frequency at which we do address validation?
  * A random value between 0 and this value is added when scheduling
  * the #validation_task (both to ensure we do not validate too often,
@@ -11548,12 +11567,22 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
       (NULL != vl->fc_retransmit_task))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Stopping FC retransmission to %s: peer is current at window %llu\n",
+                "Slowing FC transmission to %s to keepalive rate: peer is current at window %llu\n",
                 GNUNET_i2s (&vl->target),
                 (unsigned long long) wnd);
     GNUNET_SCHEDULER_cancel (vl->fc_retransmit_task);
-    vl->fc_retransmit_task = NULL;
     vl->fc_retransmit_count = 0;
+    /* Drop to the keepalive rate rather than stopping outright.  There is
+       nothing left to retransmit -- but if we go completely quiet, and the
+       peer does the same for the same reason, then neither end sees any
+       traffic and #check_link_down() tears down a perfectly healthy link
+       after #NEIGHBOUR_LIVENESS_TIMEOUT.  One tiny FC message every
+       #FC_KEEPALIVE_INTERVAL is what keeps @e last_inbound moving on the
+       other side (and, via their reply, on ours). */
+    vl->fc_retransmit_task =
+      GNUNET_SCHEDULER_add_delayed (FC_KEEPALIVE_INTERVAL,
+                                    &task_consider_sending_fc,
+                                    vl);
   }
   vl->last_outbound_window_size_received = wnd;
   /* FC window likely increased, check transmission possibilities! */
