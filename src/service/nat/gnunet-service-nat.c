@@ -59,13 +59,13 @@
  * How long do we wait until we forcefully terminate autoconfiguration?
  */
 #define AUTOCONFIG_TIMEOUT GNUNET_TIME_relative_multiply ( \
-    GNUNET_TIME_UNIT_SECONDS, 5)
+          GNUNET_TIME_UNIT_SECONDS, 5)
 
 /**
  * How often do we scan for changes in how our external (dyndns) hostname resolves?
  */
 #define DYNDNS_FREQUENCY GNUNET_TIME_relative_multiply ( \
-    GNUNET_TIME_UNIT_MINUTES, 7)
+          GNUNET_TIME_UNIT_MINUTES, 7)
 
 
 /**
@@ -1873,8 +1873,8 @@ check_add_global_address (
   void *cls,
   const struct GNUNET_NAT_AddGlobalAddressMessage *message)
 {
-  //const char *buf = (const char *) &message[1];
-  //uint16_t blen = ntohs (message->address_length);
+  // const char *buf = (const char *) &message[1];
+  // uint16_t blen = ntohs (message->address_length);
   size_t left = ntohs (message->header.size) - sizeof(*message);
 
   if (left != ntohs (message->address_length))
@@ -1905,21 +1905,40 @@ handle_add_global_address (
 {
   struct ClientHandle *ch = cls;
   const char *buf = (const char *) &message[1];
-  //uint16_t blen = ntohs (message->address_length);
+  size_t blen = ntohs (message->header.size) - sizeof(*message);
   struct sockaddr_in sockaddr_ipv4 = {
     .sin_family = AF_INET
   };
+  char addr[INET_ADDRSTRLEN];
 
-  //GNUNET_assert ('\0' == buf[blen - 1]);
-  if (1 != inet_pton (AF_INET,
-                      buf,
-                      &sockaddr_ipv4.sin_addr))
+  /* The address comes straight off the wire and is NOT 0-terminated (which
+     is why the assertion that it was is commented out in
+     #check_add_global_address()), while inet_pton() requires a C string:
+     it used to be handed @e buf directly and so parsed whatever happened to
+     follow in memory.  Copy it out first.  Anything too long to be an IPv4
+     literal is not one, so the length check doubles as a fast reject. */
+  if (blen >= sizeof(addr))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "natting address %s length %u no ipv4\n",
-                buf,
-                message->address_length);
-    GNUNET_break (0);
+                "Ignoring global address `%.*s': not an IPv4 address\n",
+                (int) blen,
+                buf);
+    GNUNET_SERVICE_client_continue (ch->client);
+    return;
+  }
+  GNUNET_memcpy (addr, buf, blen);
+  addr[blen] = '\0';
+  if (1 != inet_pton (AF_INET,
+                      addr,
+                      &sockaddr_ipv4.sin_addr))
+  {
+    /* Not a protocol violation: peers legitimately gossip IPv6 (and other)
+       addresses, and this service only tracks IPv4 NAT state.  This used to
+       be a GNUNET_break(0), which turned every such peer into a steady
+       stream of "Assertion failed" at ERROR level. */
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Ignoring global address `%s': not an IPv4 address\n",
+                addr);
     GNUNET_SERVICE_client_continue (ch->client);
     return;
   }
@@ -2108,8 +2127,8 @@ client_disconnect_cb (void *cls,
  * Define "main" method using service macro.
  */
 GNUNET_SERVICE_MAIN
-(GNUNET_OS_project_data_gnunet(),
- "nat",
+  (GNUNET_OS_project_data_gnunet (),
+  "nat",
   GNUNET_SERVICE_OPTION_NONE,
   &run,
   &client_connect_cb,
