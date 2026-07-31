@@ -3571,6 +3571,26 @@ mq_init (void *cls, const struct GNUNET_PeerIdentity *peer, const char *address)
               "in %s\n",
               GNUNET_a2s (in, in_len));
 
+  if (AF_INET6 == in->sa_family)
+  {
+    const struct sockaddr_in6 *v6 = (const struct sockaddr_in6 *) in;
+
+    /* A link-local address is only meaningful together with the interface
+       it was learned on, and that scope does not survive being carried to
+       another host in a HELLO.  connect() to one with a zero scope id fails
+       with EINVAL every single time, so trying is pure noise: peers gossip
+       these by the dozen and each attempt logged a WARNING. */
+    if (IN6_IS_ADDR_LINKLOCAL (&v6->sin6_addr) && (0 == v6->sin6_scope_id))
+    {
+      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                  "Skipping unusable link-local address `%s' for `%s'\n",
+                  address,
+                  GNUNET_i2s (peer));
+      GNUNET_free (in);
+      return GNUNET_SYSERR;
+    }
+  }
+
   hsh = GNUNET_CRYPTO_hash_context_start ();
   GNUNET_CRYPTO_hash_context_read (hsh, address, strlen (address));
   GNUNET_CRYPTO_hash_context_read (hsh, peer, sizeof (*peer));
