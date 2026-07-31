@@ -177,15 +177,31 @@
  * How long do we wait for CORE to return the flow control credit for the
  * messages we handed it before we give up on them?
  *
- * While we wait, the communicator that delivered the message is not
- * resumed -- and a communicator serves *every* peer, not just the link
- * that ran out of window.  So this is deliberately far above any
- * legitimate CORE processing time (which is synchronous, bar a PILS round
- * trip during a key exchange) and still far below the point at which
- * losing every other peer starts to matter.
+ * Only the per-message ACK to the communicator is delayed this long; the
+ * communicator itself keeps being read (see #finish_handling_raw_message()),
+ * so overshooting no longer takes every other peer down with it.  What is
+ * left to bound is a CORE that has gone silent throttling the
+ * flow-control-capable communicators indefinitely.  A RECV_OK is a local
+ * IPC round trip against a CORE that processes our messages
+ * synchronously, so this is roughly three orders of magnitude of headroom
+ * over the healthy case while still being short enough that a wedged CORE
+ * does not cost a peer a minute of throughput.
  */
 #define CORE_FC_STALL_TIMEOUT \
-        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MINUTES, 1)
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 2)
+
+/**
+ * How many messages may wait on #VirtualLink::core_recv_window before we
+ * stop deferring their flow control ACKs?
+ *
+ * The payload of a stalled message has already been handed to CORE; the
+ * `struct CommunicatorMessageContext' left behind only carries the ACK we
+ * are withholding.  Dropping the oldest one therefore costs nothing but
+ * the backpressure it expressed, which is a far better trade than letting
+ * the list grow without bound now that the client is no longer stalled
+ * along with it.
+ */
+#define MAX_STALLED_CMCS (4 * RECV_WINDOW_SIZE)
 
 /**
  * Minimum number of hops we should forward DV learn messages
@@ -1329,9 +1345,19 @@ struct CommunicatorMessageContext
   uint16_t total_hops;
 
   /**
-   * Did we already call GNUNET_SERVICE_client_continue and send ACK to communicator?
+   * Did we already send the flow control ACK to the communicator?
+   * The ACK is per-message and expresses CORE backpressure, so it is
+   * withheld while the message waits on @e core_recv_window.
    */
-  unsigned int continue_send;
+  unsigned int ack_sent;
+
+  /**
+   * Did we already call GNUNET_SERVICE_client_continue()?  That call is
+   * per *client*, not per message, so it must never be withheld for a
+   * condition that concerns a single virtual link -- see
+   * #finish_handling_raw_message().
+   */
+  unsigned int client_resumed;
 };
 
 
@@ -1491,6 +1517,12 @@ struct VirtualLink
    * on the @e core_recv_window to increase.
    */
   struct CommunicatorMessageContext *cmc_tail;
+
+  /**
+   * Number of entries in the @e cmc_head DLL, bounded by
+   * #MAX_STALLED_CMCS.
+   */
+  unsigned int cmc_count;
 
   /**
    * Task bounding how long the communicators queued in @e cmc_head stay
@@ -3549,6 +3581,18 @@ finish_cmc_handling_with_continue (struct CommunicatorMessageContext *cmc,
 
 
 /**
+ * Take @a cmc off the list of messages waiting on @a vl's CORE receive
+ * window, release the flow control credit we were withholding and free it.
+ *
+ * @param vl virtual link @a cmc is queued on
+ * @param cmc context to release
+ */
+static void
+release_stalled_cmc (struct VirtualLink *vl,
+                     struct CommunicatorMessageContext *cmc);
+
+
+/**
  * Release a burst closure, detaching it from its virtual link and from
  * the scheduled #burst_task (if that is the task the closure belongs to).
  *
@@ -3633,13 +3677,7 @@ free_virtual_link (struct VirtualLink *vl)
      leak and -- worse -- those clients never get their
      GNUNET_SERVICE_client_continue() and stall forever. */
   while (NULL != (cmc = vl->cmc_head))
-  {
-    GNUNET_CONTAINER_DLL_remove (vl->cmc_head, vl->cmc_tail, cmc);
-    if (GNUNET_NO == cmc->continue_send)
-      finish_cmc_handling_with_continue (cmc, GNUNET_YES);
-    else
-      GNUNET_free (cmc);
-  }
+    release_stalled_cmc (vl, cmc);
   if (NULL != vl->core_fc_stall_task)
   {
     GNUNET_SCHEDULER_cancel (vl->core_fc_stall_task);
@@ -4698,11 +4736,7 @@ resume_communicators (void *cls,
 
   /* resume communicators */
   while (NULL != (cmc = vl->cmc_tail))
-  {
-    GNUNET_CONTAINER_DLL_remove (vl->cmc_head, vl->cmc_tail, cmc);
-    if (GNUNET_NO == cmc->continue_send)
-      finish_cmc_handling_with_continue (cmc, GNUNET_YES);
-  }
+    release_stalled_cmc (vl, cmc);
   if (NULL != vl->core_fc_stall_task)
   {
     GNUNET_SCHEDULER_cancel (vl->core_fc_stall_task);
@@ -4930,37 +4964,88 @@ check_communicator_available (
 
 
 /**
- * Send ACK to communicator (if requested) and free @a cmc.
+ * Release the CORE flow control credit for @a cmc by acknowledging the
+ * message to the communicator that delivered it.
+ *
+ * Idempotent: the ACK carries a flow control id the communicator retires
+ * on receipt, so a second one would match nothing, and
+ * #GNUNET_TRANSPORT_communicator_receive()'s caller reacts to that by
+ * dropping its whole transport connection.
  *
  * @param cmc context for which we are done handling the message
+ */
+static void
+send_cmc_ack (struct CommunicatorMessageContext *cmc)
+{
+  struct GNUNET_MQ_Envelope *env;
+  struct GNUNET_TRANSPORT_IncomingMessageAck *ack;
+
+  if (GNUNET_YES == cmc->ack_sent)
+    return;
+  cmc->ack_sent = GNUNET_YES;
+  if (0 == ntohl (cmc->im.fc_on))
+    return;   /* communicator did not ask for flow control */
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Acknowledge message with flow control id %" PRIu64 "\n",
+              cmc->im.fc_id);
+  env = GNUNET_MQ_msg (ack, GNUNET_MESSAGE_TYPE_TRANSPORT_INCOMING_MSG_ACK);
+  ack->reserved = htonl (0);
+  ack->fc_id = cmc->im.fc_id;
+  ack->sender = cmc->im.neighbour_sender;
+  GNUNET_MQ_send (cmc->tc->mq, env);
+}
+
+
+/**
+ * Let the communicator that delivered @a cmc give us its next message.
+ *
+ * This is per *client*, and one client serves every peer reachable over
+ * that communicator, so it must not be held back for anything that
+ * concerns a single virtual link.  Idempotent, as the service API expects
+ * exactly one continue per message received.
+ *
+ * @param cmc context whose client to resume
+ */
+static void
+resume_cmc_client (struct CommunicatorMessageContext *cmc)
+{
+  if (GNUNET_YES == cmc->client_resumed)
+    return;
+  cmc->client_resumed = GNUNET_YES;
+  GNUNET_SERVICE_client_continue (cmc->tc->client);
+}
+
+
+/**
+ * Send ACK to communicator (if requested), resume its client and free
+ * @a cmc.
+ *
+ * @param cmc context for which we are done handling the message
+ * @param free_cmc #GNUNET_YES to release @a cmc, #GNUNET_NO if the caller
+ *                 still owns it
  */
 static void
 finish_cmc_handling_with_continue (struct CommunicatorMessageContext *cmc,
                                    unsigned
                                    int free_cmc)
 {
-  if (0 != ntohl (cmc->im.fc_on))
-  {
-    /* send ACK when done to communicator for flow control! */
-    struct GNUNET_MQ_Envelope *env;
-    struct GNUNET_TRANSPORT_IncomingMessageAck *ack;
-
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Acknowledge message with flow control id %" PRIu64 "\n",
-                cmc->im.fc_id);
-    env = GNUNET_MQ_msg (ack, GNUNET_MESSAGE_TYPE_TRANSPORT_INCOMING_MSG_ACK);
-    ack->reserved = htonl (0);
-    ack->fc_id = cmc->im.fc_id;
-    ack->sender = cmc->im.neighbour_sender;
-    GNUNET_MQ_send (cmc->tc->mq, env);
-  }
-
-  GNUNET_SERVICE_client_continue (cmc->tc->client);
-
+  send_cmc_ack (cmc);
+  resume_cmc_client (cmc);
   if (GNUNET_YES == free_cmc)
   {
     GNUNET_free (cmc);
   }
+}
+
+
+static void
+release_stalled_cmc (struct VirtualLink *vl,
+                     struct CommunicatorMessageContext *cmc)
+{
+  GNUNET_CONTAINER_DLL_remove (vl->cmc_head, vl->cmc_tail, cmc);
+  GNUNET_assert (0 < vl->cmc_count);
+  vl->cmc_count--;
+  finish_cmc_handling_with_continue (cmc, GNUNET_YES);
 }
 
 
@@ -5012,13 +5097,9 @@ handle_client_recv_ok (void *cls, const struct RecvOkMessage *rom)
   GNUNET_SERVICE_client_continue (tc->client);
   if (vl->core_recv_window <= 0)
     return;
-  /* resume communicators */
+  /* release the flow control credit we withheld from the communicators */
   while (NULL != (cmc = vl->cmc_tail))
-  {
-    GNUNET_CONTAINER_DLL_remove (vl->cmc_head, vl->cmc_tail, cmc);
-    if (GNUNET_NO == cmc->continue_send)
-      finish_cmc_handling_with_continue (cmc, GNUNET_YES);
-  }
+    release_stalled_cmc (vl, cmc);
   if (NULL != vl->core_fc_stall_task)
   {
     GNUNET_SCHEDULER_cancel (vl->core_fc_stall_task);
@@ -6620,7 +6701,8 @@ store_pi (void *cls)
                                                   address_uri);
   if (GNUNET_OK != add_success)
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+    GNUNET_log ((GNUNET_NO == add_success) ?
+                GNUNET_ERROR_TYPE_DEBUG : GNUNET_ERROR_TYPE_WARNING,
                 "Storing our address `%s' %s\n",
                 address_uri,
                 GNUNET_NO == add_success ? "not done" : "failed");
@@ -6870,8 +6952,8 @@ core_fc_stalled (void *cls)
 
   vl->core_fc_stall_task = NULL;
   GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-              "CORE did not acknowledge messages from %s within %s; dropping "
-              "them and resuming the communicator\n",
+              "CORE did not acknowledge messages from %s within %s; "
+              "releasing the flow control credit anyway\n",
               GNUNET_i2s (&vl->target),
               GNUNET_STRINGS_relative_time_to_string (CORE_FC_STALL_TIMEOUT,
                                                       GNUNET_YES));
@@ -6880,13 +6962,7 @@ core_fc_stalled (void *cls)
                             1,
                             GNUNET_NO);
   while (NULL != (cmc = vl->cmc_tail))
-  {
-    GNUNET_CONTAINER_DLL_remove (vl->cmc_head, vl->cmc_tail, cmc);
-    if (GNUNET_NO == cmc->continue_send)
-      finish_cmc_handling_with_continue (cmc, GNUNET_YES);
-    else
-      GNUNET_free (cmc);
-  }
+    release_stalled_cmc (vl, cmc);
   vl->core_recv_window = RECV_WINDOW_SIZE;
   consider_sending_fc (vl);
 }
@@ -6981,12 +7057,24 @@ finish_handling_raw_message (struct VirtualLink *vl,
       finish_cmc_handling_with_continue (cmc, GNUNET_YES);
     return;
   }
-  /* Wait with calling #finish_cmc_handling(cmc) until the message
-     was processed by CORE MQs (for CORE flow control)! */
+  /* CORE ran out of receive window for *this* link.  Withhold the
+     per-message ACK -- that is what expresses the backpressure -- but
+     resume the client immediately.  The client is the communicator
+     *process*, which carries every peer we reach through it, and a
+     communicator we stop reading from does not stop receiving: it starts
+     discarding, see "transport is too slow" in
+     #GNUNET_TRANSPORT_communicator_receive().  Discarding is precisely
+     what we cannot afford here, because among the messages dropped are
+     the ones CORE needs in order to reopen the window it is waiting on. */
   if (GNUNET_YES == free_cmc)
   {
+    resume_cmc_client (cmc);
     GNUNET_CONTAINER_DLL_insert (vl->cmc_head, vl->cmc_tail, cmc);
-    /* ... but not forever: see #core_fc_stalled(). */
+    vl->cmc_count++;
+    /* Nothing stalls the producer any more, so bound the list ourselves. */
+    while (MAX_STALLED_CMCS < vl->cmc_count)
+      release_stalled_cmc (vl, vl->cmc_tail);
+    /* ... and do not withhold the ACKs forever: see #core_fc_stalled(). */
     if (NULL == vl->core_fc_stall_task)
       vl->core_fc_stall_task =
         GNUNET_SCHEDULER_add_delayed (CORE_FC_STALL_TIMEOUT,
@@ -7091,9 +7179,10 @@ handle_raw_message (void *cls, const struct GNUNET_MessageHeader *mh)
                 (unsigned int) ntohs (mh->type),
                 (unsigned int) ntohs (mh->size));
     finish_cmc_handling (cmc);*/
+    /* @a cmc lives on in the ring buffer; #send_cmc_ack() and
+       #resume_cmc_client() have recorded that they ran, so replaying it
+       from #send_msg_from_cache() cannot ACK or continue a second time. */
     finish_cmc_handling_with_continue (cmc, GNUNET_NO);
-    cmc->continue_send = GNUNET_YES;
-    // GNUNET_free (cmc);
     return;
   }
   finish_handling_raw_message (vl, mh, cmc, GNUNET_YES);
