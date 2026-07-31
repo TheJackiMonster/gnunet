@@ -1450,7 +1450,7 @@ struct GNUNET_PQ_PreparedStatement
 /**
  * Create a `struct GNUNET_PQ_PreparedStatement`.
  *
- * @param name name of the statement
+ * @param name name of the statement, at most 64 characters allowed
  * @param sql actual SQL statement
  * @return initialized struct
  */

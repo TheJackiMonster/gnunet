@@ -35,6 +35,10 @@ GNUNET_PQ_make_prepare (const char *name,
     .sql = sql
   };
 
+  /* PostgreSQL truncates prepared statements at 63 characters,
+     assert this one is short enough or at least fail hard if
+     it is not. */
+  GNUNET_assert (strlen (name) < 64);
   return ps;
 }
 
