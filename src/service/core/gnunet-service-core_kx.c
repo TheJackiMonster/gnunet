@@ -452,38 +452,6 @@ struct GSC_KeyExchangeInfo
 };
 
 /**
- * DLL
- */
-struct PilsRequest
-{
-  /**
-   * DLL
-   */
-  struct PilsRequest *prev;
-
-  /**
-   * DLL
-   */
-  struct PilsRequest *next;
-
-  /**
-   * The pils operation
-   */
-  struct GNUNET_PILS_Operation *op;
-};
-
-/**
- * PILS Operation DLL
- */
-static struct PilsRequest *pils_requests_head;
-
-/**
- * PILS Operation DLL
- */
-static struct PilsRequest *pils_requests_tail;
-
-
-/**
  * Transport service.
  */
 static struct GNUNET_TRANSPORT_CoreHandle *transport;
@@ -1425,13 +1393,6 @@ generate_initiator_finished (const struct GNUNET_HashCode *transcript,
 }
 
 
-struct InitiatorHelloCtx
-{
-  struct GSC_KeyExchangeInfo *kx;
-  struct InitiatorHello *ihm_e;
-  struct PilsRequest *req;
-};
-
 static void
 resend_responder_hello (void *cls)
 {
@@ -1673,13 +1634,22 @@ send_responder_hello (struct GSC_KeyExchangeInfo *kx)
 }
 
 
+/**
+ * Finish handling the InitiatorHello @a ihm_e now that @a ss_R, the
+ * shared secret decapsulated with our peer identity's private key, is
+ * available.
+ *
+ * @param kx key exchange the hello arrived on
+ * @param ihm_e the InitiatorHello, still owned by the message handler
+ * @param ss_R decapsulation of @a ihm_e's @e c_R
+ */
 static void
-handle_initiator_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_R)
+handle_initiator_hello_cont (struct GSC_KeyExchangeInfo *kx,
+                             const struct InitiatorHello *ihm_e,
+                             const struct GNUNET_ShortHashCode *ss_R)
 {
   const struct GNUNET_HashCode *my_identity_hash;
-  struct InitiatorHelloCtx *ihm_ctx = cls;
-  struct GSC_KeyExchangeInfo *kx = ihm_ctx->kx;
-  uint32_t ihm_len = ntohs (ihm_ctx->ihm_e->header.size);
+  uint32_t ihm_len = ntohs (ihm_e->header.size);
   unsigned char enc_key[AEAD_KEY_BYTES];
   unsigned char enc_nonce[AEAD_NONCE_BYTES];
   struct GNUNET_HashCode h1;
@@ -1688,16 +1658,9 @@ handle_initiator_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_R)
   struct GNUNET_ShortHashCode ets;
   enum GNUNET_GenericReturnValue ret;
 
-  ihm_ctx->req->op = NULL;
-  GNUNET_CONTAINER_DLL_remove (pils_requests_head,
-                               pils_requests_tail,
-                               ihm_ctx->req);
-  GNUNET_free (ihm_ctx->req);
-
-
   GNUNET_memcpy (&kx->pk_e.ecdhe_key,
-                 &ihm_ctx->ihm_e->pk_e,
-                 sizeof (ihm_ctx->ihm_e->pk_e));
+                 &ihm_e->pk_e,
+                 sizeof (ihm_e->pk_e));
   //      5. generate ETS (early_traffic_secret_key, decrypt pk_i
   //         expand ETS <- expand ES <- extract ss_R
   //         use ETS to decrypt
@@ -1707,7 +1670,7 @@ handle_initiator_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_R)
    * ets for the encryption */
   GNUNET_CRYPTO_hash_context_read (
     kx->transcript_hash_ctx,
-    ihm_ctx->ihm_e,
+    ihm_e,
     sizeof (struct InitiatorHello));
   snapshot_transcript (kx->transcript_hash_ctx,
                        &transcript);
@@ -1730,7 +1693,7 @@ handle_initiator_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_R)
       ihmp_buf,   // unsigned char *m
       NULL,                                      // mlen_p message length
       NULL,                                      // unsigned char *nsec       - unused: NULL
-      (unsigned char*) &ihm_ctx->ihm_e[1],   // const unsigned char *c    - ciphertext
+      (unsigned char*) &ihm_e[1],   // const unsigned char *c    - ciphertext
       ct_len,                                     // unsigned long long clen   - length of ciphertext
       // mac,                                   // const unsigned char *mac  - authentication tag
       NULL,                                      // const unsigned char *ad   - additional data (optional) TODO those should be used, right?
@@ -1745,8 +1708,6 @@ handle_initiator_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_R)
       GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                   "Something went wrong decrypting: %d\n", ret);
       GNUNET_break_op (0);
-      GNUNET_free (ihm_ctx->ihm_e);
-      GNUNET_free (ihm_ctx);
       GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
       restart_kx (kx);
       return;
@@ -1754,7 +1715,7 @@ handle_initiator_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_R)
     /* now forward it considering the encrypted messages that the initiator was
      * able to send after deriving the es and ets */
     GNUNET_CRYPTO_hash_context_read (kx->transcript_hash_ctx,
-                                     &ihm_ctx->ihm_e[1],
+                                     &ihm_e[1],
                                      ct_len);
     GNUNET_memcpy (&kx->peer,
                    &ihmp->pk_I,
@@ -1778,8 +1739,6 @@ handle_initiator_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_R)
      * handshake long enough and the 'responder' initiates the handshake */
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Something went wrong - we have the lower value and should have sent the InitiatorHello, but instead received it.\n");
-    GNUNET_free (ihm_ctx->ihm_e);
-    GNUNET_free (ihm_ctx);
     GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
     kx->transcript_hash_ctx = NULL;
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
@@ -1826,9 +1785,10 @@ static void
 handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
 {
   const struct GNUNET_HashCode *my_identity_hash;
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *my_private_key;
   struct GSC_KeyExchangeInfo *kx = cls;
-  struct InitiatorHelloCtx *initiator_hello_cls;
   struct GNUNET_HashCode ih_hash;
+  struct GNUNET_ShortHashCode ss_R;
   size_t ihm_len;
 
   ihm_len = ntohs (ihm_e->header.size);
@@ -1845,11 +1805,11 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
   }
   if (kx->status == GNUNET_CORE_KX_STATE_INITIATOR_HELLO_RECEIVED)
   {
-    /* #handle_initiator_hello_cont() is still outstanding on the PILS
-       request for the hello we are already processing and will use
-       @e transcript_hash_ctx when it runs, so this is the one state in
-       which we must not touch it. */
-    GNUNET_break_op (0);
+    /* Now that the decapsulation is synchronous nothing can observe this
+       state from the outside -- #handle_initiator_hello_cont() runs before
+       we return.  Keep the guard anyway: reaching it means the state
+       machine leaked a state, not that a peer did anything. */
+    GNUNET_break (0);
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Already received InitiatorHello: %d %d\n", kx->role, kx->status
                 );
@@ -1975,6 +1935,10 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
                 "This message is not meant for us (H(PID) mismatch)\n");
     GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
     kx->transcript_hash_ctx = NULL;
+    /* Leaving @e status at #GNUNET_CORE_KX_STATE_INITIATOR_HELLO_RECEIVED
+       here wedges the kx: every later hello then hits the "already
+       received" guard above and is dropped, forever. */
+    kx->status = GNUNET_CORE_KX_STATE_AWAIT_INITIATION;
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
@@ -1983,21 +1947,40 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
   /* From here on this is the hello we answer, so a byte-identical one is a
      retransmission of it and must not restart the exchange. */
   kx->ih_hash = ih_hash;
-  initiator_hello_cls = GNUNET_new (struct InitiatorHelloCtx);
-  initiator_hello_cls->kx = kx;
-  initiator_hello_cls->ihm_e = GNUNET_malloc (ihm_len);
-  GNUNET_memcpy (initiator_hello_cls->ihm_e, ihm_e, ihm_len);
-  initiator_hello_cls->req = GNUNET_new (struct PilsRequest);
-  GNUNET_CONTAINER_DLL_insert (pils_requests_head,
-                               pils_requests_tail,
-                               initiator_hello_cls->req);
-  initiator_hello_cls->req->op =
-    GNUNET_PILS_kem_decaps (GSC_pils,
-                            &ihm_e->c_R,
-                            // encapsulated key
-                            &handle_initiator_hello_cont,
-                            // continuation
-                            initiator_hello_cls);
+  my_private_key = GNUNET_PILS_get_private_key (GSC_pils);
+  if (NULL == my_private_key)
+  {
+    /* #GSC_KX_start() enables local key access before we ever talk to
+       TRANSPORT, so this means the key on disk does not match the identity
+       PILS announced.  We cannot answer any hello in that state. */
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "No private key for our peer identity, cannot answer hello"
+                " from `%s'\n",
+                GNUNET_i2s (&kx->peer));
+    GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
+    kx->transcript_hash_ctx = NULL;
+    kx->status = GNUNET_CORE_KX_STATE_AWAIT_INITIATION;
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+    return;
+  }
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_eddsa_kem_decaps (my_private_key,
+                                      &ihm_e->c_R,
+                                      &ss_R))
+  {
+    GNUNET_break_op (0);
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Failed to decapsulate c_R of hello from `%s'\n",
+                GNUNET_i2s (&kx->peer));
+    GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
+    kx->transcript_hash_ctx = NULL;
+    kx->status = GNUNET_CORE_KX_STATE_AWAIT_INITIATION;
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+    return;
+  }
+  handle_initiator_hello_cont (kx,
+                               ihm_e,
+                               &ss_R);
 }
 
 
@@ -2033,9 +2016,6 @@ struct ResponderHelloCls
 
   /* Temporary handshake secret */
   struct GNUNET_ShortHashCode rhts;
-
-  /* Pending PILS request */
-  struct PilsRequest *req;
 };
 
 static void
@@ -2060,10 +2040,19 @@ resend_initiator_done (void *cls)
 }
 
 
+/**
+ * Finish handling a ResponderHello now that @a ss_I, the shared secret
+ * decapsulated with our peer identity's private key, is available.
+ *
+ * Takes ownership of @a rh_ctx.
+ *
+ * @param rh_ctx state accumulated by #handle_responder_hello()
+ * @param ss_I decapsulation of the ResponderHello's @e c_I
+ */
 static void
-handle_responder_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_I)
+handle_responder_hello_cont (struct ResponderHelloCls *rh_ctx,
+                             const struct GNUNET_ShortHashCode *ss_I)
 {
-  struct ResponderHelloCls *rh_ctx = cls;
   struct GSC_KeyExchangeInfo *kx = rh_ctx->kx;
   struct InitiatorDone *idm_e; /* encrypted */
   struct InitiatorDone idm_local;
@@ -2075,11 +2064,6 @@ handle_responder_hello_cont (void *cls, const struct GNUNET_ShortHashCode *ss_I)
   struct GNUNET_HashCode transcript;
   struct GNUNET_ShortHashCode ms;
 
-  rh_ctx->req->op = NULL;
-  GNUNET_CONTAINER_DLL_remove (pils_requests_head,
-                               pils_requests_tail,
-                               rh_ctx->req);
-  GNUNET_free (rh_ctx->req);
   // XXX valgrind reports uninitialized memory
   //     the following is a way to check whether this memory was meant
   // memset (&rhm_local, 0, sizeof (rhm_local)); - adapt to cls if still needed
@@ -2285,11 +2269,12 @@ static void
 handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
 {
   struct GSC_KeyExchangeInfo *kx = cls;
-  struct PilsRequest *req;
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *my_private_key;
   struct ResponderHelloCls *rh_ctx;
   struct GNUNET_HashCode transcript;
   struct GNUNET_HashCode rh_hash;
   struct GNUNET_HashContext *hc;
+  struct GNUNET_ShortHashCode ss_I;
   unsigned char enc_key[AEAD_KEY_BYTES];
   unsigned char enc_nonce[AEAD_NONCE_BYTES];
   enum GNUNET_GenericReturnValue ret;
@@ -2488,15 +2473,25 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
                    c_len);
   }
   // 4. ssI <- Decaps(skI,cI).
-  req = GNUNET_new (struct PilsRequest);
-  rh_ctx->req = req;
-  GNUNET_CONTAINER_DLL_insert (pils_requests_head,
-                               pils_requests_tail,
-                               req);
-  req->op = GNUNET_PILS_kem_decaps (GSC_pils,
-                                    &rh_ctx->rhp->c_I, // encapsulated key
-                                    &handle_responder_hello_cont, // continuation
-                                    rh_ctx);
+  my_private_key = GNUNET_PILS_get_private_key (GSC_pils);
+  if ( (NULL == my_private_key) ||
+       (GNUNET_OK !=
+        GNUNET_CRYPTO_eddsa_kem_decaps (my_private_key,
+                                        &rh_ctx->rhp->c_I,
+                                        &ss_I)) )
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Failed to decapsulate c_I of ResponderHello from `%s'\n",
+                GNUNET_i2s (&kx->peer));
+    GNUNET_free (rh_ctx->rhp);
+    GNUNET_free (rh_ctx);
+    GNUNET_CRYPTO_hash_context_abort (hc);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+    restart_kx (kx);
+    return;
+  }
+  handle_responder_hello_cont (rh_ctx,
+                               &ss_I);
 }
 
 
@@ -3469,6 +3464,24 @@ GSC_KX_start (void)
   my_identity = GNUNET_PILS_get_identity (GSC_pils);
   GNUNET_assert (NULL != my_identity);
 
+  /* Decapsulate with our peer identity's private key directly instead of
+     round-tripping through the PILS service.  The shared secret is needed
+     in the middle of processing a handshake message, and an asynchronous
+     answer meant that every InitiatorHello and ResponderHello had to be
+     parked with its kx across a callback: the kx could be torn down or
+     freed underneath it, two hellos could be in flight at once, and if
+     the answer never came (PILS restarting) the handshake stalled *and*
+     the message was never acknowledged to TRANSPORT. */
+  if (GNUNET_OK !=
+      GNUNET_PILS_enable_private_key (GSC_pils))
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                _ ("Failed to load our private key, "
+                   "cannot run key exchange\n"));
+    GSC_KX_done ();
+    return;
+  }
+
   nc = GNUNET_notification_context_create (1);
   transport =
     GNUNET_TRANSPORT_core_connect (GSC_cfg,
@@ -3534,16 +3547,6 @@ GSC_KX_init (void)
 void
 GSC_KX_done ()
 {
-  struct PilsRequest *pr;
-  while (NULL != (pr = pils_requests_head))
-  {
-    GNUNET_CONTAINER_DLL_remove (pils_requests_head,
-                                 pils_requests_tail,
-                                 pr);
-    if (NULL != pr->op)
-      GNUNET_PILS_cancel (pr->op);
-    GNUNET_free (pr);
-  }
   if (NULL != GSC_pils)
   {
     GNUNET_PILS_disconnect (GSC_pils);
