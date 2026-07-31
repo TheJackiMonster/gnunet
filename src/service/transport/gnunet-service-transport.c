@@ -3963,6 +3963,40 @@ cores_send_disconnect_info (const struct GNUNET_PeerIdentity *pid)
 
 
 /**
+ * Tell CORE clients the link to @a vl is gone, then release it.
+ *
+ * Order matters.  #free_virtual_link() returns the send window credit for
+ * every message that never made it out, and that credit and the DISCONNECT
+ * travel the same client MQ in the order we queue them.  A CORE client
+ * drops its `struct Neighbour' -- window and all -- the instant it sees
+ * the DISCONNECT, so a SEND_OK queued behind it arrives for a peer the
+ * client no longer knows.  That path is #handle_send_ok()'s "we should
+ * never get a SEND_OK for a peer that we are not connected to"
+ * (transport_api_core.c), and it does not merely complain: it calls
+ * #disconnect_and_schedule_reconnect(), which drops *every* neighbour the
+ * client has and forces a fresh key exchange with all of them.  One link
+ * going down with a message still pending thus costs the peer all of its
+ * CORE sessions.
+ *
+ * So pay out the credits first, while the client still has the neighbour
+ * to book them against.  #credit_client() is idempotent, so the calls
+ * #free_virtual_link() makes afterwards are no-ops.
+ *
+ * @param vl link that is going away
+ */
+static void
+disconnect_and_free_virtual_link (struct VirtualLink *vl)
+{
+  for (struct PendingMessage *pm = vl->pending_msg_head;
+       NULL != pm;
+       pm = pm->next_vl)
+    credit_client (pm);
+  cores_send_disconnect_info (&vl->target);
+  free_virtual_link (vl);
+}
+
+
+/**
  * Free entry in #dv_routes.  First frees all hops to the target, and
  * if there are no entries left, frees @a dv as well.
  *
@@ -3986,8 +4020,7 @@ free_dv_route (struct DistanceVector *dv)
     vl->dv = NULL;
     if (NULL == vl->n)
     {
-      cores_send_disconnect_info (&dv->target);
-      free_virtual_link (vl);
+      disconnect_and_free_virtual_link (vl);
     }
     else
     {
@@ -4170,8 +4203,7 @@ free_neighbour (struct Neighbour *neighbour,
     vl->n = NULL;
     if ((GNUNET_YES == drop_link) || (NULL == vl->dv))
     {
-      cores_send_disconnect_info (&vl->target);
-      free_virtual_link (vl);
+      disconnect_and_free_virtual_link (vl);
     }
     else
     {
@@ -4446,8 +4478,7 @@ check_link_down (void *cls)
   }
   if ((NULL == vl->n) && (NULL == vl->dv))
   {
-    cores_send_disconnect_info (&vl->target);
-    free_virtual_link (vl);
+    disconnect_and_free_virtual_link (vl);
     /* @e n (if any) outlives the link, and so do its queues: the liveness cap
        above drops a link whose addresses are still well inside
        #ADDRESS_VALIDATION_LIFETIME.  In that state nothing would ever ask for

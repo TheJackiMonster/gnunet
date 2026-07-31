@@ -412,7 +412,7 @@ peer_mq_error_handler (void *cls, enum GNUNET_MQ_Error error)
 
   if (GNUNET_MQ_ERROR_MALFORMED == error)
     GNUNET_break_op (0);
-  //TODO Look into bug #7887
+  // TODO Look into bug #7887
 
   GNUNET_TRANSPORT_core_receive_continue (n->h, &n->id);
 }
@@ -513,10 +513,18 @@ handle_send_ok (void *cls, const struct SendOkMessage *okm)
 
   if (NULL == n)
   {
-    /* We should never get a 'SEND_OK' for a peer that we are not
-       connected to */
-    GNUNET_break (0);
-    disconnect_and_schedule_reconnect (h);
+    /* A SEND_OK returns one unit of *this peer's* send window, and that
+       window lives in the `struct Neighbour' we just failed to find.  So a
+       SEND_OK for a peer we already dropped has nothing left to credit and
+       nothing left to break: it is a message that was in flight when the
+       DISCONNECT overtook it, which is ordinary and not the service
+       misbehaving.
+       It used to reconnect here, which threw away every *other* neighbour
+       too and forced a fresh key exchange with all of them -- turning one
+       raced link teardown into a full-mesh outage.  Ignore it instead. */
+    LOG (GNUNET_ERROR_TYPE_DEBUG,
+         "Discarding SEND_OK for `%s', not connected (anymore)\n",
+         GNUNET_i2s (&okm->peer));
     return;
   }
 
