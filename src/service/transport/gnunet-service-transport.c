@@ -10225,7 +10225,18 @@ start_address_validation (const struct GNUNET_PeerIdentity *pid,
   GNUNET_CRYPTO_random_block (&vs->challenge,
                               sizeof(vs->challenge));
   vs->address = GNUNET_strdup (address);
-  GNUNET_CRYPTO_hash (vs->address, strlen (vs->address), &vs->hc);
+  {
+    /* The peer identity MUST be part of @e hc: two peers behind the same NAT
+       advertise the very same address string (`PROTO-IP:0'), and with an
+       address-only key the second one's #revalidation_map entry would be
+       rejected as a duplicate of the first one's. */
+    struct GNUNET_HashContext *hsh;
+
+    hsh = GNUNET_CRYPTO_hash_context_start ();
+    GNUNET_CRYPTO_hash_context_read (hsh, vs->address, strlen (vs->address));
+    GNUNET_CRYPTO_hash_context_read (hsh, &vs->pid, sizeof(vs->pid));
+    GNUNET_CRYPTO_hash_context_finish (hsh, &vs->hc);
+  }
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Starting address validation `%s' of peer %s using challenge %s\n",
               address,
@@ -10590,6 +10601,62 @@ find_queue (const struct GNUNET_PeerIdentity *pid, const char *address)
 }
 
 
+/**
+ * Find a queue to @a pid whose address has the same IP as @a address, but
+ * possibly a different port.
+ *
+ * This mirrors the (deliberately) loose matching done by
+ * #check_validation_request_pending(): a validation may legitimately be
+ * transmitted on a queue whose address is not literally @a address, because
+ * for a NATed peer the address we asked to connect to (`PROTO-IP:0') and the
+ * address the resulting queue ends up with (`PROTO-IP:port') differ.  When
+ * the validation then succeeds we must be able to find that queue again.
+ *
+ * @param pid peer the queue must go to
+ * @param address address whose IP the queue must use
+ * @return NULL if no such queue exists
+ */
+static struct Queue *
+find_queue_by_ip (const struct GNUNET_PeerIdentity *pid, const char *address)
+{
+  struct Neighbour *n;
+  struct Queue *ret = NULL;
+  char *prefix;
+  char *ip;
+
+  n = lookup_neighbour (pid);
+  if (NULL == n)
+    return NULL;
+  prefix = GNUNET_HELLO_address_to_prefix (address);
+  ip = get_address_without_port (address);
+  if ((NULL == prefix) || (NULL == ip))
+  {
+    GNUNET_free (prefix);
+    GNUNET_free (ip);
+    return NULL;
+  }
+  for (struct Queue *pos = n->queue_head; NULL != pos;
+       pos = pos->next_neighbour)
+  {
+    char *q_prefix = GNUNET_HELLO_address_to_prefix (pos->address);
+    char *q_ip = get_address_without_port (pos->address);
+
+    /* Same communicator and same host -- only the port may differ. */
+    if ((NULL != q_prefix) && (NULL != q_ip) &&
+        (0 == strcmp (q_prefix, prefix)) &&
+        (0 == strcmp (q_ip, ip)))
+      ret = pos;
+    GNUNET_free (q_prefix);
+    GNUNET_free (q_ip);
+    if (NULL != ret)
+      break;
+  }
+  GNUNET_free (prefix);
+  GNUNET_free (ip);
+  return ret;
+}
+
+
 static void
 validation_transmit_on_queue (struct Queue *q, struct ValidationState *vs);
 
@@ -10790,6 +10857,17 @@ handle_validation_response (
   /* Finally, we now possibly have a confirmed (!) working queue,
      update queue status (if queue still is around) */
   q = find_queue (&vs->pid, vs->address);
+  if (NULL == q)
+  {
+    /* The challenge may have gone out on a queue whose address is not
+       literally @e address: #check_validation_request_pending() matches on
+       the IP alone, precisely so that a validation waiting for the NAT
+       address `PROTO-IP:0' can be answered over the queue that the peer
+       actually established from `PROTO-IP:port'.  Insisting on an exact
+       match here would silently discard that (successful!) validation and
+       never bring the virtual link up. */
+    q = find_queue_by_ip (&vs->pid, vs->address);
+  }
   if (NULL == q)
   {
     GNUNET_STATISTICS_update (GST_stats,
@@ -13595,11 +13673,15 @@ check_validation_request_pending (void *cls,
   struct ValidationState *vs = value;
   char *address_without_port_vs;
   char *address_without_port_q;
+  char *prefix_vs;
+  char *prefix_q;
   int success = GNUNET_YES;
 
   // TODO Check if this is really necessary.
   address_without_port_vs = get_address_without_port (vs->address);
   address_without_port_q = get_address_without_port (q->address);
+  prefix_vs = GNUNET_HELLO_address_to_prefix (vs->address);
+  prefix_q = GNUNET_HELLO_address_to_prefix (q->address);
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Check validation request pending for `%s' at `%s'/`%s' (vs)/(q)\n",
@@ -13609,9 +13691,16 @@ check_validation_request_pending (void *cls,
               (NULL == address_without_port_q) ? "<unparsable>"
               : address_without_port_q);
   (void) pid;
+  /* Only the port may differ: the address we asked to connect to is
+     `PROTO-IP:0' for a NATed peer, while the queue that then materializes
+     sits at `PROTO-IP:port'.  The communicator must match all the same --
+     a challenge for a `tcp-' address is not answered by a `udp-' queue. */
   if ((GNUNET_YES == vs->awaiting_queue) &&
       (NULL != address_without_port_vs) &&
       (NULL != address_without_port_q) &&
+      (NULL != prefix_vs) &&
+      (NULL != prefix_q) &&
+      (0 == strcmp (prefix_vs, prefix_q)) &&
       (0 == strcmp (address_without_port_vs, address_without_port_q)))
   {
 
@@ -13622,6 +13711,8 @@ check_validation_request_pending (void *cls,
 
   GNUNET_free (address_without_port_vs);
   GNUNET_free (address_without_port_q);
+  GNUNET_free (prefix_vs);
+  GNUNET_free (prefix_q);
   return success;
 }
 
@@ -14096,18 +14187,22 @@ handle_add_queue_message (void *cls,
   /* check if valdiations are waiting for the queue */
   if (GNUNET_YES == GNUNET_CONTAINER_multipeermap_contains (validation_map,
                                                             &aqm->receiver))
-  {
-    if (GNUNET_SYSERR != GNUNET_CONTAINER_multipeermap_get_multiple (
-          validation_map,
-          &aqm->
-          receiver,
-          &
-          check_validation_request_pending,
-          queue))
-      start_address_validation (&aqm->receiver, queue->address);
-  }
-  else
-    start_address_validation (&aqm->receiver, queue->address);
+    (void) GNUNET_CONTAINER_multipeermap_get_multiple (
+      validation_map,
+      &aqm->receiver,
+      &check_validation_request_pending,
+      queue);
+  /* Always (also) validate the address of the queue itself.  A pending
+     validation served above may well be for a *different* address string:
+     #check_validation_request_pending() matches on the IP only, so a
+     validation state waiting for the NAT address `PROTO-IP:0' is happily
+     satisfied by a queue at `PROTO-IP:12345'.  If we stopped here,
+     #handle_validation_response() would later look for a queue at
+     `PROTO-IP:0' -- which never exists -- and drop the successful
+     validation on the floor without ever creating the virtual link.  That
+     is exactly what happens to the second of two peers behind the same
+     NAT, as both of them advertise the very same `PROTO-IP:0'. */
+  start_address_validation (&aqm->receiver, queue->address);
   /* look for traffic for this queue */
   // TODO Check whether this makes any sense at all.
   /*schedule_transmit_on_queue (GNUNET_TIME_UNIT_ZERO,

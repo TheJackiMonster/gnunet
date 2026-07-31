@@ -1769,6 +1769,39 @@ inject_rekey (struct Queue *queue)
 }
 
 
+/**
+ * Compute the key under which a pending NAT reversal request to @a target at
+ * @a in is stored in #pending_reversals.
+ *
+ * The peer identity MUST be part of the key: the addresses we request a
+ * reversal for have their port set to zero (that is what marks them as
+ * "behind a NAT"), and several peers can sit behind the same NAT and thus
+ * share one IP.  Keying on the address alone made the second such peer
+ * collide with the first, so that #mq_init() refused to ever create a queue
+ * for it ("There is already a request reversal") until #NAT_TIMEOUT.
+ *
+ * @param in address the reversal is sent to, the port is ignored
+ * @param target peer we would like to talk to
+ * @param[out] key set to the hash map key
+ */
+static void
+pending_reversal_key (const struct sockaddr *in,
+                      const struct GNUNET_PeerIdentity *target,
+                      struct GNUNET_HashCode *key)
+{
+  struct sockaddr_in v4;
+  struct GNUNET_HashContext *hsh;
+
+  GNUNET_assert (AF_INET == in->sa_family);
+  GNUNET_memcpy (&v4, in, sizeof(v4));
+  v4.sin_port = 0;
+  hsh = GNUNET_CRYPTO_hash_context_start ();
+  GNUNET_CRYPTO_hash_context_read (hsh, &v4, sizeof(v4));
+  GNUNET_CRYPTO_hash_context_read (hsh, target, sizeof(*target));
+  GNUNET_CRYPTO_hash_context_finish (hsh, key);
+}
+
+
 static int
 pending_reversals_delete_it (void *cls,
                              const struct GNUNET_HashCode *key,
@@ -1792,37 +1825,39 @@ pending_reversals_delete_it (void *cls,
 }
 
 
+/**
+ * We got a connection with @a sender at @a in, so a NAT reversal we may have
+ * requested for that peer has served its purpose (or will never do so).  Drop
+ * it, freeing the slot for further reversal requests.
+ *
+ * Note that this must be scoped to @a sender: another peer behind the same
+ * NAT may have a reversal of its own pending at the very same IP, and that
+ * one is none of our business here.
+ *
+ * @param in address we are talking to the peer at
+ * @param sa_family address family of @a in
+ * @param sender identity of the peer at @a in
+ */
 static void
 check_and_remove_pending_reversal (struct sockaddr *in, sa_family_t sa_family,
-                                   struct GNUNET_PeerIdentity *sender)
+                                   const struct GNUNET_PeerIdentity *sender)
 {
   if (AF_INET == sa_family)
   {
     struct PendingReversal *pending_reversal;
     struct GNUNET_HashCode key;
-    struct sockaddr_in *natted_address;
 
-    natted_address = GNUNET_memdup (in, sizeof (struct sockaddr));
-    natted_address->sin_port = 0;
-    GNUNET_CRYPTO_hash (natted_address,
-                        sizeof(struct sockaddr),
-                        &key);
-
+    pending_reversal_key (in, sender, &key);
     pending_reversal = GNUNET_CONTAINER_multihashmap_get (pending_reversals,
                                                           &key);
-    if (NULL != pending_reversal && (NULL == sender ||
-                                     0 != memcmp (sender,
-                                                  &pending_reversal->target,
-                                                  sizeof(struct
-                                                         GNUNET_PeerIdentity))))
+    if (NULL != pending_reversal)
     {
-      GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                  "Removing invalid pending reversal for `%s'at `%s'\n",
+      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                  "Removing completed pending reversal for `%s' at `%s'\n",
                   GNUNET_i2s (&pending_reversal->target),
                   GNUNET_a2s (in, sizeof (struct sockaddr)));
       pending_reversals_delete_it (NULL, &key, pending_reversal);
     }
-    GNUNET_free (natted_address);
   }
 }
 
@@ -1850,7 +1885,11 @@ free_proto_queue (struct ProtoQueue *pq)
     GNUNET_SCHEDULER_cancel (pq->write_task);
     pq->write_task = NULL;
   }
-  check_and_remove_pending_reversal (pq->address, pq->address->sa_family, NULL);
+  /* NOTE: deliberately no #check_and_remove_pending_reversal() here.  A proto
+     queue is anonymous -- we have not completed the KX, so we do not know
+     which peer this was.  Dropping "the" pending reversal for the IP used to
+     cancel the reversal of an unrelated peer that happens to sit behind the
+     same NAT.  A reversal that truly went nowhere expires on #NAT_TIMEOUT. */
   GNUNET_NETWORK_socket_close (pq->sock);
   GNUNET_free (pq->address);
   GNUNET_CONTAINER_DLL_remove (proto_head, proto_tail, pq);
@@ -2126,7 +2165,8 @@ try_handle_plaintext (struct Queue *queue)
     else if (GNUNET_TRANSPORT_CS_OUTBOUND ==     queue->cs)
     {
       check_and_remove_pending_reversal (queue->address,
-                                         queue->address->sa_family, NULL);
+                                         queue->address->sa_family,
+                                         &queue->target);
     }
 
     /**
@@ -3423,24 +3463,20 @@ try_connection_reversal (void *cls,
 static void
 pending_reversal_timeout (void *cls)
 {
-  struct sockaddr *in = cls;
-  struct PendingReversal *pending_reversal;
+  struct PendingReversal *pending_reversal = cls;
   struct GNUNET_HashCode key;
 
-  GNUNET_CRYPTO_hash (in,
-                      sizeof(struct sockaddr),
-                      &key);
-  pending_reversal = GNUNET_CONTAINER_multihashmap_get (pending_reversals,
-                                                        &key);
-
-  GNUNET_assert (NULL != pending_reversal);
-
+  pending_reversal->timeout_task = NULL;
+  pending_reversal_key (pending_reversal->in,
+                        &pending_reversal->target,
+                        &key);
   if (GNUNET_NO == GNUNET_CONTAINER_multihashmap_remove (pending_reversals,
                                                          &key,
                                                          pending_reversal))
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "No pending reversal found for address %s\n",
-                GNUNET_a2s (in, sizeof (struct sockaddr)));
+                GNUNET_a2s (pending_reversal->in,
+                            sizeof (struct sockaddr)));
   GNUNET_free (pending_reversal->in);
   GNUNET_free (pending_reversal);
 }
@@ -3523,15 +3559,13 @@ mq_init (void *cls, const struct GNUNET_PeerIdentity *peer, const char *address)
     if (0 == v4->sin_port)
     {
       is_natd = GNUNET_YES;
-      GNUNET_CRYPTO_hash (in,
-                          sizeof(struct sockaddr),
-                          &key);
+      pending_reversal_key (in, peer, &key);
       if (GNUNET_YES == GNUNET_CONTAINER_multihashmap_contains (
             pending_reversals,
             &key))
       {
-        GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                    "There is already a request reversal for `%s'at `%s'\n",
+        GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                    "There is already a request reversal for `%s' at `%s'\n",
                     GNUNET_i2s (peer),
                     address);
         GNUNET_free (in);
@@ -3592,10 +3626,10 @@ mq_init (void *cls, const struct GNUNET_PeerIdentity *peer, const char *address)
                                                       pending_reversal,
                                                       GNUNET_CONTAINER_MULTIHASHMAPOPTION_UNIQUE_ONLY));
     pending_reversal->target = *peer;
-    pending_reversal->timeout_task = GNUNET_SCHEDULER_add_delayed (NAT_TIMEOUT,
-                                                                   &
-                                                                   pending_reversal_timeout,
-                                                                   in);
+    pending_reversal->timeout_task = GNUNET_SCHEDULER_add_delayed (
+      NAT_TIMEOUT,
+      &pending_reversal_timeout,
+      pending_reversal);
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Created NAT WAIT connection to `%s' at `%s'\n",
                 GNUNET_i2s (peer),
