@@ -75,6 +75,14 @@
 #define BUF_SIZE (2 * 64 * 1024 + sizeof(struct TCPBox))
 
 /**
+ * Sentinel returned by #try_handle_plaintext() to say that it destroyed the
+ * queue it was given.  Distinct from 0 ("no complete message yet") because
+ * the caller must stop touching the queue entirely, not merely stop the
+ * parse loop.  No real message consumes this many bytes.
+ */
+#define TCP_QUEUE_GONE SIZE_MAX
+
+/**
  * How often do we rekey based on time (at least)
  */
 #define DEFAULT_REKEY_INTERVAL GNUNET_TIME_UNIT_DAYS
@@ -1982,13 +1990,25 @@ queue_write (void *cls)
   }
   {
     /* can we encrypt more? (always encrypt full messages, needed
-       such that #mq_cancel() can work!) */
-    unsigned int we_do_not_need_to_rekey = (0 < queue->rekey_left_bytes
-                                            - (queue->cwrite_off
-                                               + queue->pwrite_off
-                                               + sizeof (struct TCPRekey)));
-    if (we_do_not_need_to_rekey &&
-        (queue->pwrite_off > 0) &&
+       such that #mq_cancel() can work!)
+
+       NOTE: this used to be gated on a `we_do_not_need_to_rekey' flag
+       computed as `0 < rekey_left_bytes - (cwrite_off + pwrite_off +
+       sizeof (struct TCPRekey))'.  That subtraction is unsigned, so it
+       wrapped to a huge value precisely when the rekey budget was about to
+       run out -- inverting the test it was meant to express, and reporting
+       "no rekey needed" even for a @e rekey_left_bytes of zero.  The single
+       value it did get right, exact equality, was worse still: it let the
+       branch below call #inject_rekey() with a non-empty @e pwrite_buf,
+       which that function asserts against, and if neither rekey trigger
+       held it wedged this queue into a busy write loop that never drained
+       @e pwrite_buf again -- a stall the peer sees as silence while the
+       socket stays open and the communicator keeps reporting the queue up.
+
+       Encrypting a message first and rekeying immediately afterwards
+       overshoots the byte budget by at most one message, which against the
+       400 MB default is noise. */
+    if ((queue->pwrite_off > 0) &&
         (queue->cwrite_off + queue->pwrite_off <= BUF_SIZE))
     {
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
@@ -2006,11 +2026,15 @@ queue_write (void *cls)
       queue->cwrite_off += queue->pwrite_off;
       queue->pwrite_off = 0;
     }
-    // if ((-1 != unverified_size)&& ((0 == queue->pwrite_off) &&
+    /* Rekey once the byte budget is spent or the interval elapsed.
+       #inject_rekey() requires an empty plaintext buffer (it asserts on it)
+       and enough room in the ciphertext buffer; if either is missing we
+       simply rekey on a later #queue_write(), which the write task above
+       keeps arming for as long as anything is still buffered. */
     if (((0 == queue->rekey_left_bytes) ||
          (0 == GNUNET_TIME_absolute_get_remaining (
             queue->rekey_time).rel_value_us)) &&
-        (((0 == queue->pwrite_off) || ! we_do_not_need_to_rekey) &&
+        ((0 == queue->pwrite_off) &&
          (queue->cwrite_off + sizeof (struct TCPRekey) <= BUF_SIZE)))
     {
       inject_rekey (queue);
@@ -2287,10 +2311,16 @@ try_handle_plaintext (struct Queue *queue)
       return 0;
     }
     /* handle FINISH by destroying queue */
-    queue_destroy (queue);
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Handling plaintext, finish processed!\n");
-    break;
+    queue_destroy (queue);
+    /* NOTE: must return here rather than `break'.  #queue_destroy() releases
+       @a queue outright once its backpressure has drained, so neither the
+       @e unverified_size accounting below nor #queue_read()'s loop may look
+       at it again.  Falling through also hit `GNUNET_assert (0 != size)'
+       with @a size still zero -- receiving a perfectly ordinary FINISH thus
+       aborted the communicator, taking every other queue down with it. */
+    return TCP_QUEUE_GONE;
 
   default:
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
@@ -2379,6 +2409,8 @@ queue_read (void *cls)
     total = 0;
     while (0 != (done = try_handle_plaintext (queue)))
     {
+      if (TCP_QUEUE_GONE == done)
+        return;   /* @a queue was destroyed under us, do not touch it */
       /* 'done' bytes of plaintext were used, shift buffer */
       GNUNET_assert (done <= queue->pread_off);
       /* NOTE: this memmove() could possibly sometimes be
