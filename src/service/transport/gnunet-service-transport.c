@@ -13083,7 +13083,7 @@ lookup_communicator (const char *prefix)
       return tc;
   }
   GNUNET_log (
-    GNUNET_ERROR_TYPE_WARNING,
+    GNUNET_ERROR_TYPE_DEBUG,
     "Someone suggested use of communicator for `%s', but we do not have such a communicator!\n",
     prefix);
   return NULL;
