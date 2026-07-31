@@ -10386,7 +10386,21 @@ send_t_validation_response (struct CommunicatorMessageContext *cmc,
   }
 
   finish_cmc_handling (cmc);
-  if (NULL != vl)
+  /* An *unconfirmed* link is not a link -- it carries nothing, and CORE has
+     never been told about the peer.  Bailing out on one merely because it
+     exists is what deadlocks a pair of peers into permanent one-way state:
+     the challenger validated us, so it believes the connection is up and
+     starts sending us FLOW_CONTROL; #handle_flow_control() answers an
+     unknown sender by allocating exactly such an unconfirmed link; and from
+     then on every challenge it retransmits lands here, gets a response --
+     which keeps *its* side confirmed and its RTT healthy -- and returns
+     without ever validating an address of its own.  The unconfirmed link
+     reaps itself after #UNCONFIRMED_LINK_TIMEOUT, but the next FLOW_CONTROL
+     recreates it, and the peer keeps sending those precisely because it
+     thinks it is connected.  Nothing ever breaks the tie, so CORE on this
+     side never hears about the peer and never answers its handshake.
+     Only a confirmed link means there is nothing left to do. */
+  if ((NULL != vl) && (GNUNET_YES == vl->confirmed))
     return;
 
   /* For us, the link is still down, but we need bi-directional
