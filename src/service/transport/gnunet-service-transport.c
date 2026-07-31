@@ -8172,6 +8172,13 @@ send_msg_from_cache (struct VirtualLink *vl)
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "%u items still in ring buffer\n",
                 ring_buffer_head);
+    /* If we consumed nothing, compaction rewrote the buffer in place and
+       left the write index one past the end.  #handle_raw_message() would
+       then read ring_buffer[RING_BUFFER_SIZE] and free whatever that is.
+       The buffer is still full, and compaction moved the oldest entry to
+       slot 0, so that is where the next write belongs. */
+    if (RING_BUFFER_SIZE == ring_buffer_head)
+      ring_buffer_head = 0;
   }
 
   if ((GNUNET_YES == is_ring_buffer_dv_full) || (0 < ring_buffer_dv_head))
@@ -8233,7 +8240,10 @@ send_msg_from_cache (struct VirtualLink *vl)
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "%u items still in ring buffer dv.\n",
                 ring_buffer_dv_head);
-
+    /* Same one-past-the-end hazard as above: #forward_dv_box() reads
+       ring_buffer_dv[ring_buffer_dv_head] and GNUNET_free()s it. */
+    if (RING_BUFFER_SIZE == ring_buffer_dv_head)
+      ring_buffer_dv_head = 0;
   }
 }
 
@@ -14551,6 +14561,35 @@ free_neighbour_cb (void *cls,
 
 
 /**
+ * Free virtual link entry.
+ *
+ * A link with neither a `struct Neighbour' nor a `struct DistanceVector'
+ * -- one we created from an inbound FLOW_CONTROL message and that never
+ * got confirmed -- is owned by nothing but its @e unconfirmed_timeout_task,
+ * so unlike neighbours it routinely survives to here.  Not a bug, no
+ * GNUNET_break().
+ *
+ * @param cls NULL
+ * @param pid unused
+ * @param value a `struct VirtualLink'
+ * @return #GNUNET_OK (always)
+ */
+static int
+free_virtual_link_cb (void *cls,
+                      const struct GNUNET_PeerIdentity *pid,
+                      void *value)
+{
+  struct VirtualLink *vl = value;
+
+  (void) cls;
+  (void) pid;
+  free_virtual_link (vl);
+
+  return GNUNET_OK;
+}
+
+
+/**
  * Free DV route entry.
  *
  * @param cls NULL
@@ -14669,6 +14708,18 @@ do_shutdown (void *cls)
   }
   GNUNET_CONTAINER_multipeermap_iterate (neighbours,
                                          &free_neighbour_cb, NULL);
+  /* Freeing a neighbour takes its virtual link with it, so whatever is
+     left here is ownerless: a link we created from an inbound FLOW_CONTROL
+     message that never got confirmed, kept alive only by its @e
+     unconfirmed_timeout_task.  #GNUNET_SCHEDULER_shutdown() does not run
+     that task, so leaving the link in place left the task armed against a
+     map we destroy further down -- it fired afterwards and
+     #free_virtual_link() called GNUNET_CONTAINER_multipeermap_remove() on
+     NULL.  Drop them here, while every structure they touch is still
+     alive. */
+  GNUNET_CONTAINER_multipeermap_iterate (links,
+                                         &free_virtual_link_cb,
+                                         NULL);
   if (NULL != validation_task)
   {
     GNUNET_SCHEDULER_cancel (validation_task);
