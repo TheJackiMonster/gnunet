@@ -9634,37 +9634,23 @@ update_backtalker_monotime (struct Backtalker *b)
 }
 
 
-struct DecapsDvBoxCls
-{
-  struct CommunicatorMessageContext *cmc;
-  const struct TransportDVBoxMessage *dvb;
-  struct PilsRequest *pr;
-};
-
-
+/**
+ * Open the DV box @a dvb addressed to us, using the key material @a km
+ * decapsulated from its ephemeral key.
+ *
+ * @param cmc context of the message being handled
+ * @param dvb the box, valid for the duration of this call
+ * @param km decapsulation of @a dvb's @e ephemeral_key
+ */
 static void
-decaps_dv_box_cb (void *cls, const struct GNUNET_ShortHashCode *km)
+decaps_dv_box_cont (struct CommunicatorMessageContext *cmc,
+                    const struct TransportDVBoxMessage *dvb,
+                    const struct GNUNET_ShortHashCode *km)
 {
-  struct DecapsDvBoxCls *decaps_dv_box_cls = cls;
-  struct CommunicatorMessageContext *cmc = decaps_dv_box_cls->cmc;
-  const struct TransportDVBoxMessage *dvb = decaps_dv_box_cls->dvb;
   const unsigned char *hdr;
   size_t hdr_len;
   struct GNUNET_CRYPTO_AeadSecretKey *key;
 
-  decaps_dv_box_cls->pr->op = NULL;
-  GNUNET_CONTAINER_DLL_remove (pils_requests_head,
-                               pils_requests_tail,
-                               decaps_dv_box_cls->pr);
-  GNUNET_free (decaps_dv_box_cls->pr);
-  /* @e cmc and @e dvb are already copied into locals above */
-  GNUNET_free (decaps_dv_box_cls);
-  if (NULL == km)
-  {
-    GNUNET_break_op (0);
-    finish_cmc_handling (cmc);
-    return;
-  }
   key = (struct GNUNET_CRYPTO_AeadSecretKey*) km;
   hdr = (const unsigned char *) &dvb[1];
   {
@@ -9850,7 +9836,6 @@ handle_dv_box (void *cls, const struct TransportDVBoxMessage *dvb)
   const char *enc_payload = (const char *) &hops[num_hops];
   uint16_t enc_payload_size =
     size - (num_hops * sizeof(struct GNUNET_PeerIdentity));
-  struct DecapsDvBoxCls *decaps_dv_box_cls;
   const struct GNUNET_PeerIdentity *my_identity;
 
   my_identity = GNUNET_PILS_get_identity (pils);
@@ -9932,20 +9917,24 @@ handle_dv_box (void *cls, const struct TransportDVBoxMessage *dvb)
 
   {
     // DH key derivation with received DV, could be garbage.
-    decaps_dv_box_cls = GNUNET_new (struct DecapsDvBoxCls);
-    decaps_dv_box_cls->cmc = cmc;
-    decaps_dv_box_cls->dvb = dvb;
-    decaps_dv_box_cls->pr = GNUNET_new (struct PilsRequest);
+    const struct GNUNET_CRYPTO_EddsaPrivateKey *my_private_key;
+    struct GNUNET_ShortHashCode km;
 
-    GNUNET_CONTAINER_DLL_insert (pils_requests_head,
-                                 pils_requests_tail,
-                                 decaps_dv_box_cls->pr);
-    decaps_dv_box_cls->pr->op = GNUNET_PILS_kem_decaps (pils,
-                                                        &dvb->ephemeral_key,
-                                                        decaps_dv_box_cb,
-                                                        decaps_dv_box_cls);
+    my_private_key = GNUNET_PILS_get_private_key (pils);
+    if ( (NULL == my_private_key) ||
+         (GNUNET_OK !=
+          GNUNET_CRYPTO_eddsa_kem_decaps (my_private_key,
+                                          &dvb->ephemeral_key,
+                                          &km)) )
+    {
+      GNUNET_break_op (0);
+      finish_cmc_handling (cmc);
+      return;
+    }
+    decaps_dv_box_cont (cmc,
+                        dvb,
+                        &km);
   }
-  // TODO keep track of cls and potentially clean
 }
 
 
@@ -14745,6 +14734,15 @@ run (void *cls,
     GNUNET_SCHEDULER_shutdown ();
     return;
   }
+  /* Decapsulate DV box ephemeral keys ourselves.  #handle_dv_box() needs
+     the key material while it still has the box, which points into the
+     communicator's inbound message and is gone the moment the handler
+     returns -- so the asynchronous answer arrived to a dangling @a dvb. */
+  if (GNUNET_OK !=
+      GNUNET_PILS_enable_private_key (pils))
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                _ ("Failed to load our private key, "
+                   "cannot open DV boxes addressed to us\n"));
 }
 
 
