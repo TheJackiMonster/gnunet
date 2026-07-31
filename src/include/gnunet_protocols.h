@@ -3421,6 +3421,24 @@ extern "C" {
 #define GNUNET_MESSAGE_TYPE_TRANSPORT_BURST_FINISHED 1254
 
 /**
+ * Request a one-shot listing of the virtual links transport currently
+ * has, with their flow control state.
+ */
+#define GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_REQUEST 1255
+
+/**
+ * Information about a single virtual link, in response to a
+ * #GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_REQUEST.
+ */
+#define GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_RESPONSE 1256
+
+/**
+ * End of the responses to a
+ * #GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_REQUEST.
+ */
+#define GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_RESPONSE_END 1257
+
+/**
  * Message exchanged between communicators to confirm
  * successful KX (and address validation).
  */

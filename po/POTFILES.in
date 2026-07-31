@@ -1,6 +1,7 @@
 src/cli/arm/gnunet-arm.c
 src/cli/cadet/gnunet-cadet.c
 src/cli/core/gnunet-core.c
+src/cli/transport/gnunet-transport.c
 src/cli/datastore/gnunet-datastore.c
 src/cli/dht/gnunet-dht-get.c
 src/cli/dht/gnunet-dht-hello.c
@@ -483,7 +484,6 @@ src/service/transport/gnunet-communicator-tcp.c
 src/service/transport/gnunet-communicator-udp.c
 src/service/transport/gnunet-communicator-unix.c
 src/service/transport/gnunet-service-transport.c
-src/service/transport/gnunet-transport.c
 src/service/transport/plugin_testing_transport_just_run.c
 src/service/transport/plugin_testing_transport_nat_mapping.c
 src/service/transport/plugin_testing_transport_nat_upnp.c

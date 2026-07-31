@@ -289,4 +289,208 @@ GNUNET_TRANSPORT_monitor_cancel (struct GNUNET_TRANSPORT_MonitorContext *mc)
 }
 
 
+/* ***************** listing virtual links ******************* */
+
+
+/**
+ * Opaque handle for a #GNUNET_TRANSPORT_links_list() operation.
+ */
+struct GNUNET_TRANSPORT_LinkListContext
+{
+  /**
+   * Queue to talk to the transport service.
+   */
+  struct GNUNET_MQ_Handle *mq;
+
+  /**
+   * Function to call with each link, and once with NULL at the end.
+   */
+  GNUNET_TRANSPORT_LinkCallback cb;
+
+  /**
+   * Closure for @e cb.
+   */
+  void *cb_cls;
+};
+
+
+/**
+ * Tell the caller we are done and tear the operation down.
+ *
+ * @param llc operation that finished
+ */
+static void
+link_list_done (struct GNUNET_TRANSPORT_LinkListContext *llc)
+{
+  GNUNET_TRANSPORT_LinkCallback cb = llc->cb;
+  void *cb_cls = llc->cb_cls;
+
+  GNUNET_TRANSPORT_links_list_cancel (llc);
+  cb (cb_cls, NULL, NULL);
+}
+
+
+/**
+ * Function called on MQ errors.  There is nothing to retry -- this is a
+ * one-shot request -- so report the end of the listing.
+ *
+ * @param cls our `struct GNUNET_TRANSPORT_LinkListContext *`
+ * @param error what error happened?
+ */
+static void
+link_list_error_handler (void *cls, enum GNUNET_MQ_Error error)
+{
+  struct GNUNET_TRANSPORT_LinkListContext *llc = cls;
+
+  GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+              "Transport service disconnected while listing links (%d)\n",
+              (int) error);
+  link_list_done (llc);
+}
+
+
+/**
+ * Validate a link listing response.
+ *
+ * @param cls our `struct GNUNET_TRANSPORT_LinkListContext *`
+ * @param resp the response to check
+ * @return #GNUNET_OK if @a resp is well-formed
+ */
+static enum GNUNET_GenericReturnValue
+check_link_list_response (
+  void *cls,
+  const struct GNUNET_TRANSPORT_LinkListResponse *resp)
+{
+  const char *ccs = (const char *) &resp[1];
+  uint16_t slen = ntohs (resp->header.size) - sizeof (*resp);
+
+  (void) cls;
+  if ((0 == slen) || ('\0' != ccs[slen - 1]))
+  {
+    GNUNET_break (0);
+    return GNUNET_SYSERR;
+  }
+  return GNUNET_OK;
+}
+
+
+/**
+ * Handle a link listing response.
+ *
+ * @param cls our `struct GNUNET_TRANSPORT_LinkListContext *`
+ * @param resp the response
+ */
+static void
+handle_link_list_response (
+  void *cls,
+  const struct GNUNET_TRANSPORT_LinkListResponse *resp)
+{
+  struct GNUNET_TRANSPORT_LinkListContext *llc = cls;
+  struct GNUNET_TRANSPORT_LinkInformation li;
+
+  memset (&li, 0, sizeof (li));
+  li.communicators = (const char *) &resp[1];
+  li.route = (enum GNUNET_TRANSPORT_LinkRoute) ntohl (resp->route);
+  li.confirmed = (int) ntohl (resp->confirmed);
+  li.distance = ntohl (resp->distance);
+  li.num_queues = ntohl (resp->num_queues);
+  li.core_recv_window = (int) (int32_t) ntohl (resp->core_recv_window);
+  li.stalled = ntohl (resp->stalled);
+  li.pending = ntohl (resp->pending);
+  li.fc_retransmit_count = ntohl (resp->fc_retransmit_count);
+  li.available_fc_window_size = GNUNET_ntohll (resp->available_fc_window_size);
+  li.incoming_fc_window_size_ram
+    = GNUNET_ntohll (resp->incoming_fc_window_size_ram);
+  li.incoming_fc_window_size = GNUNET_ntohll (resp->incoming_fc_window_size);
+  li.incoming_fc_window_size_used
+    = GNUNET_ntohll (resp->incoming_fc_window_size_used);
+  li.incoming_fc_window_size_loss
+    = (int64_t) GNUNET_ntohll ((uint64_t) resp->incoming_fc_window_size_loss);
+  li.outbound_fc_window_size = GNUNET_ntohll (resp->outbound_fc_window_size);
+  li.outbound_fc_window_size_used
+    = GNUNET_ntohll (resp->outbound_fc_window_size_used);
+  li.last_fc_rtt = GNUNET_TIME_relative_ntoh (resp->last_fc_rtt);
+  li.other_rtt = GNUNET_TIME_relative_ntoh (resp->other_rtt);
+  li.last_fc_transmission
+    = GNUNET_TIME_absolute_ntoh (resp->last_fc_transmission);
+  llc->cb (llc->cb_cls, &resp->target, &li);
+}
+
+
+/**
+ * Handle the end of a link listing.
+ *
+ * @param cls our `struct GNUNET_TRANSPORT_LinkListContext *`
+ * @param msg the end message
+ */
+static void
+handle_link_list_response_end (void *cls,
+                               const struct GNUNET_MessageHeader *msg)
+{
+  struct GNUNET_TRANSPORT_LinkListContext *llc = cls;
+
+  (void) msg;
+  link_list_done (llc);
+}
+
+
+struct GNUNET_TRANSPORT_LinkListContext *
+GNUNET_TRANSPORT_links_list (const struct GNUNET_CONFIGURATION_Handle *cfg,
+                             const struct GNUNET_PeerIdentity *peer,
+                             int include_unconfirmed,
+                             GNUNET_TRANSPORT_LinkCallback cb,
+                             void *cb_cls)
+{
+  struct GNUNET_TRANSPORT_LinkListContext *llc
+    = GNUNET_new (struct GNUNET_TRANSPORT_LinkListContext);
+  struct GNUNET_MQ_MessageHandler handlers[] = {
+    GNUNET_MQ_hd_var_size (link_list_response,
+                           GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_RESPONSE,
+                           struct GNUNET_TRANSPORT_LinkListResponse,
+                           llc),
+    GNUNET_MQ_hd_fixed_size (
+      link_list_response_end,
+      GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_RESPONSE_END,
+      struct GNUNET_MessageHeader,
+      llc),
+    GNUNET_MQ_handler_end ()
+  };
+  struct GNUNET_TRANSPORT_LinkListRequest *req;
+  struct GNUNET_MQ_Envelope *env;
+
+  llc->cb = cb;
+  llc->cb_cls = cb_cls;
+  llc->mq = GNUNET_CLIENT_connect (cfg,
+                                   "transport",
+                                   handlers,
+                                   &link_list_error_handler,
+                                   llc);
+  if (NULL == llc->mq)
+  {
+    GNUNET_free (llc);
+    return NULL;
+  }
+  env = GNUNET_MQ_msg (req,
+                       GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_REQUEST);
+  req->include_unconfirmed = htonl ((uint32_t) include_unconfirmed);
+  if (NULL != peer)
+    req->peer = *peer;
+  GNUNET_MQ_send (llc->mq, env);
+  return llc;
+}
+
+
+void
+GNUNET_TRANSPORT_links_list_cancel (
+  struct GNUNET_TRANSPORT_LinkListContext *llc)
+{
+  if (NULL != llc->mq)
+  {
+    GNUNET_MQ_destroy (llc->mq);
+    llc->mq = NULL;
+  }
+  GNUNET_free (llc);
+}
+
+
 /* end of transport_api2_monitor.c */

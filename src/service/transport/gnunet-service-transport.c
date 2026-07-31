@@ -12889,6 +12889,207 @@ handle_monitor_start (void *cls,
 
 
 /**
+ * Closure for #report_link().
+ */
+struct LinkListContext
+{
+  /**
+   * Client asking for the listing.
+   */
+  struct TransportClient *tc;
+
+  /**
+   * Also report links that are not confirmed?
+   */
+  int include_unconfirmed;
+};
+
+
+/**
+ * Build the 0-terminated, comma-separated list of address prefixes of the
+ * communicators that own the queues of @a n, without repeats.
+ *
+ * @param n neighbour to inspect, may be NULL
+ * @param[out] num_queues set to the number of queues considered
+ * @return list to be released with #GNUNET_free()
+ */
+static char *
+communicator_list (struct Neighbour *n,
+                   unsigned int *num_queues)
+{
+  char *ret = GNUNET_strdup ("");
+
+  *num_queues = 0;
+  if (NULL == n)
+    return ret;
+  for (struct Queue *q = n->queue_head; NULL != q; q = q->next_neighbour)
+  {
+    const char *prefix = q->tc->details.communicator.address_prefix;
+    size_t plen = strlen (prefix);
+    const char *pos;
+    char *tmp;
+
+    (*num_queues)++;
+    if (0 == plen)
+      continue;
+    /* Several queues to one neighbour routinely share a communicator;
+       name each one once. */
+    for (pos = strstr (ret, prefix);
+         NULL != pos;
+         pos = strstr (pos + 1, prefix))
+      if (((pos == ret) || (',' == pos[-1])) &&
+          (('\0' == pos[plen]) || (',' == pos[plen])))
+        break;
+    if (NULL != pos)
+      continue;
+    GNUNET_asprintf (&tmp, "%s%s%s", ret, ('\0' == ret[0]) ? "" : ",", prefix);
+    GNUNET_free (ret);
+    ret = tmp;
+  }
+  return ret;
+}
+
+
+/**
+ * Send the state of the virtual link @a value to the requesting client.
+ *
+ * @param cls a `struct LinkListContext *`
+ * @param pid peer at the other end of the link
+ * @param value the `struct VirtualLink *` to report on
+ * @return #GNUNET_OK (continue to iterate)
+ */
+static enum GNUNET_GenericReturnValue
+report_link (void *cls, const struct GNUNET_PeerIdentity *pid, void *value)
+{
+  struct LinkListContext *llc = cls;
+  struct VirtualLink *vl = value;
+  struct GNUNET_TRANSPORT_LinkListResponse *resp;
+  struct GNUNET_MQ_Envelope *env;
+  unsigned int pending = 0;
+  unsigned int num_queues = 0;
+  unsigned int distance = 0;
+  struct Neighbour *hop;
+  char *ccs;
+  size_t clen;
+
+  if ((GNUNET_YES != llc->include_unconfirmed) &&
+      (GNUNET_YES != vl->confirmed))
+    return GNUNET_OK;
+  for (struct PendingMessage *pm = vl->pending_msg_head;
+       NULL != pm;
+       pm = pm->next_vl)
+    pending++;
+  if (NULL != vl->n)
+  {
+    hop = vl->n;
+  }
+  else
+  {
+    /* Report the best (shortest) of the paths we currently know, and the
+       communicators that carry its first hop. */
+    struct DistanceVectorHop *best = NULL;
+
+    distance = UINT_MAX;
+    if (NULL != vl->dv)
+      for (struct DistanceVectorHop *pos = vl->dv->dv_head;
+           NULL != pos;
+           pos = pos->next_dv)
+        if (pos->distance < distance)
+        {
+          distance = pos->distance;
+          best = pos;
+        }
+    if (NULL == best)
+      distance = 0;   /* no paths left; report the link as adjacent */
+    hop = (NULL != best) ? best->next_hop : NULL;
+  }
+  ccs = communicator_list (hop, &num_queues);
+  clen = strlen (ccs) + 1;
+  env = GNUNET_MQ_msg_extra (resp,
+                             clen,
+                             GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_RESPONSE);
+  memcpy (&resp[1], ccs, clen);
+  GNUNET_free (ccs);
+  resp->target = *pid;
+  resp->confirmed = htonl ((uint32_t) vl->confirmed);
+  resp->route = htonl ((uint32_t) ((NULL != vl->n)
+                                   ? GNUNET_TRANSPORT_LINK_ROUTE_DIRECT
+                                   : GNUNET_TRANSPORT_LINK_ROUTE_DV));
+  resp->distance = htonl ((uint32_t) distance);
+  resp->num_queues = htonl ((uint32_t) num_queues);
+  resp->core_recv_window = htonl ((int32_t) vl->core_recv_window);
+  resp->stalled = htonl ((uint32_t) vl->cmc_count);
+  resp->pending = htonl (pending);
+  resp->fc_retransmit_count = htonl ((uint32_t) vl->fc_retransmit_count);
+  resp->available_fc_window_size
+    = GNUNET_htonll (vl->available_fc_window_size);
+  resp->incoming_fc_window_size_ram
+    = GNUNET_htonll (vl->incoming_fc_window_size_ram);
+  resp->incoming_fc_window_size
+    = GNUNET_htonll (vl->incoming_fc_window_size);
+  resp->incoming_fc_window_size_used
+    = GNUNET_htonll (vl->incoming_fc_window_size_used);
+  resp->incoming_fc_window_size_loss
+    = GNUNET_htonll ((uint64_t) vl->incoming_fc_window_size_loss);
+  resp->outbound_fc_window_size
+    = GNUNET_htonll (vl->outbound_fc_window_size);
+  resp->outbound_fc_window_size_used
+    = GNUNET_htonll (vl->outbound_fc_window_size_used);
+  resp->last_fc_rtt = GNUNET_TIME_relative_hton (vl->last_fc_rtt);
+  resp->other_rtt = GNUNET_TIME_relative_hton (vl->other_rtt);
+  resp->last_fc_transmission
+    = GNUNET_TIME_absolute_hton (vl->last_fc_transmission);
+  GNUNET_MQ_send (llc->tc->mq, env);
+  return GNUNET_OK;
+}
+
+
+/**
+ * A client asks for the virtual links we currently have.  Answer with one
+ * #GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_RESPONSE per link, then a
+ * #GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_RESPONSE_END.
+ *
+ * @param cls the client
+ * @param lr the request
+ */
+static void
+handle_link_list_request (
+  void *cls,
+  const struct GNUNET_TRANSPORT_LinkListRequest *lr)
+{
+  struct TransportClient *tc = cls;
+  struct LinkListContext llc = {
+    .tc = tc,
+    .include_unconfirmed = (int) ntohl (lr->include_unconfirmed)
+  };
+  struct GNUNET_MQ_Envelope *env;
+  struct GNUNET_MessageHeader *end;
+
+  if (CT_NONE != tc->type)
+  {
+    GNUNET_break (0);
+    GNUNET_SERVICE_client_drop (tc->client);
+    return;
+  }
+  if (GNUNET_YES == GNUNET_is_zero (&lr->peer))
+  {
+    GNUNET_CONTAINER_multipeermap_iterate (links, &report_link, &llc);
+  }
+  else
+  {
+    struct VirtualLink *vl = lookup_virtual_link (&lr->peer);
+
+    if (NULL != vl)
+      report_link (&llc, &lr->peer, vl);
+  }
+  env = GNUNET_MQ_msg (end,
+                       GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_RESPONSE_END);
+  GNUNET_MQ_send (tc->mq, env);
+  GNUNET_SERVICE_client_continue (tc->client);
+}
+
+
+/**
  * Find transport client providing communication service
  * for the protocol @a prefix.
  *
@@ -14925,6 +15126,10 @@ GNUNET_SERVICE_MAIN (
   GNUNET_MQ_hd_fixed_size (monitor_start,
                            GNUNET_MESSAGE_TYPE_TRANSPORT_MONITOR_START,
                            struct GNUNET_TRANSPORT_MonitorStart,
+                           NULL),
+  GNUNET_MQ_hd_fixed_size (link_list_request,
+                           GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_REQUEST,
+                           struct GNUNET_TRANSPORT_LinkListRequest,
                            NULL),
   GNUNET_MQ_handler_end ());
 

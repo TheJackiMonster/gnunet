@@ -29,6 +29,7 @@
 #include "gnunet_util_lib.h"
 #include "gnunet_time_lib.h"
 #include "gnunet_constants.h"
+#include "gnunet_transport_monitor_service.h"
 
 #define DEBUG_TRANSPORT GNUNET_EXTRA_LOGGING
 
@@ -772,6 +773,146 @@ struct GNUNET_TRANSPORT_MonitorData
   uint32_t num_bytes_pending GNUNET_PACKED;
 
   /* Followed by 0-terminated address of the peer */
+};
+
+
+/**
+ * Request a one-shot listing of our virtual links.
+ */
+struct GNUNET_TRANSPORT_LinkListRequest
+{
+  /**
+   * Type will be #GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_REQUEST.
+   */
+  struct GNUNET_MessageHeader header;
+
+  /**
+   * #GNUNET_YES to also report links that are not confirmed.
+   */
+  uint32_t include_unconfirmed GNUNET_PACKED;
+
+  /**
+   * Link to report on, all zeros for "all links".
+   */
+  struct GNUNET_PeerIdentity peer;
+};
+
+
+/**
+ * State of one virtual link.
+ */
+struct GNUNET_TRANSPORT_LinkListResponse
+{
+  /**
+   * Type will be #GNUNET_MESSAGE_TYPE_TRANSPORT_LINK_LIST_RESPONSE.
+   */
+  struct GNUNET_MessageHeader header;
+
+  /**
+   * Peer at the other end of the link.
+   */
+  struct GNUNET_PeerIdentity target;
+
+  /**
+   * #GNUNET_YES if the link is confirmed, i.e. established.
+   */
+  uint32_t confirmed GNUNET_PACKED;
+
+  /**
+   * An `enum GNUNET_TRANSPORT_LinkRoute' in NBO.
+   */
+  uint32_t route GNUNET_PACKED;
+
+  /**
+   * Distance of the DV path, 0 if @e route is
+   * #GNUNET_TRANSPORT_LINK_ROUTE_DIRECT.
+   */
+  uint32_t distance GNUNET_PACKED;
+
+  /**
+   * Number of queues to the neighbour, 0 if @e route is
+   * #GNUNET_TRANSPORT_LINK_ROUTE_DV.
+   */
+  uint32_t num_queues GNUNET_PACKED;
+
+  /**
+   * How many more messages we may hand to CORE before it must
+   * acknowledge them.  SIGNED, and at or below zero exactly when we are
+   * withholding flow control credit from the communicators.
+   */
+  int32_t core_recv_window GNUNET_PACKED;
+
+  /**
+   * Number of messages whose flow control ACK we are withholding because
+   * @e core_recv_window is exhausted.
+   */
+  uint32_t stalled GNUNET_PACKED;
+
+  /**
+   * Number of messages queued for transmission to @e target.
+   */
+  uint32_t pending GNUNET_PACKED;
+
+  /**
+   * Number of flow control retransmissions of the running task.
+   */
+  uint32_t fc_retransmit_count GNUNET_PACKED;
+
+  /**
+   * RAM we are willing to spend on this link.
+   */
+  uint64_t available_fc_window_size GNUNET_PACKED;
+
+  /**
+   * RAM currently held for this link.
+   */
+  uint64_t incoming_fc_window_size_ram GNUNET_PACKED;
+
+  /**
+   * Window we last granted the other peer.
+   */
+  uint64_t incoming_fc_window_size GNUNET_PACKED;
+
+  /**
+   * How much of @e incoming_fc_window_size the other peer used.
+   */
+  uint64_t incoming_fc_window_size_used GNUNET_PACKED;
+
+  /**
+   * Current estimate of the message loss rate for the sender.  SIGNED,
+   * may be negative on out-of-order delivery.
+   */
+  int64_t incoming_fc_window_size_loss GNUNET_PACKED;
+
+  /**
+   * Window the other peer granted us.
+   */
+  uint64_t outbound_fc_window_size GNUNET_PACKED;
+
+  /**
+   * How much of @e outbound_fc_window_size we used.
+   */
+  uint64_t outbound_fc_window_size_used GNUNET_PACKED;
+
+  /**
+   * RTT of the last flow control exchange.
+   */
+  struct GNUNET_TIME_RelativeNBO last_fc_rtt;
+
+  /**
+   * RTT over all DV paths, as calculated by the target.
+   */
+  struct GNUNET_TIME_RelativeNBO other_rtt;
+
+  /**
+   * When did we last send a flow control message?
+   */
+  struct GNUNET_TIME_AbsoluteNBO last_fc_transmission;
+
+  /* Followed by a 0-terminated, comma-separated list of the address
+     prefixes of the communicators currently carrying this link ("tcp",
+     "udp", ...).  For a DV link these are the communicators to the next
+     hop of the shortest path, not to @e target.  May be empty. */
 };
 
 
