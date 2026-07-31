@@ -3219,6 +3219,53 @@ static struct PilsRequest *pils_requests_head;
 static struct PilsRequest *pils_requests_tail;
 
 /**
+ * Sign @a purpose with the private key of our current peer identity.
+ *
+ * This is the synchronous counterpart of
+ * #GNUNET_PILS_sign_by_peer_identity(): #GNUNET_PILS_enable_private_key()
+ * gave us the key itself, so the signature is available before we return
+ * instead of after a round-trip through the PILS service.
+ *
+ * Prefer it everywhere.  Signing asynchronously means suspending whatever
+ * the signature was needed for until the scheduler comes back, and the
+ * state that has to survive until then is state we do not control: a
+ * `struct CommunicatorMessageContext` keeps its communicator *client*
+ * blocked until #finish_cmc_handling() runs, and a communicator we stop
+ * reading from does not stop receiving -- it starts discarding ("transport
+ * is too slow", see #GNUNET_TRANSPORT_communicator_receive()).  So one
+ * signature that PILS is slow to answer, or never answers because the
+ * connection broke, does not delay one message: it silently drops every
+ * peer that communicator carries.
+ *
+ * @param purpose what to sign (size, purpose and data)
+ * @param[out] sig where to write the signature
+ * @return #GNUNET_OK on success, #GNUNET_SYSERR if we have no usable
+ *         private key for our current peer identity
+ */
+static enum GNUNET_GenericReturnValue
+sign_by_my_identity (const struct GNUNET_CRYPTO_SignaturePurpose *purpose,
+                     struct GNUNET_CRYPTO_EddsaSignature *sig)
+{
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *my_private_key;
+
+  my_private_key = GNUNET_PILS_get_private_key (pils);
+  if (NULL == my_private_key)
+  {
+    /* #run() enables local key access, so this means the key on disk does
+       not match the identity PILS announced, or no identity is known yet. */
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "No private key for our peer identity, cannot sign\n");
+    GNUNET_STATISTICS_update (GST_stats,
+                              "# signatures failed (no private key)",
+                              1,
+                              GNUNET_NO);
+    return GNUNET_SYSERR;
+  }
+  return GNUNET_CRYPTO_eddsa_sign_ (my_private_key, purpose, sig);
+}
+
+
+/**
  * Task run to initiate DV learning.
  */
 static struct GNUNET_SCHEDULER_Task *dvlearn_task;
@@ -5206,43 +5253,24 @@ check_communicator_backchannel (
 }
 
 
-struct SignDvCls
-{
-  struct DistanceVector *dv;
-  struct PilsRequest *req;
-};
-
-
-static void
-sign_dv_cb (void *cls,
-            const struct GNUNET_PeerIdentity *pid,
-            const struct GNUNET_CRYPTO_EddsaSignature *sig)
-{
-  struct SignDvCls *sign_dv_cls = cls;
-  struct DistanceVector *dv = sign_dv_cls->dv;
-  struct PilsRequest *pr = sign_dv_cls->req;
-
-  pr->op = NULL;
-  GNUNET_CONTAINER_DLL_remove (pils_requests_head,
-                               pils_requests_tail,
-                               pr);
-  GNUNET_free (pr);
-
-  dv->sender_sig = *sig;
-  GNUNET_free (sign_dv_cls);
-}
-
-
 /**
- * Sign ephemeral keys in our @a dv are current.
+ * Sign the ephemeral key in @a dv, and mark it current.
  *
- * @param[in,out] dv virtual link to update ephemeral for
+ * MUST be synchronous.  #encapsulate_for_dv() copies @e sender_sig into
+ * the box it is about to encrypt on the very next line, so a signature
+ * that only arrives once PILS answers is a signature the receiver never
+ * sees.  Worse, @e ephemeral_key and @e monotime are updated here and go
+ * out immediately: every box sent between the call and the answer carries
+ * the *new* ephemeral under the *previous* signature, which the receiver
+ * cannot verify, and it drops all of them.
+ *
+ * @param[in,out] dv distance vector to update the ephemeral for
+ * @return #GNUNET_OK if @e sender_sig now covers @e ephemeral_key
  */
-static void
+static enum GNUNET_GenericReturnValue
 sign_ephemeral (struct DistanceVector *dv)
 {
   struct EphemeralConfirmationPS ec;
-  struct SignDvCls *sign_dv_cls;
 
   dv->monotime = GNUNET_TIME_absolute_get_monotonic (GST_cfg);
   dv->ephemeral_validity =
@@ -5252,16 +5280,7 @@ sign_ephemeral (struct DistanceVector *dv)
   ec.ephemeral_key = dv->ephemeral_key;
   ec.sender_monotonic_time = GNUNET_TIME_absolute_hton (dv->monotime);
   ec.purpose.size = htonl (sizeof(ec));
-  sign_dv_cls = GNUNET_new (struct SignDvCls);
-  sign_dv_cls->req = GNUNET_new (struct PilsRequest);
-  sign_dv_cls->dv = dv;
-  GNUNET_CONTAINER_DLL_insert (pils_requests_head,
-                               pils_requests_tail,
-                               sign_dv_cls->req);
-  sign_dv_cls->req->op = GNUNET_PILS_sign_by_peer_identity (pils,
-                                                            &ec.purpose,
-                                                            sign_dv_cb,
-                                                            sign_dv_cls);
+  return sign_by_my_identity (&ec.purpose, &dv->sender_sig);
 }
 
 
@@ -5620,7 +5639,14 @@ encapsulate_for_dv (struct DistanceVector *dv,
     GNUNET_free (dv->km);   /* do not leak the previous key material */
     dv->km = GNUNET_new (struct GNUNET_ShortHashCode);
     GNUNET_memcpy (dv->km, &km, sizeof(struct GNUNET_ShortHashCode));
-    sign_ephemeral (dv);
+    if (GNUNET_OK != sign_ephemeral (dv))
+    {
+      /* Without a matching signature the box is undecryptable noise to the
+         receiver; do not spend the bandwidth.  Expire the ephemeral so the
+         next attempt re-derives and re-signs rather than reusing it. */
+      dv->ephemeral_validity = GNUNET_TIME_UNIT_ZERO_ABS;
+      return GNUNET_TIME_UNIT_FOREVER_REL;
+    }
   }
   else
   {
@@ -6536,23 +6562,22 @@ peerstore_store_own_cb (void *cls, int success)
 }
 
 
-// This function
+/**
+ * Turn the signed address into a HELLO URI and hand it to PEERSTORE.
+ *
+ * @param pc the sign-and-store chain this belongs to
+ * @param pid our peer identity
+ * @param sig signature over the address
+ */
 static void
-pils_sign_addr_cb (void *cls,
-                   const struct GNUNET_PeerIdentity *pid,
-                   const struct GNUNET_CRYPTO_EddsaSignature *sig)
+store_signed_address (struct PilsAddressSignContext *pc,
+                      const struct GNUNET_PeerIdentity *pid,
+                      const struct GNUNET_CRYPTO_EddsaSignature *sig)
 {
-  struct PilsAddressSignContext *pc = cls;
   char *sig_str;
   void *result;
   size_t result_size;
 
-  pc->req->op = NULL;
-  GNUNET_CONTAINER_DLL_remove (pils_requests_head,
-                               pils_requests_tail,
-                               pc->req);
-  GNUNET_free (pc->req);
-  pc->req = NULL;   /* MUST clear: #cancel_address_store() inspects it */
   sig_str = NULL;
   (void) GNUNET_STRINGS_base64_encode (sig, sizeof(*sig), &sig_str);
   result_size =
@@ -6630,6 +6655,8 @@ pils_sign_address (
 {
   struct SignedAddress sa;
   struct PilsAddressSignContext *pc;
+  struct GNUNET_CRYPTO_EddsaSignature sig;
+  const struct GNUNET_PeerIdentity *my_identity;
 
   sa.purpose.purpose = htonl (GNUNET_SIGNATURE_PURPOSE_TRANSPORT_ADDRESS);
   sa.purpose.size = htonl (sizeof(sa));
@@ -6638,18 +6665,15 @@ pils_sign_address (
   /* Only ever one chain per entry: the previous one (if any) still holds a
      pointer to @a ale and must be torn down first. */
   cancel_address_store (ale);
+  my_identity = GNUNET_PILS_get_identity (pils);
+  if ((NULL == my_identity) ||
+      (GNUNET_OK != sign_by_my_identity (&sa.purpose, &sig)))
+    return;   /* #store_pi() will try again */
   pc = GNUNET_new (struct PilsAddressSignContext);
   pc->ale = ale;
   pc->et = mono_time;
-  pc->req = GNUNET_new (struct PilsRequest);
   ale->pc = pc;
-  pc->req->op = GNUNET_PILS_sign_by_peer_identity (pils,
-                                                   &sa.purpose,
-                                                   pils_sign_addr_cb,
-                                                   pc);
-  GNUNET_CONTAINER_DLL_insert (pils_requests_head,
-                               pils_requests_tail,
-                               pc->req);
+  store_signed_address (pc, my_identity, &sig);
 }
 
 
@@ -8568,63 +8592,6 @@ check_dv_learn (void *cls, const struct TransportDVLearnMessage *dvl)
 }
 
 
-struct SignDhpCls
-{
-  struct DVPathEntryP *dhops;
-  uint16_t nhops;
-  /* By value: the caller's pointer may be into a message buffer that is
-     long gone by the time PILS answers. */
-  struct GNUNET_PeerIdentity next_hop;
-  struct TransportDVLearnMessage *fwd;
-  struct PilsRequest *pr;
-};
-
-
-static void
-sign_dhp_cp (void *cls,
-             const struct GNUNET_PeerIdentity *pid,
-             const struct GNUNET_CRYPTO_EddsaSignature *sig)
-{
-  struct SignDhpCls *sign_dhp_cls = cls;
-  struct VirtualLink *vl;
-  struct DVPathEntryP *dhops = sign_dhp_cls->dhops;
-  uint16_t nhops = sign_dhp_cls->nhops;
-  const struct GNUNET_PeerIdentity *next_hop = &sign_dhp_cls->next_hop;
-  struct TransportDVLearnMessage *fwd = sign_dhp_cls->fwd;
-  struct Neighbour *n;
-
-  sign_dhp_cls->pr->op = NULL;
-  GNUNET_CONTAINER_DLL_remove (pils_requests_head,
-                               pils_requests_tail,
-                               sign_dhp_cls->pr);
-  GNUNET_free (sign_dhp_cls->pr);
-  dhops[nhops].hop_sig = *sig;
-
-  /*route_control_message_without_fc (next_hop,
-                                    &fwd->header,
-                                    RMO_UNCONFIRMED_ALLOWED);*/
-  vl = lookup_virtual_link (next_hop);
-  if ((NULL != vl) && (GNUNET_YES == vl->confirmed))
-  {
-    route_control_message_without_fc (vl,
-                                      &fwd->header,
-                                      RMO_UNCONFIRMED_ALLOWED);
-  }
-  else
-  {
-    /* Use route via neighbour */
-    n = lookup_neighbour (next_hop);
-    if (NULL != n)
-      route_via_neighbour (
-        n,
-        &fwd->header,
-        RMO_UNCONFIRMED_ALLOWED);
-  }
-  GNUNET_free (fwd);
-  GNUNET_free (sign_dhp_cls);
-}
-
-
 /**
  * Build and forward a DV learn message to @a next_hop.
  *
@@ -8647,12 +8614,24 @@ forward_dv_learn (const struct GNUNET_PeerIdentity *next_hop,
   struct DVPathEntryP *dhops;
   size_t fwd_size = sizeof(struct TransportDVLearnMessage)
                     + (nhops + 1) * sizeof(struct DVPathEntryP);
-  /* NOTE: this must NOT live on the stack.  #sign_dhp_cp() writes the hop
-     signature into it and transmits from it, and it runs asynchronously
-     once PILS replies -- i.e. after this frame is gone. */
-  struct TransportDVLearnMessage *fwd = GNUNET_malloc (fwd_size);
+  /* Signing is synchronous and the routing calls below copy the message,
+     so this never outlives the frame.  Keeping it on the stack matters:
+     a hub forwards a DV learn to every eligible neighbour, so this is one
+     of the hottest allocation sites in the service.  Size it by the hop
+     limit rather than by @a nhops -- @a nhops is only asserted to be below
+     that limit further down, and a VLA is sized before we get there. */
+  char fwd_buf[sizeof(struct TransportDVLearnMessage)
+               + (MAX_DV_HOPS_ALLOWED + 1)
+               * sizeof(struct DVPathEntryP)] GNUNET_ALIGN;
+  struct TransportDVLearnMessage *fwd
+    = (struct TransportDVLearnMessage *) fwd_buf;
   struct GNUNET_TIME_Relative nnd;
   const struct GNUNET_PeerIdentity *my_identity;
+  struct VirtualLink *vl;
+  struct Neighbour *n;
+
+  GNUNET_assert (nhops < MAX_DV_HOPS_ALLOWED);
+  memset (fwd_buf, 0, fwd_size);
 
   /* compute message for forwarding */
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
@@ -8688,21 +8667,25 @@ forward_dv_learn (const struct GNUNET_PeerIdentity *next_hop,
       .succ = *next_hop,
       .challenge = msg->challenge
     };
-    struct SignDhpCls *sign_dhp_cls = GNUNET_new (struct SignDhpCls);
-    sign_dhp_cls->dhops = dhops;
-    sign_dhp_cls->nhops = nhops;
-    sign_dhp_cls->next_hop = *next_hop;
-    sign_dhp_cls->fwd = fwd;
-    sign_dhp_cls->pr = GNUNET_new (struct PilsRequest);
-    GNUNET_CONTAINER_DLL_insert (pils_requests_head,
-                                 pils_requests_tail,
-                                 sign_dhp_cls->pr);
-    sign_dhp_cls->pr->op =
-      GNUNET_PILS_sign_by_peer_identity (pils,
-                                         &dhp.purpose,
-                                         sign_dhp_cp,
-                                         sign_dhp_cls);
+
+    if (GNUNET_OK != sign_by_my_identity (&dhp.purpose,
+                                          &dhops[nhops].hop_sig))
+      return;   /* nobody would accept the path without our hop signature */
   }
+  vl = lookup_virtual_link (next_hop);
+  if ((NULL != vl) && (GNUNET_YES == vl->confirmed))
+  {
+    route_control_message_without_fc (vl,
+                                      &fwd->header,
+                                      RMO_UNCONFIRMED_ALLOWED);
+    return;
+  }
+  /* Use route via neighbour */
+  n = lookup_neighbour (next_hop);
+  if (NULL != n)
+    route_via_neighbour (n,
+                         &fwd->header,
+                         RMO_UNCONFIRMED_ALLOWED);
 }
 
 
@@ -10336,35 +10319,22 @@ hello_for_incoming_sync_cb (void *cls)
 }
 
 
-struct SignTValidationCls
-{
-  struct CommunicatorMessageContext *cmc;
-  struct TransportValidationResponseMessage tvr;
-  struct PilsRequest *pr;
-};
-
-
+/**
+ * Route the signed validation response @a tvr back to the challenger and
+ * release @a cmc.
+ *
+ * @param cmc context of the challenge we are answering
+ * @param tvr the response, signature already filled in
+ */
 static void
-sign_t_validation_cb (void *cls,
-                      const struct GNUNET_PeerIdentity *pid,
-                      const struct GNUNET_CRYPTO_EddsaSignature *sig)
+send_t_validation_response (struct CommunicatorMessageContext *cmc,
+                            struct TransportValidationResponseMessage tvr)
 {
-  struct SignTValidationCls *sign_t_validation_cls = cls;
-  struct CommunicatorMessageContext *cmc = sign_t_validation_cls->cmc;
-  struct TransportValidationResponseMessage tvr = sign_t_validation_cls->tvr;
   struct VirtualLink *vl;
   struct Neighbour *n;
   struct IncomingRequest *ir;
   struct GNUNET_PeerIdentity sender;
 
-  sign_t_validation_cls->pr->op = NULL;
-  GNUNET_CONTAINER_DLL_remove (pils_requests_head,
-                               pils_requests_tail,
-                               sign_t_validation_cls->pr);
-  GNUNET_free (sign_t_validation_cls->pr);
-  /* @e cmc and @e tvr are already copied into locals above */
-  GNUNET_free (sign_t_validation_cls);
-  tvr.signature = *sig;
   sender = cmc->im.sender;
   vl = lookup_virtual_link (&sender);
   if ((NULL != vl) && (GNUNET_YES == vl->confirmed))
@@ -10424,7 +10394,7 @@ sign_t_validation_cb (void *cls,
      freeing that would immediately undo the work above. */
   while (ir_total > MAX_INCOMING_REQUEST)
     free_incoming_request (ir_tail);
-};
+}
 
 
 /**
@@ -10474,21 +10444,15 @@ handle_validation_challenge (
       .validity_duration = validity_duration,
       .challenge = tvc->challenge
     };
-    struct SignTValidationCls *sign_t_validation_cls;
-
-    sign_t_validation_cls = GNUNET_new (struct SignTValidationCls);
-    sign_t_validation_cls->cmc = cmc;
-    sign_t_validation_cls->tvr = tvr;
-    sign_t_validation_cls->pr = GNUNET_new (struct PilsRequest);
-    GNUNET_CONTAINER_DLL_insert (pils_requests_head,
-                                 pils_requests_tail,
-                                 sign_t_validation_cls->pr);
-    sign_t_validation_cls->pr->op =
-      GNUNET_PILS_sign_by_peer_identity (pils,
-                                         &tvp.purpose,
-                                         &sign_t_validation_cb,
-                                         sign_t_validation_cls);
+    if (GNUNET_OK != sign_by_my_identity (&tvp.purpose, &tvr.signature))
+    {
+      /* Not answering costs us this address validation; leaving @a cmc
+         behind would cost us the communicator. */
+      finish_cmc_handling (cmc);
+      return;
+    }
   }
+  send_t_validation_response (cmc, tvr);
 }
 
 
@@ -13390,44 +13354,20 @@ static void
 start_dv_learn (void *cls);
 
 
-struct SignDvInitCls
-{
-  struct TransportDVLearnMessage dvl;
-  struct LearnLaunchEntry *lle;
-  struct QueueQualityContext qqc;
-  struct PilsRequest *pr;
-};
-
-
+/**
+ * Finish and transmit the DV learn message @a dvl we initiated.
+ *
+ * @param dvl the message, signature already filled in
+ * @param lle our launch entry for this challenge
+ * @param qqc queue quality context to pick the transmitting queue from
+ */
 static void
-sign_dv_init_cb (void *cls,
-                 const struct GNUNET_PeerIdentity *pid,
-                 const struct GNUNET_CRYPTO_EddsaSignature *sig)
+transmit_dv_init (struct TransportDVLearnMessage dvl,
+                  struct LearnLaunchEntry *lle,
+                  struct QueueQualityContext qqc)
 {
-  const struct GNUNET_PeerIdentity *my_identity;
-  struct SignDvInitCls *sign_dv_init_cls = cls;
-  struct TransportDVLearnMessage dvl = sign_dv_init_cls->dvl;
-  struct LearnLaunchEntry *lle = sign_dv_init_cls->lle;
-  struct QueueQualityContext qqc = sign_dv_init_cls->qqc;
-
-  my_identity = GNUNET_PILS_get_identity (pils);
-  GNUNET_assert (my_identity);
-
-  sign_dv_init_cls->pr->op = NULL;
-  GNUNET_CONTAINER_DLL_remove (pils_requests_head,
-                               pils_requests_tail,
-                               sign_dv_init_cls->pr);
-  GNUNET_free (sign_dv_init_cls->pr);
-  /* @e dvl, @e lle and @e qqc are already copied into locals above */
-  GNUNET_free (sign_dv_init_cls);
-
-  dvl.init_sig = *sig;
-  dvl.initiator = *my_identity;
-  dvl.challenge = lle->challenge;
-
   if (0 == qqc.num_queues)
   {
-    /* All queues went away while we were waiting for PILS to sign. */
     GNUNET_STATISTICS_update (GST_stats,
                               "# DV learn aborted: no queue left",
                               1,
@@ -13556,22 +13496,11 @@ start_dv_learn (void *cls)
       .monotonic_time = dvl.monotonic_time,
       .challenge = lle->challenge
     };
-    struct SignDvInitCls *sign_dv_init_cls;
 
-    sign_dv_init_cls = GNUNET_new (struct SignDvInitCls);
-    sign_dv_init_cls->dvl = dvl;
-    sign_dv_init_cls->lle = lle;
-    sign_dv_init_cls->qqc = qqc;
-    sign_dv_init_cls->pr = GNUNET_new (struct PilsRequest);
-    GNUNET_CONTAINER_DLL_insert (pils_requests_head,
-                                 pils_requests_tail,
-                                 sign_dv_init_cls->pr);
-    sign_dv_init_cls->pr->op =
-      GNUNET_PILS_sign_by_peer_identity (pils,
-                                         &dvip.purpose,
-                                         sign_dv_init_cb,
-                                         sign_dv_init_cls);
+    if (GNUNET_OK != sign_by_my_identity (&dvip.purpose, &dvl.init_sig))
+      return;
   }
+  transmit_dv_init (dvl, lle, qqc);
 }
 
 
