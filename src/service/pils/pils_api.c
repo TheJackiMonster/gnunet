@@ -67,8 +67,12 @@ struct GNUNET_PILS_Operation
   // Decaps callback closure
   void *cb_cls;
 
-  // Current message to send
-  struct GNUNET_MQ_Envelope *env;
+  /* The request, kept for as long as the operation is outstanding so that
+     #flush_ops() can send it again after a reconnect.  The service answers
+     a request and forgets it, so a request that was in flight when the
+     connection broke is simply lost -- and its callback would never run,
+     leaving the caller waiting forever. */
+  struct GNUNET_MessageHeader *req;
 
   // Op ID
   uint32_t op_id;
@@ -178,6 +182,99 @@ struct GNUNET_PILS_KeyRing
    */
   struct GNUNET_HashCode hash;
 };
+
+/**
+ * Send the request of @a op to the service, if we are connected.
+ *
+ * A request that cannot be sent right now stays in @e op_head and is
+ * transmitted by #flush_ops() once the connection is (re-)established.
+ * Note that this must never call GNUNET_MQ_send() on a NULL @e mq: that
+ * asserts, which would take the *caller's* service down every time an
+ * operation is started while PILS happens to be reconnecting.
+ *
+ * @param op operation whose request to transmit
+ */
+static void
+transmit_op (struct GNUNET_PILS_Operation *op)
+{
+  struct GNUNET_PILS_Handle *h = op->h;
+
+  if (NULL == h->mq)
+  {
+    LOG (GNUNET_ERROR_TYPE_DEBUG,
+         "Not connected to PILS, deferring request %u\n",
+         (unsigned int) op->op_id);
+    return;
+  }
+  GNUNET_MQ_send (h->mq,
+                  GNUNET_MQ_msg_copy (op->req));
+}
+
+
+/**
+ * (Re-)transmit every outstanding request of @a h.
+ *
+ * Called after a successful (re-)connect.  The service is stateless with
+ * respect to these requests -- it computes an answer and forgets them --
+ * so a request that was in flight when the connection broke is simply
+ * gone, and without this its callback would never run.  Sending it again
+ * is safe: the operations are pure functions of the request, and a
+ * duplicate answer is dropped by #find_op().
+ *
+ * @param h handle whose operations to flush
+ */
+static void
+flush_ops (struct GNUNET_PILS_Handle *h)
+{
+  for (struct GNUNET_PILS_Operation *op = h->op_head;
+       NULL != op;
+       op = op->next)
+    transmit_op (op);
+}
+
+
+/**
+ * Set up a new operation for @a h and start transmitting @a req.
+ *
+ * Takes ownership of @a req.
+ *
+ * @param h handle to the PILS service
+ * @param req the request message, with @e rid already filled in
+ * @return the new operation
+ */
+static struct GNUNET_PILS_Operation *
+op_start (struct GNUNET_PILS_Handle *h,
+          struct GNUNET_MessageHeader *req)
+{
+  struct GNUNET_PILS_Operation *op;
+
+  op = GNUNET_new (struct GNUNET_PILS_Operation);
+  op->h = h;
+  op->req = req;
+  GNUNET_CONTAINER_DLL_insert (h->op_head,
+                               h->op_tail,
+                               op);
+  return op;
+}
+
+
+/**
+ * Remove @a op from its handle and free it.
+ *
+ * @param op operation to destroy
+ */
+static void
+op_destroy (struct GNUNET_PILS_Operation *op)
+{
+  struct GNUNET_PILS_Handle *h = op->h;
+
+  GNUNET_CONTAINER_DLL_remove (h->op_head,
+                               h->op_tail,
+                               op);
+  GNUNET_free (op->req);
+  GNUNET_free (op);
+}
+
 
 /**
  * Find the op that matches the @a rid
@@ -357,10 +454,7 @@ handle_sign_result (void *cls, const struct SignResultMessage *msg)
                  &msg->peer_id,
                  &msg->sig);
   }
-  GNUNET_CONTAINER_DLL_remove (h->op_head,
-                               h->op_tail,
-                               op);
-  GNUNET_free (op);
+  op_destroy (op);
 }
 
 
@@ -396,10 +490,7 @@ handle_decaps_result (void *cls, const struct DecapsResultMessage *msg)
     op->decaps_cb (op->cb_cls,
                    &msg->key);
   }
-  GNUNET_CONTAINER_DLL_remove (h->op_head,
-                               h->op_tail,
-                               op);
-  GNUNET_free (op);
+  op_destroy (op);
 }
 
 
@@ -431,10 +522,7 @@ handle_ecdh_result (void *cls, const struct EcdhResultMessage *msg)
   if (NULL != op->ecdh_cb)
     op->ecdh_cb (op->cb_cls,
                  &msg->key);
-  GNUNET_CONTAINER_DLL_remove (h->op_head,
-                               h->op_tail,
-                               op);
-  GNUNET_free (op);
+  op_destroy (op);
 }
 
 
@@ -465,6 +553,12 @@ mq_error_handler (void *cls, enum GNUNET_MQ_Error error)
        "Connection to pils service failed!\n");
   GNUNET_MQ_destroy (h->mq);
   h->mq = NULL;
+  /* NOTE: @e op_head is deliberately left alone.  The requests in it died
+     with the connection, but their callers are still waiting for the
+     callbacks -- #flush_ops() re-sends them once we are back.  Dropping
+     them here silently (as this used to do) leaves e.g. CORE holding a
+     half-finished handshake and a TRANSPORT flow control credit it never
+     returns. */
   h->reconnect_task =
     GNUNET_SCHEDULER_add_delayed (h->reconnect_delay, &reconnect, h);
   h->reconnect_delay = GNUNET_TIME_STD_BACKOFF (h->reconnect_delay);
@@ -522,6 +616,7 @@ reconnect (void *cls)
   }
   LOG (GNUNET_ERROR_TYPE_DEBUG,
        "Connection to service successful!\n");
+  flush_ops (h);
 }
 
 
@@ -568,10 +663,7 @@ GNUNET_PILS_disconnect (struct GNUNET_PILS_Handle *handle)
   }
   LOG (GNUNET_ERROR_TYPE_DEBUG, "Cleaning up\n");
   while (NULL != (op = handle->op_head))
-  {
-    GNUNET_CONTAINER_DLL_remove (handle->op_head, handle->op_tail, op);
-    GNUNET_free (op);
-  }
+    op_destroy (op);
   if (handle->peer_id)
     GNUNET_free (handle->peer_id);
   if (NULL != handle->private_key)
@@ -606,23 +698,19 @@ GNUNET_PILS_sign_by_peer_identity (struct GNUNET_PILS_Handle *handle,
 {
   struct GNUNET_PILS_Operation *op;
   struct SignRequestMessage *msg;
+  size_t plen = ntohl (purpose->size);
 
-  op = GNUNET_new (struct GNUNET_PILS_Operation);
-  op->env = GNUNET_MQ_msg_extra (msg,
-                                 ntohl (purpose->size),
-                                 GNUNET_MESSAGE_TYPE_PILS_SIGN_REQUEST);
-  op->h = handle;
+  GNUNET_assert (sizeof (*msg) + plen <= UINT16_MAX);
+  msg = GNUNET_malloc (sizeof (*msg) + plen);
+  msg->header.type = htons (GNUNET_MESSAGE_TYPE_PILS_SIGN_REQUEST);
+  msg->header.size = htons (sizeof (*msg) + plen);
+  msg->rid = htonl (handle->op_id_counter++);
+  memcpy (&msg[1], purpose, plen);
+  op = op_start (handle, &msg->header);
   op->sign_cb = cb;
   op->cb_cls = cb_cls;
-  msg->rid = htonl (handle->op_id_counter++);
   op->op_id = ntohl (msg->rid);
-  memcpy (&msg[1], purpose, ntohl (purpose->size));
-  GNUNET_CONTAINER_DLL_insert (handle->op_head,
-                               handle->op_tail,
-                               op);
-  // FIXME resend?
-  GNUNET_MQ_send (handle->mq, op->env);
-  op->env = NULL;
+  transmit_op (op);
   return op;
 }
 
@@ -645,20 +733,16 @@ GNUNET_PILS_kem_decaps (struct GNUNET_PILS_Handle *handle,
   struct GNUNET_PILS_Operation *op;
   struct DecapsMessage *msg;
 
-  op = GNUNET_new (struct GNUNET_PILS_Operation);
-  op->env = GNUNET_MQ_msg (msg, GNUNET_MESSAGE_TYPE_PILS_KEM_DECAPS);
+  msg = GNUNET_new (struct DecapsMessage);
+  msg->header.type = htons (GNUNET_MESSAGE_TYPE_PILS_KEM_DECAPS);
+  msg->header.size = htons (sizeof (*msg));
   msg->c = *c;
-  op->h = handle;
+  msg->rid = htonl (handle->op_id_counter++);
+  op = op_start (handle, &msg->header);
   op->decaps_cb = cb;
   op->cb_cls = cb_cls;
-  msg->rid = htonl (handle->op_id_counter++);
   op->op_id = ntohl (msg->rid);
-  GNUNET_CONTAINER_DLL_insert (handle->op_head,
-                               handle->op_tail,
-                               op);
-  // FIXME resend?
-  GNUNET_MQ_send (handle->mq, op->env);
-  op->env = NULL;
+  transmit_op (op);
   return op;
 }
 
@@ -674,19 +758,16 @@ GNUNET_PILS_ecdh (struct GNUNET_PILS_Handle *handle,
 
   GNUNET_assert ((handle) && (pub));
 
-  op = GNUNET_new (struct GNUNET_PILS_Operation);
-  op->env = GNUNET_MQ_msg (msg, GNUNET_MESSAGE_TYPE_PILS_ECDH);
+  msg = GNUNET_new (struct EcdhMessage);
+  msg->header.type = htons (GNUNET_MESSAGE_TYPE_PILS_ECDH);
+  msg->header.size = htons (sizeof (*msg));
   msg->pub = *pub;
-  op->h = handle;
+  msg->rid = htonl (handle->op_id_counter++);
+  op = op_start (handle, &msg->header);
   op->ecdh_cb = cb;
   op->cb_cls = cb_cls;
-  msg->rid = htonl (handle->op_id_counter++);
   op->op_id = ntohl (msg->rid);
-  GNUNET_CONTAINER_DLL_insert (handle->op_head,
-                               handle->op_tail,
-                               op);
-  GNUNET_MQ_send (handle->mq, op->env);
-  op->env = NULL;
+  transmit_op (op);
   return op;
 }
 
@@ -694,12 +775,7 @@ GNUNET_PILS_ecdh (struct GNUNET_PILS_Handle *handle,
 void
 GNUNET_PILS_cancel (struct GNUNET_PILS_Operation *op)
 {
-  struct GNUNET_PILS_Handle *h = op->h;
-
-  GNUNET_CONTAINER_DLL_remove (h->op_head, h->op_tail, op);
-  if (NULL != op->env)
-    GNUNET_MQ_discard (op->env);
-  GNUNET_free (op);
+  op_destroy (op);
 }
 
 
