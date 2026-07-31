@@ -14456,7 +14456,7 @@ handle_hello_for_client (void *cls,
     GNUNET_PEERSTORE_monitor_next (pr->nc, 1);
     return;
   }
-  GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "HELLO for `%s' could be parsed, iterating addresses...!\n",
               GNUNET_i2s (GNUNET_HELLO_parser_get_id (parser)));
   GNUNET_HELLO_parser_iterate (parser,
