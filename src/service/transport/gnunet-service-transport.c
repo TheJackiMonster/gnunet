@@ -9650,7 +9650,10 @@ backtalker_timeout_cb (void *cls)
     b->task = GNUNET_SCHEDULER_add_at (b->timeout, &backtalker_timeout_cb, b);
     return;
   }
-  GNUNET_assert (NULL == b->sc);
+  /* A monotime store may well still be in flight -- @e timeout is about how
+     long the *peer* has been quiet, and says nothing about PEERSTORE.  This
+     used to `GNUNET_assert (NULL == b->sc)', which aborted the service in
+     exactly that case.  #free_backtalker() cancels the store. */
   free_backtalker (b);
 }
 
@@ -9675,16 +9678,25 @@ backtalker_monotime_cb (void *cls,
   (void) emsg;
   if (NULL == record)
   {
+    struct CommunicatorMessageContext *cmc;
+
     /* we're done with #backtalker_monotime_cb() invocations,
        continue normal processing */
     b->get = NULL;
     GNUNET_assert (NULL != b->cmc);
-    b->cmc->mh = (const struct GNUNET_MessageHeader *) &b[1];
-    if (0 != b->body_size)
-      demultiplex_with_cmc (b->cmc);
-    else
-      finish_cmc_handling (b->cmc);
+    /* Take @e cmc out of @a b *before* dispatching: the dispatch runs
+       arbitrary message handling, and writing `b->cmc = NULL' afterwards
+       is a write to freed memory should anything on that path have
+       released @a b.  #free_backtalker() keys its "must finish the parked
+       cmc" decision off @e get, which is already NULL here, so clearing
+       @e cmc early cannot lose the message either. */
+    cmc = b->cmc;
     b->cmc = NULL;
+    cmc->mh = (const struct GNUNET_MessageHeader *) &b[1];
+    if (0 != b->body_size)
+      demultiplex_with_cmc (cmc);
+    else
+      finish_cmc_handling (cmc);
     return;
   }
   if (sizeof(*mtbe) != record->value_size)
@@ -9732,12 +9744,12 @@ backtalker_monotime_store_cb (void *cls, int success)
                 "Failed to store backtalker's monotonic time in PEERSTORE!\n");
   }
   b->sc = NULL;
-  if (NULL != b->task)
-  {
-    GNUNET_SCHEDULER_cancel (b->task);
-    b->task = NULL;
-  }
-  b->task = GNUNET_SCHEDULER_add_at (b->timeout, &backtalker_timeout_cb, b);
+  /* @e task is armed for the whole life of @a b -- #backtalker_timeout_cb()
+     re-arms itself whenever @e timeout has moved forward -- so there is
+     nothing to do here beyond releasing the store.  It used to cancel and
+     re-add the task, which is what made the task's existence depend on this
+     callback ever running. */
+  GNUNET_assert (NULL != b->task);
 }
 
 
@@ -9751,21 +9763,27 @@ update_backtalker_monotime (struct Backtalker *b)
 {
   struct GNUNET_TIME_AbsoluteNBO mtbe;
 
+  /* At most one store may be outstanding.  The value we are about to write
+     supersedes whatever the previous one carried, and leaving the old
+     context alive means its completion clears @e sc while the newer store
+     is still in flight -- after which the next update sees a NULL @e sc and
+     starts a third one.  Cancelling is also what keeps @e sc from being
+     silently overwritten and leaked.
+
+     Note what this must NOT do: touch @e task.  That task is the only thing
+     that ever releases a `struct CommunicatorMessageContext' parked in
+     @e cmc, and cancelling it here left its re-arming up to
+     #backtalker_monotime_store_cb() -- i.e. up to PEERSTORE answering.  A
+     lost store completion then stalled the parked communicator client for
+     the life of the process.  #backtalker_timeout_cb() already re-arms
+     itself against the current @e timeout, so the task needs no help. */
   if (NULL != b->sc)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "store cancel before store with sc %p\n",
+                "Superseding in-flight backtalker monotime store %p\n",
                 b->sc);
-    /*GNUNET_PEERSTORE_store_cancel (b->sc);
-      b->sc = NULL;*/
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "store cancel before store with sc %p is null\n",
-                b->sc);
-  }
-  else
-  {
-    GNUNET_SCHEDULER_cancel (b->task);
-    b->task = NULL;
+    GNUNET_PEERSTORE_store_cancel (b->sc);
+    b->sc = NULL;
   }
   mtbe = GNUNET_TIME_absolute_hton (b->monotonic_time);
   b->sc =
