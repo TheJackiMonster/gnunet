@@ -2887,18 +2887,45 @@ mq_send_d (struct GNUNET_MQ_Handle *mq,
   GNUNET_assert (mq == receiver->d_mq);
   if (GNUNET_NO == check_peer_alive (receiver))
     return;   /* @a receiver has been freed */
-  if ((msize > receiver->d_mtu) ||
-      (0 == receiver->acks_available))
+  if (msize > receiver->d_mtu)
   {
+    /* Transport handed us more than the MTU we advertised for this queue;
+       that is a bug on its side and we cannot box it. */
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "msize: %u, mtu: %llu, acks: %u\n",
+                "msize: %u, mtu: %llu\n",
                 (unsigned int) msize,
-                (unsigned long long) receiver->d_mtu,
-                receiver->acks_available);
-
+                (unsigned long long) receiver->d_mtu);
     GNUNET_break (0);
     if (GNUNET_YES != receiver->receiver_destroy_called)
       receiver_destroy (receiver);
+    return;
+  }
+  if (0 == receiver->acks_available)
+  {
+    /* Out of ACK credit.  This is NOT a protocol violation and must not cost
+       us the connection.  Transport's idea of our window can only ever drift
+       *upwards*: #GNUNET_TRANSPORT_communicator_mq_update() takes an
+       unsigned @a q_len that #handle_update_queue_message() *adds* to
+       `q_capacity', so there is no way to hand credit back once
+       #secret_destroy() reclaims a shared secret that still had unused
+       sequence numbers -- which #purge_secrets() and the rekey path below do
+       routinely.  Given enough uptime the two counters therefore always
+       diverge, and tearing the receiver down here turns that bookkeeping
+       drift into a dropped link.
+
+       Fall back to KX instead, exactly as the tail of this function already
+       does when it finds no usable shared secret.  That also fixes itself:
+       a KX makes the peer generate key cache entries and ACK them, which is
+       what replenishes the credit. */
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "No ACKs available for %s, sending as KX\n",
+                GNUNET_i2s (&receiver->target));
+    GNUNET_STATISTICS_update (stats,
+                              "# messages sent via KX (no ACKs available)",
+                              1,
+                              GNUNET_NO);
+    reschedule_receiver_timeout (receiver);
+    send_msg_with_kx (msg, receiver, mq);
     return;
   }
   reschedule_receiver_timeout (receiver);
