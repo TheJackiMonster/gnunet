@@ -125,7 +125,16 @@ got_hello (void *cls,
 
   my_identity = GNUNET_PILS_get_identity (pils);
   if (! my_identity)
+  {
+    /* MUST still ask for the next record.  Returning without doing so stops
+       this monitor permanently -- the PEERSTORE service waits for a
+       MONITOR_NEXT that never comes -- so CADET would never learn another
+       peer's HELLO for the rest of the process's life.  We only need our own
+       identity to skip our own HELLO below, so skipping this one record
+       while PILS is still answering costs nothing. */
+    GNUNET_PEERSTORE_monitor_next (peerstore_notify, 1);
     return;
+  }
 
   if (NULL == record->value)
   {

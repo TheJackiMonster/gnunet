@@ -485,7 +485,32 @@ handle_port_open (void *cls,
 
   my_identity = GNUNET_PILS_get_identity (pils);
   if (! my_identity)
+  {
+    /* PILS has not delivered our peer identity yet -- #GCH_init() only
+       *starts* the connection, so there is a window right after startup in
+       which we are already accepting clients but cannot compute @e h_port.
+
+       This used to `return' here, which called neither
+       #GNUNET_SERVICE_client_continue() nor #GNUNET_SERVICE_client_drop().
+       The service framework then never reads another message from that
+       client, for the lifetime of the process: it just logs "Processing code
+       for message of type 1022 did not call `GNUNET_SERVICE_client_continue'"
+       once a minute, forever.  The port was silently never opened either, so
+       the application waits for incoming channels that cannot arrive, and a
+       later #GNUNET_MESSAGE_TYPE_CADET_LOCAL_PORT_CLOSE for it trips the
+       GNUNET_break(0) in #handle_port_close().
+
+       Dropping the client is recoverable and honest: the port really was not
+       opened, and #reconnect_cbk() in cadet_api.c re-opens every port the
+       client holds after a GNUNET_TIME_STD_BACKOFF delay, by which time PILS
+       will have answered. */
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Cannot open port for %s yet: no peer identity from PILS. "
+                "Dropping the client so that it retries.\n",
+                GSC_2s (c));
+    GNUNET_SERVICE_client_drop (c->client);
     return;
+  }
 
   if (NULL == c->ports)
     c->ports = GNUNET_CONTAINER_multihashmap_create (4,
