@@ -14022,7 +14022,7 @@ check_for_global_natted_error_cb (void *cls)
 static void
 check_for_global_natted_sync_cb (void *cls)
 {
-  GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Done with initial PEERSTORE iteration during monitoring  for checking global natted\n");
 }
 
@@ -14599,7 +14599,7 @@ hello_for_client_error_cb (void *cls)
 static void
 hello_for_client_sync_cb (void *cls)
 {
-  GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Done with initial PEERSTORE iteration during monitoring\n");
 }
 
