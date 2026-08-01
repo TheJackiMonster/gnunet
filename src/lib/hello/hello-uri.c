@@ -416,8 +416,17 @@ struct GNUNET_HELLO_Parser *
 GNUNET_HELLO_parser_from_msg (const struct GNUNET_MessageHeader *msg,
                               const struct GNUNET_PeerIdentity *pid)
 {
-  uint16_t size = ntohs (msg->size);
+  uint16_t size;
 
+  /* Callers routinely pass the value of a PEERSTORE record straight in,
+     and a zero-length record has a NULL value.  Failing that the same way
+     as any other unusable input beats dereferencing it. */
+  if (NULL == msg)
+  {
+    GNUNET_break (0);
+    return NULL;
+  }
+  size = ntohs (msg->size);
   switch (ntohs (msg->type))
   {
   case GNUNET_MESSAGE_TYPE_HELLO_URI:
