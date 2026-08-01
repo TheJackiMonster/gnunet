@@ -10375,7 +10375,7 @@ hello_for_incoming_error_cb (void *cls)
 static void
 hello_for_incoming_sync_cb (void *cls)
 {
-  GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Done with initial PEERSTORE iteration during monitoring\n");
 }
 
