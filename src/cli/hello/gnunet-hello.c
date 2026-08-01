@@ -239,8 +239,11 @@ hello_iter (void *cls, const struct GNUNET_PEERSTORE_Record *record,
   }
   if (NULL != emsg)
   {
+    /* @a emsg comes with a NULL record, i.e. the iteration is over and the
+       context is gone -- asking it for another record uses freed memory. */
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR, "%s\n", emsg);
-    GNUNET_PEERSTORE_iteration_next (iter_ctx, 1);
+    iter_ctx = NULL;
+    GNUNET_SCHEDULER_shutdown ();
     return;
   }
   hp = GNUNET_HELLO_parser_from_msg (record->value,

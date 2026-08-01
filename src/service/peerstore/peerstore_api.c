@@ -347,6 +347,70 @@ get_op_id (struct GNUNET_PEERSTORE_Handle *h)
 
 
 /**
+ * Terminate every operation still pending on @a h.
+ *
+ * The service tracks operations by request id on a per-connection basis, so
+ * once the connection is gone nothing can be resumed: an operation that is
+ * merely dropped leaves its caller waiting for a callback that can never
+ * arrive.  #disconnect() asserts that both lists are empty, which is what
+ * this establishes.
+ *
+ * @param h handle whose operations to terminate
+ * @param notify #GNUNET_YES to report the outcome to each waiter (we lost
+ *               the connection), #GNUNET_NO to release them silently (our
+ *               caller is going away and its closures may be gone already)
+ */
+static void
+flush_pending_operations (struct GNUNET_PEERSTORE_Handle *h, int notify)
+{
+  struct GNUNET_PEERSTORE_IterateContext *ic;
+  struct GNUNET_PEERSTORE_StoreContext *sc;
+
+  /* Splice both lists out before running a single callback: a callback may
+     legitimately start a new operation -- #hello_add_iter() does -- and that
+     one has to survive to be replayed by #reconnect() rather than be flushed
+     by the loop we are still inside. */
+  ic = h->iterate_head;
+  h->iterate_head = NULL;
+  h->iterate_tail = NULL;
+  sc = h->store_head;
+  h->store_head = NULL;
+  h->store_tail = NULL;
+
+  while (NULL != ic)
+  {
+    struct GNUNET_PEERSTORE_IterateContext *next = ic->next;
+
+    /* A NULL record is the end-of-iteration signal every caller already
+       handles by clearing its handle; that is exactly what we need here,
+       and unlike an @a emsg it is understood by all of them. */
+    if ((GNUNET_YES == notify) && (NULL != ic->callback))
+      ic->callback (ic->callback_cls, NULL, NULL);
+    if (NULL != ic->env)
+      GNUNET_MQ_discard (ic->env);
+    GNUNET_free (ic->sub_system);
+    GNUNET_free (ic->key);
+    GNUNET_free (ic);
+    ic = next;
+  }
+  while (NULL != sc)
+  {
+    struct GNUNET_PEERSTORE_StoreContext *next = sc->next;
+
+    if ((GNUNET_YES == notify) && (NULL != sc->cont))
+      sc->cont (sc->cont_cls, GNUNET_SYSERR);
+    if (NULL != sc->env)
+      GNUNET_MQ_discard (sc->env);
+    GNUNET_free (sc->sub_system);
+    GNUNET_free (sc->value);
+    GNUNET_free (sc->key);
+    GNUNET_free (sc);
+    sc = next;
+  }
+}
+
+
+/**
  * Disconnect from the peerstore service.
  *
  * @param h peerstore handle to disconnect
@@ -379,6 +443,18 @@ static void
 disconnect_and_schedule_reconnect (struct GNUNET_PEERSTORE_Handle *h)
 {
   GNUNET_assert (NULL == h->reconnect_task);
+  /* Tear the MQ down first: a callback in #flush_pending_operations() may
+     start a new operation, and with no MQ that operation stashes its
+     envelope for #reconnect() to send instead of handing it to a queue we
+     are about to destroy. */
+  if (NULL != h->mq)
+  {
+    GNUNET_MQ_destroy (h->mq);
+    h->mq = NULL;
+  }
+  /* Without this, #disconnect() below aborts the whole process the moment
+     PEERSTORE hiccups while anything at all is in flight. */
+  flush_pending_operations (h, GNUNET_YES);
   disconnect (h);
   LOG (GNUNET_ERROR_TYPE_DEBUG,
        "Scheduling task to reconnect to PEERSTORE service in %s.\n",
@@ -425,6 +501,14 @@ GNUNET_PEERSTORE_connect (const struct GNUNET_CONFIGURATION_Handle *cfg)
   reconnect (h);
   if (NULL == h->mq)
   {
+    /* #reconnect() has scheduled a retry against @a h; freeing the handle
+       without cancelling it leaves the scheduler holding a pointer into
+       freed memory. */
+    if (NULL != h->reconnect_task)
+    {
+      GNUNET_SCHEDULER_cancel (h->reconnect_task);
+      h->reconnect_task = NULL;
+    }
     GNUNET_free (h);
     return NULL;
   }
@@ -433,9 +517,8 @@ GNUNET_PEERSTORE_connect (const struct GNUNET_CONFIGURATION_Handle *cfg)
 
 
 /**
- * Disconnect from the PEERSTORE service. Any pending ITERATE and WATCH requests
- * will be canceled.
- * Any pending STORE requests will depend on @e snyc_first flag.
+ * Disconnect from the PEERSTORE service.  Any pending ITERATE and STORE
+ * requests are released without invoking their callbacks.
  *
  * @param h handle to disconnect
  */
@@ -443,6 +526,18 @@ void
 GNUNET_PEERSTORE_disconnect (struct GNUNET_PEERSTORE_Handle *h)
 {
   LOG (GNUNET_ERROR_TYPE_DEBUG, "Disconnect initiated from client.\n");
+  if (NULL != h->reconnect_task)
+  {
+    GNUNET_SCHEDULER_cancel (h->reconnect_task);
+    h->reconnect_task = NULL;
+  }
+  /* Silently: the caller is tearing down and the closures behind these
+     callbacks may already be gone, so this is not the moment to invoke
+     them.  #disconnect() asserts both lists are empty, and until now a
+     caller that still had anything in flight -- which, with the request-id
+     truncation, was every caller that had ever stored twice -- aborted here
+     instead of shutting down. */
+  flush_pending_operations (h, GNUNET_NO);
   disconnect (h);
   GNUNET_free (h);
 }
@@ -583,8 +678,11 @@ handle_store_result (void *cls, const struct PeerstoreResultMessage *msg)
   }
   if (NULL == sc)
   {
-    LOG (GNUNET_ERROR_TYPE_WARNING,
-         _ ("Unexpected store response.\n"));
+    /* Routine, not an error: the service has no cancel message, so every
+       #GNUNET_PEERSTORE_store_cancel() leaves exactly one result behind
+       with nothing left to match it against. */
+    LOG (GNUNET_ERROR_TYPE_DEBUG,
+         "Store response for an unknown or cancelled request, ignoring.\n");
     return;
   }
   if (NULL != sc->cont)
@@ -674,20 +772,27 @@ handle_iterate_result (void *cls, const struct PeerstoreRecordMessage *msg)
            "Unexpected iteration response, no iterating client found, discarding message.\n"));
     return;
   }
-  if (NULL == ic->callback)
-    return;
   record = PEERSTORE_parse_record_message (msg);
   if (NULL == record)
   {
-    ic->callback (ic->callback_cls,
-                  NULL,
-                  _ ("Received a malformed response from service."));
+    /* A NULL record is how #handle_iterate_end() signals that the iteration
+       is over and @a ic is gone, and that is how every caller reads it: they
+       clear their handle and return.  Passing NULL here without ending the
+       iteration therefore left them holding a pointer they believe is dead
+       while @a ic was still live, and the ITERATE_END that followed invoked
+       the callback a second time -- which trips, for instance,
+       #backtalker_monotime_cb()'s `GNUNET_assert (NULL != b->cmc)' in
+       transport.  Make the signal mean one thing. */
+    if (NULL != ic->callback)
+      ic->callback (ic->callback_cls,
+                    NULL,
+                    _ ("Received a malformed response from service."));
+    GNUNET_PEERSTORE_iteration_stop (ic);
+    return;
   }
-  else
-  {
+  if (NULL != ic->callback)
     ic->callback (ic->callback_cls, record, NULL);
-    PEERSTORE_destroy_record (record);
-  }
+  PEERSTORE_destroy_record (record);
 }
 
 
@@ -905,6 +1010,10 @@ hello_add_iter (void *cls, const struct GNUNET_PEERSTORE_Record *record,
     /** If we ever get here, we are newer than the existing record
      *  or the only/first record.
      */
+    /* The iteration ended with this call and @e ic is about to be freed by
+       #handle_iterate_end(); keeping the pointer would leave
+       #GNUNET_PEERSTORE_hello_add_cancel() stopping a dead iteration. */
+    huc->ic = NULL;
     huc->sc = GNUNET_PEERSTORE_store (huc->h,
                                       "peerstore",
                                       &huc->pid,
@@ -919,8 +1028,15 @@ hello_add_iter (void *cls, const struct GNUNET_PEERSTORE_Record *record,
   }
   if (NULL != emsg)
   {
+    /* @a emsg only ever accompanies a NULL record, which ends the iteration
+       and destroys @e ic.  Asking for another record here used a context
+       that no longer exists, and left @a huc -- and our caller's
+       continuation -- hanging forever. */
     LOG (GNUNET_ERROR_TYPE_ERROR, "%s\n", emsg);
-    GNUNET_PEERSTORE_iteration_next (huc->ic, 1);
+    huc->ic = NULL;
+    huc->cont (huc->cont_cls, GNUNET_SYSERR);
+    GNUNET_free (huc->hello);
+    GNUNET_free (huc);
     return;
   }
   hello_record_exp = GNUNET_HELLO_get_expiration_time_from_msg (record->value);

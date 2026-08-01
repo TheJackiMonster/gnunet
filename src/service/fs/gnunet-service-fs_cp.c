@@ -396,8 +396,16 @@ peer_respect_cb (void *cls,
   struct GSF_ConnectedPeer *cp = cls;
 
   GNUNET_assert (NULL != cp->respect_iterate_req);
-  if ((NULL == record) && (NULL == emsg))
+  if (NULL == record)
   {
+    /* A NULL record ends the iteration and releases the context, with or
+       without an @a emsg.  Testing for `NULL == emsg' as well meant the
+       error case fell through to the GNUNET_PEERSTORE_iteration_next()
+       below and left @e respect_iterate_req dangling. */
+    if (NULL != emsg)
+      GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                  "Failed to read respect value from PEERSTORE: %s\n",
+                  emsg);
     cp->respect_iterate_req = NULL;
     return;
   }

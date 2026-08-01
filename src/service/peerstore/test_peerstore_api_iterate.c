@@ -55,7 +55,9 @@ iter3_cb (void *cls,
 {
   if (NULL != emsg)
   {
-    GNUNET_PEERSTORE_iteration_stop (ic);
+    /* @a emsg comes with a NULL record: the iteration is over and the API
+       has released @a ic already. */
+    ic = NULL;
     return;
   }
   if (NULL != record)
@@ -77,7 +79,9 @@ iter2_cb (void *cls,
 {
   if (NULL != emsg)
   {
-    GNUNET_PEERSTORE_iteration_stop (ic);
+    /* @a emsg comes with a NULL record: the iteration is over and the API
+       has released @a ic already. */
+    ic = NULL;
     return;
   }
   if (NULL != record)
@@ -104,7 +108,9 @@ iter1_cb (void *cls,
 {
   if (NULL != emsg)
   {
-    GNUNET_PEERSTORE_iteration_stop (ic);
+    /* @a emsg comes with a NULL record: the iteration is over and the API
+       has released @a ic already. */
+    ic = NULL;
     return;
   }
   if (NULL != record)

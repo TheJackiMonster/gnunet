@@ -11228,13 +11228,10 @@ check_for_burst_address (void *cls,
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Got failure from PEERSTORE: %s\n",
                 emsg);
-    /* The iteration is still alive; abandoning it here would stall it
-       forever and leak both it and @a sb_cls. */
-    if (NULL != vl->ic)
-    {
-      GNUNET_PEERSTORE_iteration_stop (vl->ic);
-      vl->ic = NULL;
-    }
+    /* @a emsg comes with a NULL record, which means the iteration is over
+       and PEERSTORE is releasing the context itself -- stopping it here as
+       well would free it twice.  Just drop our handle. */
+    vl->ic = NULL;
     free_burst_cls (sb_cls);
     return;
   }

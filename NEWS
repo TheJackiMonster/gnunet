@@ -1,4 +1,11 @@
 v0.28.1:
+  - peerstore: GNUNET_PEERSTORE_Processor now has a single, documented
+    termination signal: a NULL record ends the iteration, with or without an
+    error message, and the GNUNET_PEERSTORE_IterateContext is released before
+    the call returns. Handlers must drop their handle and must no longer call
+    GNUNET_PEERSTORE_iteration_next() or _stop() on it. Previously a malformed
+    response passed NULL while leaving the iteration alive, so the callback ran
+    a second time at the end of the iteration.
   - core: Fixed a bug in nonce selection in handshake
   - util: Added GNUNET_TIME_round_up_utc and GNUNET_TIME_round_down_utc, which
     round to UTC calendar boundaries instead of local time zone ones

@@ -183,9 +183,14 @@ struct GNUNET_PEERSTORE_StoreHelloContext;
 /**
  * Function called by PEERSTORE for each matching record.
  *
+ * A NULL @a record terminates the iteration, with or without an @a emsg:
+ * the `struct GNUNET_PEERSTORE_IterateContext' has been released by the
+ * time this call returns.  A handler must therefore drop its handle on a
+ * NULL @a record and must not call #GNUNET_PEERSTORE_iteration_next() or
+ * #GNUNET_PEERSTORE_iteration_stop() on it.
+ *
  * @param cls closure
- * @param seq sequence in iteration
- * @param record peerstore record information
+ * @param record peerstore record information, NULL to end the iteration
  * @param emsg error message, or NULL if no errors
  */
 typedef void (*GNUNET_PEERSTORE_Processor) (
