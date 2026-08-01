@@ -15084,14 +15084,17 @@ update_hello_from_pid_change_cb (void *cls, int success)
 {
   struct UpdateHelloFromPidCtx *pc = cls;
 
+  /* NOTE: @a success is GNUNET_OK even when #hello_add_iter() decided not to
+     store anything because PEERSTORE already holds a HELLO that expires
+     later; the API reports the desired state, not whether it wrote.  So this
+     says "we have a current HELLO on record", not "we just wrote one". */
   if (GNUNET_OK != success)
-  {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Failed to store our new hello with peerstore\n");
-  }
+  else
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Our hello is current in peerstore\n");
   GNUNET_free (pc);
-  GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-              "Stored our new hello with peerstore\n");
 }
 
 
