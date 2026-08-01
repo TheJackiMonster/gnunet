@@ -51,6 +51,13 @@
 #define DEBUG_KX 0
 
 /**
+ * Enable expensive logging of decryption failures.
+ * Note that protocol violating peers may always cause those
+ * en masse.
+ */
+#define DECRYPTION_FAILURES_LOG_LEVEL GNUNET_ERROR_TYPE_DEBUG
+
+/**
  * Number of times we retransmit a handshake flight before giving up on it
  * and starting a fresh exchange.  With the exponential backoff of RFC 9147,
  * Section 5.8, the retransmissions go out 1, 3, 7, 15 and 31 seconds into
@@ -1705,7 +1712,7 @@ handle_initiator_hello_cont (struct GSC_KeyExchangeInfo *kx,
                 GNUNET_i2s (&ihmp->pk_I));
     if (0 != ret)
     {
-      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+      GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
                   "Something went wrong decrypting: %d\n", ret);
       GNUNET_break_op (0);
       GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
@@ -2432,7 +2439,7 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
       );
     if (0 != ret)
     {
-      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+      GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
                   "Something went wrong decrypting: %d\n", ret);
       GNUNET_free (rh_ctx->rhp);
       GNUNET_free (rh_ctx);
@@ -2460,7 +2467,7 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
       );
     if (0 != ret)
     {
-      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+      GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
                   "Something went wrong decrypting finished field: %d\n", ret);
       GNUNET_free (rh_ctx->rhp);
       GNUNET_free (rh_ctx);
@@ -2598,7 +2605,7 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     );
   if (0 != ret)
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+    GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
                 "Something went wrong decrypting: %d\n", ret);
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
@@ -2661,7 +2668,7 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     );
   if (0 != ret)
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+    GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
                 "Something went wrong decrypting the Ack: %d\n", ret);
     GNUNET_CRYPTO_hash_context_abort (hc);
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
