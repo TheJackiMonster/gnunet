@@ -2419,6 +2419,60 @@ create_receiver (const struct GNUNET_PeerIdentity *peer,
 
 
 /**
+ * Consider the address a datagram from @a target arrived from as a path we
+ * can send to.
+ *
+ * The address a peer publishes is the address it *believes* it has.  For a
+ * peer behind a NAT that is at best the mapping its NAT happened to have
+ * when #GNUNET_NAT_register() last looked, and NAT mappings do not survive
+ * an idle period anywhere near #GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT
+ * (Linux netfilter drops an unreplied UDP mapping after 30s, a replied one
+ * after 120s).  Once it is dropped, the peer's next datagram very possibly
+ * gets a different external port, and the published address is dead for
+ * good -- while we go on sending to it, because nothing here ever looked at
+ * where the peer's datagrams actually come from.
+ *
+ * Its reflexive address, by contrast, is in every datagram it sends us, and
+ * is by construction a mapping that is open right now.
+ *
+ * Only call this for a datagram that carried a valid #UDPConfirmation
+ * signature, so that we know which peer sent it.  That signature does not
+ * cover the source address, so a replayed datagram can still point us at an
+ * address the peer never used.  That costs us only the handful of KX
+ * datagrams transport spends failing to validate the resulting queue: an
+ * address that cannot answer a challenge never becomes usable.
+ *
+ * @param target peer that authenticated itself to us
+ * @param address address the datagram was received from
+ * @param address_len number of bytes in @a address
+ */
+static void
+consider_reflexive_address (const struct GNUNET_PeerIdentity *target,
+                            const struct sockaddr *address,
+                            socklen_t address_len)
+{
+  char *addr_s;
+
+  addr_s = sockaddr_to_udpaddr_string (address, address_len);
+  /* #create_receiver() is keyed by (address, peer), so this is a cheap
+     no-op whenever the peer reached us from an address we already have. */
+  if (GNUNET_OK == create_receiver (target, addr_s, NULL))
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+                "Learned return path %s for peer `%s' from the source of an "
+                "authenticated datagram\n",
+                addr_s,
+                GNUNET_i2s (target));
+    GNUNET_STATISTICS_update (stats,
+                              "# receivers added (reflexive address)",
+                              1,
+                              GNUNET_NO);
+  }
+  GNUNET_free (addr_s);
+}
+
+
+/**
  * Socket read task.
  *
  * @param cls NULL
@@ -2657,6 +2711,16 @@ sock_read (void *cls)
       calculate_cmac (ss);
       sender = setup_sender (&uc->sender, (const struct sockaddr *) &sa, salen);
       ss->sender = sender;
+      /* The signature in @a uc is verified, so we know who sent this.  Only
+         do this for the shared sockets: #create_receiver() takes ownership
+         of any socket handed to it (#receiver_destroy() closes it), so the
+         per-receiver sockets the burst code hands out must not be passed on
+         here, and replying from a socket other than the one the datagram
+         arrived on would leave the peer's NAT mapping unused anyway. */
+      if ((default_v4_sock == udp_sock) || (default_v6_sock == udp_sock))
+        consider_reflexive_address (&uc->sender,
+                                    (const struct sockaddr *) &sa,
+                                    salen);
       GNUNET_CONTAINER_DLL_insert (sender->ss_head, sender->ss_tail, ss);
       if ((KCN_THRESHOLD > ss->sender->acks_available) &&
           (NULL == ss->sender->kce_task) &&
