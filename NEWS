@@ -1,4 +1,4 @@
-v0.28.1:
+v0.29.0:
   - peerstore: GNUNET_PEERSTORE_Processor now has a single, documented
     termination signal: a NULL record ends the iteration, with or without an
     error message, and the GNUNET_PEERSTORE_IterateContext is released before
