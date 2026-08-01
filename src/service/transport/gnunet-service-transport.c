@@ -7185,11 +7185,17 @@ handle_raw_message (void *cls, const struct GNUNET_MessageHeader *mh)
   if ((size > UINT16_MAX - sizeof(struct InboundMessage)) ||
       (size < sizeof(struct GNUNET_MessageHeader)))
   {
-    struct GNUNET_SERVICE_Client *client = cmc->tc->client;
-
-    GNUNET_break (0);
+    /* @a mh was unwrapped from what a *remote peer* sent us, so a bad size
+       is that peer's protocol violation and says nothing about the
+       communicator that carried it.  Dropping the client here disconnects
+       the communicator process and with it every neighbour reachable
+       through it -- see the rationale in #demultiplex_with_cmc(). */
+    GNUNET_break_op (0);
+    GNUNET_STATISTICS_update (GST_stats,
+                              "# CORE messages dropped (bad size)",
+                              1,
+                              GNUNET_NO);
     finish_cmc_handling (cmc);
-    GNUNET_SERVICE_client_drop (client);
     return;
   }
   vl = lookup_virtual_link (&cmc->im.sender);
@@ -7504,14 +7510,24 @@ handle_fragment_box (void *cls, const struct TransportFragmentBoxMessage *fb)
   vl = lookup_virtual_link (&cmc->im.sender);
   if ((NULL == vl) || (GNUNET_NO == vl->confirmed))
   {
-    struct GNUNET_SERVICE_Client *client = cmc->tc->client;
-
+    /* Entirely normal: fragments of a message that was already in flight
+       keep arriving for a while after a link goes down, and a peer that has
+       validated us may start sending before we have validated it.  This used
+       to call #GNUNET_SERVICE_client_drop(), which disconnects the
+       communicator *process* -- every queue it owns, hence every neighbour
+       reachable through it, hence every CORE session.  On a peer with many
+       neighbours a single ill-timed fragment therefore dropped all
+       connections at once, and since the fragment comes from the network,
+       any peer could cause it at will.  Drop the fragment, keep the
+       communicator; see #demultiplex_with_cmc() for the same reasoning. */
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "No virtual link for %s to handle fragment\n",
                 GNUNET_i2s (&cmc->im.sender));
-    GNUNET_break (0);
+    GNUNET_STATISTICS_update (GST_stats,
+                              "# fragments dropped (virtual link down)",
+                              1,
+                              GNUNET_NO);
     finish_cmc_handling (cmc);
-    GNUNET_SERVICE_client_drop (client);
     return;
   }
   if (NULL == vl->reassembly_map)
