@@ -423,6 +423,15 @@ peerinfo_cb (void *cls,
     return;
   }
   parser = GNUNET_HELLO_parser_from_msg (hello, &record->peer);
+  if (NULL == parser)
+  {
+    /* PEERSTORE values are unvalidated blobs from remote peers;
+       #GNUNET_HELLO_parser_iterate() would dereference NULL here. */
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "HELLO from PEERSTORE cannot be parsed!\n");
+    GNUNET_PEERSTORE_monitor_next (plugin->peerstore_notify, 1);
+    return;
+  }
   GNUNET_HELLO_parser_iterate (parser,
                                add_addr,
                                plugin);
