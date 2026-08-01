@@ -3186,7 +3186,7 @@ queue_read_kx (void *cls)
     queue);
   if (GNUNET_OK != decrypt_and_check_tc (queue, &tc, queue->cread_buf))
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Invalid TCP KX received from %s\n",
                 GNUNET_a2s (queue->address, queue->address_len));
     queue_destroy (queue);

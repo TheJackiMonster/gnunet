@@ -697,6 +697,27 @@ GNUNET_MQ_handle_message (const struct GNUNET_MQ_MessageHandler *handlers,
 
 
 /**
+ * Same as #GNUNET_MQ_handle_message(), except that a message for which
+ * no handler is registered is not logged.
+ *
+ * Use this where @a handlers is only expected to cover *some* of the
+ * messages that can arrive and #GNUNET_NO is a normal outcome that the
+ * caller acts on -- for example to demultiplex a set of encapsulations
+ * out of a stream and pass everything else on unchanged. Callers that
+ * treat #GNUNET_NO as an error should use #GNUNET_MQ_handle_message()
+ * instead and keep the log message.
+ *
+ * @param handlers a set of handlers
+ * @param mh message to dispatch
+ * @return #GNUNET_OK on success, #GNUNET_NO if no handler matched,
+ *         #GNUNET_SYSERR if message was rejected by check function
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_MQ_try_handle_message (const struct GNUNET_MQ_MessageHandler *handlers,
+                              const struct GNUNET_MessageHeader *mh);
+
+
+/**
  * Create a new envelope.
  *
  * @param mhp message header to store the allocated message header in, can be NULL

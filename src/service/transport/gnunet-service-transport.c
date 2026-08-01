@@ -11733,7 +11733,11 @@ demultiplex_with_cmc (struct CommunicatorMessageContext *cmc)
               "Handling message of type %u with %u bytes\n",
               (unsigned int) ntohs (msg->type),
               (unsigned int) ntohs (msg->size));
-  ret = GNUNET_MQ_handle_message (handlers, msg);
+  /* @a handlers only covers the encapsulations *we* add; anything else is a
+     payload for CORE and leaves through #handle_raw_message() below. So
+     #GNUNET_NO is the common case here -- one per delivered CORE message --
+     and not something to log about, which is why this is the "try" variant. */
+  ret = GNUNET_MQ_try_handle_message (handlers, msg);
   if (GNUNET_SYSERR == ret)
   {
     /* @a msg is the message a *remote peer* sent us: #handle_incoming_msg()

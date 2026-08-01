@@ -201,9 +201,20 @@ GNUNET_MQ_inject_message (struct GNUNET_MQ_Handle *mq,
 }
 
 
-enum GNUNET_GenericReturnValue
-GNUNET_MQ_handle_message (const struct GNUNET_MQ_MessageHandler *handlers,
-                          const struct GNUNET_MessageHeader *mh)
+/**
+ * Call the message handler registered for the type of @a mh in the
+ * given @a handlers list.
+ *
+ * @param handlers a set of handlers, may be NULL
+ * @param mh message to dispatch
+ * @param log_unhandled log at #GNUNET_ERROR_TYPE_INFO if no handler matched
+ * @return #GNUNET_OK on success, #GNUNET_NO if no handler matched,
+ *         #GNUNET_SYSERR if message was rejected by check function
+ */
+static enum GNUNET_GenericReturnValue
+handle_message (const struct GNUNET_MQ_MessageHandler *handlers,
+                const struct GNUNET_MessageHeader *mh,
+                bool log_unhandled)
 {
   bool handled = false;
   uint16_t msize = ntohs (mh->size);
@@ -255,13 +266,34 @@ GNUNET_MQ_handle_message (const struct GNUNET_MQ_MessageHandler *handlers,
 done:
   if (! handled)
   {
-    LOG (GNUNET_ERROR_TYPE_INFO,
-         "No handler for message of type %u and size %u\n",
-         mtype,
-         msize);
+    if (log_unhandled)
+      LOG (GNUNET_ERROR_TYPE_INFO,
+           "No handler for message of type %u and size %u\n",
+           mtype,
+           msize);
     return GNUNET_NO;
   }
   return GNUNET_OK;
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_MQ_handle_message (const struct GNUNET_MQ_MessageHandler *handlers,
+                          const struct GNUNET_MessageHeader *mh)
+{
+  return handle_message (handlers,
+                         mh,
+                         true);
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_MQ_try_handle_message (const struct GNUNET_MQ_MessageHandler *handlers,
+                              const struct GNUNET_MessageHeader *mh)
+{
+  return handle_message (handlers,
+                         mh,
+                         false);
 }
 
 
@@ -331,7 +363,7 @@ GNUNET_MQ_send (struct GNUNET_MQ_Handle *mq,
     GNUNET_CONTAINER_DLL_insert_tail (mq->envelope_head,
                                       mq->envelope_tail,
                                       ev);
-    
+
     ev = mq->envelope_head;
     GNUNET_CONTAINER_DLL_remove (mq->envelope_head,
                                  mq->envelope_tail,
