@@ -72,14 +72,23 @@ struct GNUNET_PEERSTORE_Monitor
   struct GNUNET_HashCode keyhash;
 
   /**
-   * The peer we are watching for values.
+   * The peer we are watching for values, pointing at @e peer_buf,
+   * or NULL if we watch all peers.  Owned by us: #reconnect() may run
+   * arbitrarily long after #GNUNET_PEERSTORE_monitor_start() returned,
+   * so borrowing the caller's storage would be a use-after-free the
+   * moment the caller's object dies before the monitor does.
    */
   const struct GNUNET_PeerIdentity *peer;
 
   /**
-   * The key we like to watch for values.
+   * Backing storage for @e peer.
    */
-  const char *key;
+  struct GNUNET_PeerIdentity peer_buf;
+
+  /**
+   * The key we like to watch for values.  Owned by us, see @e peer.
+   */
+  char *key;
 
   /**
    * The sub system requested the watch.
@@ -202,7 +211,12 @@ reconnect (struct GNUNET_PEERSTORE_Monitor *mc)
   if (NULL != mc->mq)
   {
     GNUNET_MQ_destroy (mc->mq);
-    mc->error_cb (mc->error_cb_cls);
+    /* MUST clear @e mq before handing control to the callback: it is
+       dangling now, and an error callback that reacts by calling
+       #GNUNET_PEERSTORE_monitor_next() would send on freed memory. */
+    mc->mq = NULL;
+    if (NULL != mc->error_cb)
+      mc->error_cb (mc->error_cb_cls);
   }
   mc->mq = GNUNET_CLIENT_connect (mc->cfg,
                                   "peerstore",
@@ -258,14 +272,21 @@ GNUNET_PEERSTORE_monitor_start (
   mc->sync_cb_cls = sync_cb_cls;
   mc->error_cb = error_cb;
   mc->error_cb_cls = error_cb_cls;
-  mc->key = key;
-  mc->peer = peer;
+  if (NULL != key)
+    mc->key = GNUNET_strdup (key);
+  if (NULL != peer)
+  {
+    mc->peer_buf = *peer;
+    mc->peer = &mc->peer_buf;
+  }
   mc->iterate_first = iterate_first;
   mc->sub_system = GNUNET_strdup (sub_system);
   mc->cfg = cfg;
   reconnect (mc);
   if (NULL == mc->mq)
   {
+    GNUNET_free (mc->sub_system);
+    GNUNET_free (mc->key);
     GNUNET_free (mc);
     return NULL;
   }
@@ -287,6 +308,7 @@ GNUNET_PEERSTORE_monitor_stop (struct GNUNET_PEERSTORE_Monitor *zm)
     zm->mq = NULL;
   }
   GNUNET_free (zm->sub_system);
+  GNUNET_free (zm->key);
   GNUNET_free (zm);
 }
 
@@ -298,6 +320,12 @@ GNUNET_PEERSTORE_monitor_next (struct GNUNET_PEERSTORE_Monitor *zm,
   struct GNUNET_MQ_Envelope *env;
   struct PeerstoreMonitorNextMessage *nm;
 
+  if (NULL == zm->mq)
+  {
+    /* Disconnected; #reconnect() re-sends MONITOR_START and the service
+       starts over, so there is nothing to ask for right now. */
+    return;
+  }
   env = GNUNET_MQ_msg (nm, GNUNET_MESSAGE_TYPE_PEERSTORE_MONITOR_NEXT);
   nm->limit = GNUNET_htonll (limit);
   GNUNET_MQ_send (zm->mq, env);
