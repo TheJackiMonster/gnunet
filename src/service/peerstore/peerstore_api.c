@@ -570,7 +570,15 @@ handle_store_result (void *cls, const struct PeerstoreResultMessage *msg)
   LOG (GNUNET_ERROR_TYPE_DEBUG, "Got PeerstoreResultMessage\n");
   for (sc = h->store_head; NULL != sc; sc = sc->next)
   {
-    if (sc->rid == ntohs (msg->rid))
+    /* @e rid is a uint32_t, written with htonl() by
+       #PEERSTORE_create_record_mq_envelope() and echoed back verbatim by
+       #store_record_continuation().  Reading it with ntohs() truncated it
+       to 16 bits, so the comparison only ever succeeded for rid 0 -- the
+       very first operation of the process.  Every store after that lost
+       its result: the continuation was never called and the context never
+       freed, so #GNUNET_PEERSTORE_store() leaked one context per call and
+       callers that wait for their continuation waited forever. */
+    if (sc->rid == ntohl (msg->rid))
       break;
   }
   if (NULL == sc)
@@ -834,15 +842,30 @@ reconnect (void *cls)
   }
   LOG (GNUNET_ERROR_TYPE_DEBUG,
        "Resending pending requests after reconnect.\n");
+  /* Only requests that were created while we had no MQ carry a stashed
+     envelope; everything else was handed to the MQ directly and no longer
+     exists.  Sending NULL dereferences it, and sending the same envelope
+     twice (a second reconnect) uses it after the MQ freed it -- so take
+     each envelope exactly once. */
   for (struct GNUNET_PEERSTORE_IterateContext *ic = h->iterate_head; NULL != ic;
        ic = ic->next)
   {
-    GNUNET_MQ_send (h->mq, ic->env);
+    struct GNUNET_MQ_Envelope *env = ic->env;
+
+    if (NULL == env)
+      continue;
+    ic->env = NULL;
+    GNUNET_MQ_send (h->mq, env);
   }
   for (struct GNUNET_PEERSTORE_StoreContext *sc = h->store_head; NULL != sc;
        sc = sc->next)
   {
-    GNUNET_MQ_send (h->mq, sc->env);
+    struct GNUNET_MQ_Envelope *env = sc->env;
+
+    if (NULL == env)
+      continue;
+    sc->env = NULL;
+    GNUNET_MQ_send (h->mq, env);
   }
 }
 

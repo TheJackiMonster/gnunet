@@ -720,7 +720,11 @@ handle_iterate_stop (void *cls,
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Received ITERATION_STOP message\n");
-  rid = ntohs (zis_msg->rid);
+  /* uint32_t, and #handle_iterate_start()/#handle_iterate_next() read it
+     with ntohl().  Reading it with ntohs() here matched only rid 0, so a
+     stopped iteration was never actually found: we logged "Iteration
+     already finished" and leaked the `struct Iteration'. */
+  rid = ntohl (zis_msg->rid);
   for (ic = pc->op_head; NULL != ic; ic = ic->next)
     if (ic->request_id == rid)
       break;
