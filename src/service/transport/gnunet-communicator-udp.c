@@ -1720,6 +1720,43 @@ handle_ack (void *cls, const struct GNUNET_HashCode *key, void *value)
 }
 
 
+struct AckInfo
+{
+  const struct UDPAck *ack;
+
+  const struct GNUNET_PeerIdentity *sender;
+};
+
+
+/**
+ * Offer an ACK we received from @a ai->sender to the receiver in @a value,
+ * if that receiver is for that peer.
+ *
+ * Matching on the peer identity (and letting #handle_ack() sort out which
+ * shared secret the ACK is for) is the only workable test: the ACK reaches
+ * us over whatever path transport chose, which tells us nothing about which
+ * of the addresses we hold for that peer it belongs to.
+ *
+ * @param cls a `struct AckInfo *`
+ * @param key hash of the receiver, unused
+ * @param value a `struct ReceiverAddress *`
+ * @return #GNUNET_YES to continue to iterate
+ */
+static int
+handle_ack_by_sender (void *cls, const struct GNUNET_HashCode *key, void *value)
+{
+  struct ReceiverAddress *receiver = value;
+  struct AckInfo *ai = cls;
+
+  if (0 != GNUNET_memcmp (ai->sender, &receiver->target))
+  {
+    return GNUNET_YES;
+  }
+  handle_ack ((void*) ai->ack, key, receiver);
+  return GNUNET_YES;
+}
+
+
 /**
  * We established a shared secret with a sender. We should try to send
  * the sender an `struct UDPAck` at the next opportunity to allow the
@@ -1897,10 +1934,22 @@ try_handle_plaintext (struct SenderAddress *sender,
       GNUNET_break_op (0);
       return;
     }
-    GNUNET_CONTAINER_multihashmap_get_multiple (receivers,
-                                                &sender->key,
-                                                &handle_ack,
-                                                (void *) ack);
+    {
+      /* NOTE: @e key of a sender is H(source address || peer), that of a
+         receiver H(address we send to || peer).  Looking @a receivers up by
+         the sender's key therefore only ever hits when the peer reached us
+         from exactly the address we send to -- i.e. never for a peer behind
+         a NAT, which is the case that needs the ACK most.  Match on the peer
+         instead, the same way #enc_notify_cb() does for the backchannel. */
+      struct AckInfo ai = {
+        .ack = ack,
+        .sender = &sender->target
+      };
+
+      GNUNET_CONTAINER_multihashmap_iterate (receivers,
+                                             &handle_ack_by_sender,
+                                             &ai);
+    }
     /* There could be more messages after the ACK, handle those as well */
     buf_pos += ntohs (hdr->size);
     bytes_remaining -= ntohs (hdr->size);
@@ -2514,7 +2563,7 @@ sock_read (void *cls)
       GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                   "Failed to recv from %s family %d failed sock %p\n",
                   GNUNET_a2s ((struct sockaddr*) &sa,
-                              sizeof (*addr)),
+                              salen),
                   addr->sa_family,
                   udp_sock);
       GNUNET_log_strerror (GNUNET_ERROR_TYPE_ERROR, "recv");
@@ -2536,7 +2585,11 @@ sock_read (void *cls)
     {
       struct GNUNET_BurstMessage *bm = (struct GNUNET_BurstMessage *) buf;
       struct sockaddr *addr = (struct sockaddr*) &sa;
-      char *address = sockaddr_to_udpaddr_string (addr, sizeof (*addr));
+      /* NOTE: @a salen, not `sizeof (*addr)' -- the latter is 16, which
+         truncates an IPv6 source to the point where #GNUNET_a2s() renders
+         "<invalid v6 address>" and #create_receiver() then fails to parse
+         it, silently breaking burst NAT traversal over IPv6. */
+      char *address = sockaddr_to_udpaddr_string (addr, salen);
 
       if (0 != bm->local_port)
       {
@@ -3438,28 +3491,6 @@ do_shutdown (void *cls)
   }
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "do_shutdown finished\n");
-}
-
-
-struct AckInfo
-{
-  const struct UDPAck *ack;
-
-  const struct GNUNET_PeerIdentity *sender;
-};
-
-static int
-handle_ack_by_sender (void *cls, const struct GNUNET_HashCode *key, void *value)
-{
-  struct ReceiverAddress *receiver = value;
-  struct AckInfo *ai = cls;
-
-  if (0 != GNUNET_memcmp (ai->sender, &receiver->target))
-  {
-    return GNUNET_YES;
-  }
-  handle_ack ((void*) ai->ack, key, receiver);
-  return GNUNET_YES;
 }
 
 
