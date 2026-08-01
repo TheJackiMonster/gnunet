@@ -2085,13 +2085,16 @@ struct SearchContext
  * @param target peer to generate address for
  * @param address target address
  * @param address_len number of bytes in @a address
+ * @param[out] is_new set to #GNUNET_YES if this is the first time we see
+ *             @a target at @a address, may be NULL
  * @return data structure to keep track of key material for
  *         decrypting data from @a target
  */
 static struct SenderAddress *
 setup_sender (const struct GNUNET_PeerIdentity *target,
               const struct sockaddr *address,
-              socklen_t address_len)
+              socklen_t address_len,
+              int *is_new)
 {
   struct SenderAddress *sender;
   struct GNUNET_HashContext *hsh;
@@ -2102,12 +2105,16 @@ setup_sender (const struct GNUNET_PeerIdentity *target,
   GNUNET_CRYPTO_hash_context_read (hsh, target, sizeof(*target));
   GNUNET_CRYPTO_hash_context_finish (hsh, &sender_key);
 
+  if (NULL != is_new)
+    *is_new = GNUNET_NO;
   sender = GNUNET_CONTAINER_multihashmap_get (senders, &sender_key);
   if (NULL != sender)
   {
     reschedule_sender_timeout (sender);
     return sender;
   }
+  if (NULL != is_new)
+    *is_new = GNUNET_YES;
   sender = GNUNET_new (struct SenderAddress);
   sender->key = sender_key;
   sender->target = *target;
@@ -2419,6 +2426,8 @@ create_receiver (const struct GNUNET_PeerIdentity *peer,
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "receiver %s already exist or is being connected to\n",
                 address);
+    /* Only the new-receiver path below takes ownership of @a in. */
+    GNUNET_free (in);
     return GNUNET_NO;
   }
 
@@ -2720,6 +2729,7 @@ sock_read (void *cls)
       char pbuf[rcvd - sizeof(struct InitialKX)];
       const struct UDPConfirmation *uc;
       struct SenderAddress *sender;
+      int sender_is_new;
 
       kx = (const struct InitialKX *) buf;
       ss = setup_initial_shared_secret_dec (&kx->enc);
@@ -2762,15 +2772,27 @@ sock_read (void *cls)
                   "Before SETUP_SENDER\n");
 
       calculate_cmac (ss);
-      sender = setup_sender (&uc->sender, (const struct sockaddr *) &sa, salen);
+      sender = setup_sender (&uc->sender,
+                             (const struct sockaddr *) &sa,
+                             salen,
+                             &sender_is_new);
       ss->sender = sender;
-      /* The signature in @a uc is verified, so we know who sent this.  Only
-         do this for the shared sockets: #create_receiver() takes ownership
+      /* The signature in @a uc is verified, so we know who sent this.
+         Only on a *new* sender: #setup_sender() is keyed on (address, peer),
+         so this fires exactly once per source address per peer instead of on
+         every KX datagram.  A peer with no ACK credit left sends every
+         message as a KX, and doing the string formatting plus the map lookup
+         underneath #consider_reflexive_address() for each of those is pure
+         waste -- and worse, it makes any address churn (a NAT rotating its
+         mapping) add a transport queue per datagram.
+
+         Restricted to the shared sockets: #create_receiver() takes ownership
          of any socket handed to it (#receiver_destroy() closes it), so the
          per-receiver sockets the burst code hands out must not be passed on
          here, and replying from a socket other than the one the datagram
          arrived on would leave the peer's NAT mapping unused anyway. */
-      if ((default_v4_sock == udp_sock) || (default_v6_sock == udp_sock))
+      if ((GNUNET_YES == sender_is_new) &&
+          ((default_v4_sock == udp_sock) || (default_v6_sock == udp_sock)))
         consider_reflexive_address (&uc->sender,
                                     (const struct sockaddr *) &sa,
                                     salen);
