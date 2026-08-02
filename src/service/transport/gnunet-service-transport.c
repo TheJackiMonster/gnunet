@@ -12203,8 +12203,8 @@ update_pm_next_attempt (struct PendingMessage *pm,
                   ", reorder root! Next attempt is %" PRIu64 "\n",
                   root->logging_uuid,
                   root->next_attempt.abs_value_us);
-      if (PMT_DV_BOX == root->pmt)
-        root = root->frag_parent;
+      //if (PMT_DV_BOX == root->pmt)
+      //  root = root->frag_parent;
       reorder_root_pm (root, root->next_attempt);
       // root->next_attempt = GNUNET_TIME_UNIT_ZERO_ABS;
     }
