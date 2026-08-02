@@ -2880,12 +2880,12 @@ GNUNET_CRYPTO_eddsa_sign_ (
  * @param ps packed struct with what to sign, MUST begin with a purpose
  * @param[out] sig where to write the signature
  */
-#define GNUNET_CRYPTO_eddsa_sign(priv,ps,sig) do {                 \
-          /* check size is set correctly */                              \
-          GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*ps));    \
+#define GNUNET_CRYPTO_eddsa_sign(priv,ps,sig) do {                       \
           /* check 'ps' begins with the purpose */                       \
           GNUNET_static_assert (0 ==                                     \
-                                offsetof (__typeof__ (*(ps)), purpose));  \
+                                offsetof (__typeof__ (*(ps)), purpose)); \
+          /* check size is set correctly */                              \
+          GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*ps));    \
           GNUNET_assert (GNUNET_OK ==                                    \
                          GNUNET_CRYPTO_eddsa_sign_ (priv,                \
                                                     &(ps)->purpose,      \
@@ -2943,12 +2943,12 @@ GNUNET_CRYPTO_eddsa_sign_raw (
  * @param ps packed struct with what to sign, MUST begin with a purpose
  * @param[out] sig where to write the signature
  */
-#define GNUNET_CRYPTO_ecdsa_sign(priv,ps,sig) do {                 \
-          /* check size is set correctly */                              \
-          GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
+#define GNUNET_CRYPTO_ecdsa_sign(priv,ps,sig) do {                       \
           /* check 'ps' begins with the purpose */                       \
           GNUNET_static_assert (0 ==                                     \
-                                offsetof (__typeof__ (*(ps)), purpose));  \
+                                offsetof (__typeof__ (*(ps)), purpose)); \
+          /* check size is set correctly */                              \
+          GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
           GNUNET_assert (GNUNET_OK ==                                    \
                          GNUNET_CRYPTO_ecdsa_sign_ (priv,                \
                                                     &(ps)->purpose,      \
@@ -2990,12 +2990,12 @@ GNUNET_CRYPTO_edx25519_sign_ (
  * @param ps packed struct with what to sign, MUST begin with a purpose
  * @param[out] sig where to write the signature
  */
-#define GNUNET_CRYPTO_edx25519_sign(priv,ps,sig) do {              \
-          /* check size is set correctly */                              \
-          GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
+#define GNUNET_CRYPTO_edx25519_sign(priv,ps,sig) do {                    \
           /* check 'ps' begins with the purpose */                       \
           GNUNET_static_assert (0 ==                                     \
-                                offsetof (__typeof__ (*(ps)), purpose));  \
+                                offsetof (__typeof__ (*(ps)), purpose)); \
+          /* check size is set correctly */                              \
+          GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
           GNUNET_assert (GNUNET_OK ==                                    \
                          GNUNET_CRYPTO_edx25519_sign_ (priv,             \
                                                        &(ps)->purpose,   \
@@ -3044,11 +3044,11 @@ GNUNET_CRYPTO_eddsa_verify_ (
  * @param pub public key key to use for the verification
  */
 #define GNUNET_CRYPTO_eddsa_verify(purp,ps,sig,pub) ({             \
-    /* check size is set correctly */                              \
-    GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
     /* check 'ps' begins with the purpose */                       \
     GNUNET_static_assert (0 ==                                     \
-                          offsetof (__typeof__ (*(ps)), purpose));  \
+                          offsetof (__typeof__ (*(ps)), purpose)); \
+    /* check size is set correctly */                              \
+    GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
     GNUNET_CRYPTO_eddsa_verify_ (purp,                             \
                                  &(ps)->purpose,                   \
                                  sig,                              \
@@ -3119,11 +3119,11 @@ GNUNET_CRYPTO_ecdsa_verify_ (
  * @param sig where to write the signature
  */
 #define GNUNET_CRYPTO_ecdsa_verify(purp,ps,sig,pub) ({             \
-    /* check size is set correctly */                              \
-    GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
     /* check 'ps' begins with the purpose */                       \
     GNUNET_static_assert (0 ==                                     \
-                          offsetof (__typeof__ (*(ps)), purpose));  \
+                          offsetof (__typeof__ (*(ps)), purpose)); \
+    /* check size is set correctly */                              \
+    GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
     GNUNET_CRYPTO_ecdsa_verify_ (purp,                             \
                                  &(ps)->purpose,                   \
                                  sig,                              \
@@ -3170,16 +3170,16 @@ GNUNET_CRYPTO_edx25519_verify_ (
  * @param ps packed struct with what to sign, MUST begin with a purpose
  * @param sig where to write the signature
  */
-#define GNUNET_CRYPTO_edx25519_verify(purp,ps,sig,pub) ({         \
-    /* check size is set correctly */                             \
-    GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps))); \
-    /* check 'ps' begins with the purpose */                      \
-    GNUNET_static_assert (0 ==                                    \
+#define GNUNET_CRYPTO_edx25519_verify(purp,ps,sig,pub) ({          \
+    /* check 'ps' begins with the purpose */                       \
+    GNUNET_static_assert (0 ==                                     \
                           offsetof (__typeof__ (*(ps)), purpose)); \
-    GNUNET_CRYPTO_edx25519_verify_ (purp,                         \
-                                    &(ps)->purpose,               \
-                                    sig,                          \
-                                    pub);                         \
+    /* check size is set correctly */                              \
+    GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));  \
+    GNUNET_CRYPTO_edx25519_verify_ (purp,                          \
+                                    &(ps)->purpose,                \
+                                    sig,                           \
+                                    pub);                          \
   })
 
 /**
@@ -4918,16 +4918,16 @@ GNUNET_CRYPTO_blinded_key_sign_raw_ (
  * @param ps packed struct with what to sign, MUST begin with a purpose
  * @param[out] sig where to write the signature
  */
-#define GNUNET_CRYPTO_blinded_key_sign(priv,ps,sig) do {                \
-          /* check size is set correctly */                                     \
-          GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));         \
+#define GNUNET_CRYPTO_blinded_key_sign(priv,ps,sig) do {                        \
           /* check 'ps' begins with the purpose */                              \
           GNUNET_static_assert (0 ==                                            \
                                 offsetof (__typeof__ (*(ps)), purpose));        \
+          /* check size is set correctly */                                     \
+          GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));         \
           GNUNET_assert (GNUNET_OK ==                                           \
-                         GNUNET_CRYPTO_blinded_key_sign_ (priv,               \
-                                                          &(ps)->purpose,             \
-                                                          sig));                      \
+                         GNUNET_CRYPTO_blinded_key_sign_ (priv,                 \
+                                                          &(ps)->purpose,       \
+                                                          sig));                \
 } while (0)
 
 
@@ -4991,16 +4991,16 @@ GNUNET_CRYPTO_blinded_key_signature_verify_raw_ (
  * @param sig where to read the signature from
  * @param pub public key to use for the verifying
  */
-#define GNUNET_CRYPTO_blinded_key_signature_verify(purp,ps,sig,pub) ({             \
-    /* check size is set correctly */                                     \
-    GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));         \
+#define GNUNET_CRYPTO_blinded_key_signature_verify(purp,ps,sig,pub) ({    \
     /* check 'ps' begins with the purpose */                              \
     GNUNET_static_assert (0 ==                                            \
                           offsetof (__typeof__ (*(ps)), purpose));        \
-    GNUNET_CRYPTO_blinded_key_signature_verify_ (purp,                              \
-                                                 &(ps)->purpose,                    \
-                                                 sig,                               \
-                                                 pub);                              \
+    /* check size is set correctly */                                     \
+    GNUNET_assert (ntohl ((ps)->purpose.size) == sizeof (*(ps)));         \
+    GNUNET_CRYPTO_blinded_key_signature_verify_ (purp,                    \
+                                                 &(ps)->purpose,          \
+                                                 sig,                     \
+                                                 pub);                    \
   })
 
 
