@@ -10238,7 +10238,15 @@ update_next_challenge_time (struct ValidationState *vs,
 {
   struct GNUNET_TIME_Relative delta;
 
-  if (new_time.abs_value_us == vs->next_challenge.abs_value_us)
+  /* NOTE: "be lazy" must not apply while #validation_task is unset.  Our
+     only caller that can leave it unset is #validation_start_cb(), which
+     NULLs it on entry and relies on us to arm it again -- and nothing else
+     ever does.  Returning early there stops address (re)validation and the
+     #suggest_to_connect() retries that go with it for *every* peer, for
+     good. */
+  if ((new_time.abs_value_us == vs->next_challenge.abs_value_us) &&
+      (NULL != validation_task) &&
+      (NULL != vs->hn))
     return; /* be lazy */
   vs->next_challenge = new_time;
   if (NULL == vs->hn)
