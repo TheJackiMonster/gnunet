@@ -12986,6 +12986,7 @@ handle_send_message_ack (void *cls,
 {
   struct TransportClient *tc = cls;
   struct QueueEntry *qe;
+  struct Queue *failed_queue = NULL;
 
   if (CT_COMMUNICATOR != tc->type)
   {
@@ -13028,6 +13029,63 @@ handle_send_message_ack (void *cls,
                     "For pending message %" PRIu64 " we had retransmissions.\n",
                     qe->pm->logging_uuid);
       break;
+    }
+  }
+  if (GNUNET_OK != (int) ntohl (sma->status))
+  {
+    /* The communicator could not hand the message to the peer.  The only
+       thing that produces this today is #handle_send_msg()'s "queue no
+       longer exists" branch in `transport_api_communication.c', i.e. the
+       communicator has already torn the queue down on its side and the
+       QUEUE_TEARDOWN is merely still in flight (or was lost).
+
+       Ignoring the status, as we used to, makes this self-sustaining:
+       #free_queue_entry() releases the pending message and immediately
+       reschedules transmission, #transmit_on_queue() picks the very same
+       queue again -- transport still has it -- and we get another failure.
+       Every round adds an envelope to the client MQ that is already
+       congested, which is what shows up at the other end as
+
+         communicator INFO Transmission failed, queue no longer exists.
+
+       repeating at scheduler speed, and (because the service is busy
+       servicing that loop) as
+
+         communicator WARNING Dropping message: transport is too slow,
+                              queue length N exceeded
+
+       on every *other* communicator.  Treat the failure as the queue
+       teardown it is and stop selecting this queue. */
+    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+                "Communicator could not send MID %" PRIu64
+                " on QID %u to %s; dropping that queue\n",
+                GNUNET_ntohll (sma->mid),
+                ntohl (sma->qid),
+                GNUNET_i2s (&sma->receiver));
+    GNUNET_STATISTICS_update (GST_stats,
+                              "# queues dropped (communicator send failed)",
+                              1,
+                              GNUNET_NO);
+    if (NULL != qe)
+      failed_queue = qe->queue;
+    else
+      for (struct Queue *queue = tc->details.communicator.queue_head;
+           NULL != queue;
+           queue = queue->next_client)
+        if ((ntohl (sma->qid) == queue->qid) &&
+            (0 == GNUNET_memcmp (&queue->neighbour->pid, &sma->receiver)))
+        {
+          failed_queue = queue;
+          break;
+        }
+    if (NULL != failed_queue)
+    {
+      /* #free_queue() releases every `struct QueueEntry' still on it --
+         including @a qe -- and detaches their pending messages, so they are
+         retried on whatever other queue this neighbour has. */
+      free_queue (failed_queue);
+      GNUNET_SERVICE_client_continue (tc->client);
+      return;
     }
   }
   if (NULL == qe)
