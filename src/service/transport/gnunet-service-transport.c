@@ -6016,10 +6016,22 @@ consider_sending_fc (void *cls)
     /* We cannot route anything over an unconfirmed link, and
        #route_control_message_without_fc() asserts on exactly that.  Links
        created from an inbound FLOW_CONTROL message start out unconfirmed,
-       so a remote peer could otherwise abort us here. */
+       so a remote peer could otherwise abort us here.
+
+       Do NOT just return: #task_consider_sending_fc() cleared
+       @e fc_retransmit_task before calling us, and the only other place that
+       arms it is #handle_flow_control() -- which only does so when it is
+       already non-NULL.  Leaving without re-arming therefore ends the
+       keepalive chain for this link permanently, and #check_link_down()
+       tears it down #NEIGHBOUR_LIVENESS_TIMEOUT later. */
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Not sending FC to %s: virtual link not confirmed\n",
                 GNUNET_i2s (&vl->target));
+    if (NULL == vl->fc_retransmit_task)
+      vl->fc_retransmit_task =
+        GNUNET_SCHEDULER_add_delayed (FC_KEEPALIVE_INTERVAL,
+                                      &task_consider_sending_fc,
+                                      vl);
     return;
   }
   addresses_size = 0;
@@ -11680,17 +11692,22 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
                 random % FC_NO_CHANGE_REPLY_PROBABILITY);
     consider_sending_fc (vl);
   }
-  if ((wnd == vl->incoming_fc_window_size
+  if ((GNUNET_YES == vl->confirmed) &&
+      (wnd == vl->incoming_fc_window_size
        + vl->incoming_fc_window_size_used
        + vl->incoming_fc_window_size_loss) &&
-      (vl->last_outbound_window_size_received == wnd) &&
-      (NULL != vl->fc_retransmit_task))
+      (vl->last_outbound_window_size_received == wnd))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Slowing FC transmission to %s to keepalive rate: peer is current at window %llu\n",
                 GNUNET_i2s (&vl->target),
                 (unsigned long long) wnd);
-    GNUNET_SCHEDULER_cancel (vl->fc_retransmit_task);
+    /* NOTE: this used to also require @e fc_retransmit_task to be non-NULL
+       and did nothing at all otherwise -- so a link whose chain had ended
+       (see #consider_sending_fc()) could never pick the keepalive back up,
+       even though the peer was demonstrably still talking to us. */
+    if (NULL != vl->fc_retransmit_task)
+      GNUNET_SCHEDULER_cancel (vl->fc_retransmit_task);
     vl->fc_retransmit_count = 0;
     /* Drop to the keepalive rate rather than stopping outright.  There is
        nothing left to retransmit -- but if we go completely quiet, and the
