@@ -14296,12 +14296,20 @@ handle_add_queue_message (void *cls,
     GNUNET_SERVICE_client_drop (tc->client);
     return;
   }
-  /* This may simply be a queue update */
+  /* This may simply be a queue update.  Match on the peer as well as the
+     QID: the communicator's key for a queue is the pair, and
+     #handle_send_msg() on its side looks both of them up.  Matching on the
+     QID alone let an ADD_QUEUE for a *different* peer be folded into an
+     existing queue, leaving @e neighbour pointing at the old peer -- after
+     which every SEND_MSG we put on it carries a receiver the communicator
+     cannot match, and comes straight back as "queue no longer exists". */
   for (queue = tc->details.communicator.queue_head;
        NULL != queue;
        queue = queue->next_client)
   {
     if (queue->qid != ntohl (aqm->qid))
+      continue;
+    if (0 != GNUNET_memcmp (&queue->neighbour->pid, &aqm->receiver))
       continue;
     break;
   }
