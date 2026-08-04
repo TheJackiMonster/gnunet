@@ -1030,6 +1030,16 @@ kce_destroy (struct KeyCacheEntry *kce)
   struct SharedSecret *ss = kce->ss;
 
   ss->active_kce_count--;
+  /* @e acks_available is "how many BOX keys do we have ready for this
+     sender", so it must be maintained here, where a key actually goes away,
+     and nowhere else.  #kce_generate() is the only place one comes into
+     existence. */
+  if (NULL != ss->sender)
+  {
+    GNUNET_break (0 < ss->sender->acks_available);
+    if (0 < ss->sender->acks_available)
+      ss->sender->acks_available--;
+  }
   GNUNET_CONTAINER_DLL_remove (ss->kce_head, ss->kce_tail, kce);
   GNUNET_assert (GNUNET_YES == GNUNET_CONTAINER_multishortmap_remove (key_cache,
                                                                       &kce->kid,
@@ -1120,7 +1130,17 @@ secret_destroy (struct SharedSecret *ss)
                 "%u sender->num_secrets %u allowed %u used, %u available\n",
                 sender->num_secrets, ss->sequence_allowed, ss->sequence_used,
                 sender->acks_available);
-    sender->acks_available -= (ss->sequence_allowed - ss->sequence_used);
+    /* NOTE: this used to subtract `sequence_allowed - sequence_used', which
+       is not the number of keys this secret still holds.  Keys also go away
+       without @e sequence_used moving: #consider_ss_ack() drops entries past
+       #MAX_SQN_DELTA, and #decrypt_box() destroys the entry of a datagram
+       that failed to decrypt.  Over-subtracting wraps this unsigned counter
+       to ~4e9, after which `KCN_THRESHOLD > acks_available' is false
+       forever: we never generate another key, never send another UDPAck,
+       and the peer -- which can only send BOXes for sequence numbers we
+       acknowledged -- falls back to a full key exchange per datagram for
+       good.  The #kce_destroy() loop below now accounts for exactly the keys
+       that existed. */
     if (NULL != ss->sender->kce_task)
     {
       GNUNET_SCHEDULER_cancel (ss->sender->kce_task);
@@ -1811,8 +1831,25 @@ kce_generate_cb (void *cls)
               GENERATE_AT_ONCE,
               GNUNET_sh2s (&ss->master));
   if ((ss->override_available_acks != GNUNET_YES) &&
-      (KCN_TARGET < ss->sender->acks_available))
+      (KCN_TARGET < ss->sender->acks_available) &&
+      (0 != ss->sequence_allowed))
+  {
+    /* Enough keys for this sender overall, and this secret already has some
+       the peer may use.
+       Do NOT just return: @e kce_task_finished is a latch that decides which
+       of the two places that arm this task is allowed to do so -- the KX
+       path only arms it while it is #GNUNET_NO, #decrypt_box() only while it
+       is #GNUNET_YES.  Leaving it #GNUNET_NO here means #decrypt_box() can
+       never ask for more keys again, so the sender's supply runs down to
+       zero and stays there.  And the peer is waiting on the UDPAck that says
+       how far it may count with this secret; without it, it can only reach
+       us by doing a full key exchange per datagram. */
+    ss->sender->kce_task_finished = GNUNET_YES;
+    ss->override_available_acks = GNUNET_NO;
+    if (GNUNET_YES == ss->sender->kce_send_ack_on_finish)
+      consider_ss_ack (ss);
     return;
+  }
   for (int i = 0; i < GENERATE_AT_ONCE; i++)
     kce_generate (ss, ++ss->sequence_allowed);
 
@@ -1907,12 +1944,16 @@ try_handle_plaintext (struct SenderAddress *sender,
                               GNUNET_NO);
     ss_rekey->sender->kce_send_ack_on_finish = GNUNET_YES;
     ss_rekey->override_available_acks = GNUNET_YES;
-    // FIXME
-    kce_generate_cb (ss_rekey);
-    /* ss_rekey->sender->kce_task = GNUNET_SCHEDULER_add_delayed (
-      WORKING_QUEUE_INTERVALL,
-      kce_generate_cb,
-      ss_rekey);*/
+    /* Go through @e kce_task rather than calling #kce_generate_cb() inline.
+       That function starts with `sender->kce_task = NULL', so calling it
+       directly dropped the handle of a task that may well have been armed
+       for another of this sender's secrets: it still fires, but nothing can
+       cancel it any more -- including #secret_destroy(), which then leaves
+       it pointing at a freed `struct SharedSecret'. */
+    if (NULL != ss_rekey->sender->kce_task)
+      GNUNET_SCHEDULER_cancel (ss_rekey->sender->kce_task);
+    ss_rekey->sender->kce_task = GNUNET_SCHEDULER_add_now (&kce_generate_cb,
+                                                           ss_rekey);
     // FIXME: Theoretically, this could be an Ack
     buf_pos += ntohs (hdr->size);
     bytes_remaining -= ntohs (hdr->size);
@@ -1998,14 +2039,17 @@ decrypt_box (const struct UDPBox *box,
                               "# Decryption failures with valid KCE",
                               1,
                               GNUNET_NO);
+    /* NOTE: no `acks_available--' here or below -- #kce_destroy() does it.
+       Doing it here as well double-counted, and on this path (decryption
+       failure) @e sequence_used does *not* advance, so #secret_destroy()'s
+       old `sequence_allowed - sequence_used' could not have compensated for
+       it either. */
     kce_destroy (kce);
-    ss->sender->acks_available--;
     return;
   }
   kce_destroy (kce);
   kce = NULL;
   ss->bytes_sent += box_len;
-  ss->sender->acks_available--;
   ss->sequence_used++;
   GNUNET_STATISTICS_update (stats,
                             "# bytes decrypted with BOX",
