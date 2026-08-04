@@ -569,9 +569,28 @@ process_notify (void *cls,
     GNUNET_log (GNUNET_ERROR_TYPE_INFO,
                 _ ("Error in communication with PEERSTORE service: %s\n"),
                 err_msg);
+    GNUNET_PEERSTORE_monitor_next (peerstore_notify, 1);
+    return;
+  }
+  if (NULL == record)
+  {
+    GNUNET_break (0);
+    GNUNET_PEERSTORE_monitor_next (peerstore_notify, 1);
     return;
   }
   hello = record->value;
+  /* @e value and @e value_size are independent, and the HELLO is an
+     unvalidated blob a remote peer published: a zero-length value leaves
+     @a hello NULL, and a @e size field larger than @e value_size makes the
+     GNUNET_memcpy() below read past the end of the record. */
+  if ((NULL == hello) ||
+      (record->value_size < sizeof (*hello)) ||
+      (ntohs (hello->size) > record->value_size))
+  {
+    GNUNET_break_op (0);
+    GNUNET_PEERSTORE_monitor_next (peerstore_notify, 1);
+    return;
+  }
   if (NULL != builder)
   {
     GNUNET_free (builder->data);

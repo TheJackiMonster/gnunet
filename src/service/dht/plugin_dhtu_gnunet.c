@@ -411,12 +411,33 @@ peerinfo_cb (void *cls,
   struct GNUNET_HELLO_Parser *parser;
   struct GNUNET_MessageHeader *hello;
 
+  if (NULL != emsg)
+  {
+    /* @a record is NULL in this case. */
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Got failure from PEERSTORE: %s\n",
+                emsg);
+    GNUNET_PEERSTORE_monitor_next (plugin->peerstore_notify, 1);
+    return;
+  }
+  if (NULL == record)
+  {
+    GNUNET_break (0);
+    GNUNET_PEERSTORE_monitor_next (plugin->peerstore_notify, 1);
+    return;
+  }
   hello = record->value;
   if (NULL == hello)
+  {
+    GNUNET_PEERSTORE_monitor_next (plugin->peerstore_notify, 1);
     return;
+  }
   my_identity = GNUNET_PILS_get_identity (plugin->pils);
   if (! my_identity)
+  {
+    GNUNET_PEERSTORE_monitor_next (plugin->peerstore_notify, 1);
     return;
+  }
   if (0 != GNUNET_memcmp (&record->peer, my_identity))
   {
     GNUNET_PEERSTORE_monitor_next (plugin->peerstore_notify, 1);
