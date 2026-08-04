@@ -4852,6 +4852,14 @@ resume_communicators (void *cls,
     GNUNET_SCHEDULER_cancel (vl->core_fc_stall_task);
     vl->core_fc_stall_task = NULL;
   }
+  /* A CORE client that just attached has nothing outstanding, so give it a
+     full window.  The RECV_OKs that would have returned the credit spent by
+     its predecessor died with that client, and #handle_client_recv_ok() is
+     the only thing that ever raises this counter -- so without the reset
+     every message on this link takes the "CORE ran out of window" path from
+     here on, and only #core_fc_stalled() (after CORE_FC_STALL_TIMEOUT, and
+     once per round) ever lets any through. */
+  vl->core_recv_window = RECV_WINDOW_SIZE;
   return GNUNET_OK;
 }
 
