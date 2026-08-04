@@ -3053,7 +3053,15 @@ handle_encrypted_message (void *cls, const struct EncryptedMessage *m)
      @e timeout is the only liveness signal CORE has and is what
      `gnunet-core -m' reports, so refreshing it any earlier would let
      anything merely shaped like a record keep a session nominally alive. */
-  kx->their_max_epoch = epoch;
+  /* Only ever forward: @e their_max_epoch is the *highest* epoch we have
+     seen, and the ratchet above keys off it.  A record that was merely
+     reordered across an epoch boundary -- entirely normal, the peer starts
+     the new epoch at sequence number 0 while the old one is still in flight
+     -- used to pull it back, so the next record of the newer epoch looked
+     like a fresh advance and ran the loop again, wiping that epoch's
+     anti-replay window (RFC 9147, Section 4.5.1) every single time. */
+  if (kx->their_max_epoch < epoch)
+    kx->their_max_epoch = epoch;
   memcpy (&kx->their_ats,
           new_ats,
           MAX_EPOCHS * sizeof (struct GNUNET_ShortHashCode));
