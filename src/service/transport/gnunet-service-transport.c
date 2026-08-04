@@ -386,9 +386,22 @@
  *
  * MUST stay comfortably below #NEIGHBOUR_LIVENESS_TIMEOUT so that a couple
  * of lost keepalives are not enough to trip it.
+ *
+ * It MUST also stay comfortably below #GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT,
+ * which is what the communicators use to decide that a connection went idle
+ * (`Queue %p was idle for %s, disconnecting' in the TCP communicator).  This
+ * used to be #NEIGHBOUR_LIVENESS_TIMEOUT / 3, which is *exactly* that
+ * timeout, and the race went the wrong way every time: the queue's idle
+ * deadline is refreshed when the peer's FC arrives, ours is armed a moment
+ * later when #handle_flow_control() has finished processing it, so the
+ * communicator's five minutes were always up first.  On a link with no CORE
+ * session to keep it busy that tore down a working TCP connection every five
+ * minutes.  Deriving it from the timeout it has to beat keeps the two from
+ * drifting into each other again.
  */
 #define FC_KEEPALIVE_INTERVAL \
-        GNUNET_TIME_relative_divide (NEIGHBOUR_LIVENESS_TIMEOUT, 3)
+        GNUNET_TIME_relative_divide (GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT, \
+                                     2)
 
 /**
  * What is the maximum frequency at which we do address validation?
