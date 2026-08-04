@@ -10469,11 +10469,13 @@ handle_hello_for_incoming (void *cls,
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Got failure from PEERSTORE: %s\n",
                 emsg);
+    GNUNET_PEERSTORE_monitor_next (ir->nc, 1);
     return;
   }
   if (NULL == record)
   {
     GNUNET_break (0);
+    GNUNET_PEERSTORE_monitor_next (ir->nc, 1);
     return;
   }
   hello = hello_from_record (record);
@@ -10485,7 +10487,11 @@ handle_hello_for_incoming (void *cls,
     return;
   }
   my_identity = GNUNET_PILS_get_identity (pils);
-  GNUNET_assert (my_identity);
+  if (NULL == my_identity)
+  {
+    GNUNET_PEERSTORE_monitor_next (ir->nc, 1);
+    return;
+  }
   if (0 == GNUNET_memcmp (&record->peer, my_identity))
   {
     GNUNET_PEERSTORE_monitor_next (ir->nc, 1);
@@ -14166,11 +14172,13 @@ check_for_global_natted (void *cls,
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Got failure from PEERSTORE: %s\n",
                 emsg);
+    GNUNET_PEERSTORE_monitor_next (queue->mo, 1);
     return;
   }
   if (NULL == record)
   {
     GNUNET_break (0);
+    GNUNET_PEERSTORE_monitor_next (queue->mo, 1);
     return;
   }
   /* @a hello was published by a remote peer and may be malformed. */
@@ -14671,11 +14679,13 @@ handle_hello_for_client (void *cls,
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Got failure from PEERSTORE: %s\n",
                 emsg);
+    GNUNET_PEERSTORE_monitor_next (pr->nc, 1);
     return;
   }
   if (NULL == record)
   {
     GNUNET_break (0);
+    GNUNET_PEERSTORE_monitor_next (pr->nc, 1);
     return;
   }
   my_identity = GNUNET_PILS_get_identity (pils);
@@ -14683,6 +14693,7 @@ handle_hello_for_client (void *cls,
   {
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "No identity given yet!\n");
+    GNUNET_PEERSTORE_monitor_next (pr->nc, 1);
     return;
   }
   hello = hello_from_record (record);
