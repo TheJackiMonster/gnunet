@@ -3994,6 +3994,10 @@ cores_send_disconnect_info (const struct GNUNET_PeerIdentity *pid)
 }
 
 
+static void
+try_to_bring_link_up (const struct GNUNET_PeerIdentity *pid);
+
+
 /**
  * Tell CORE clients the link to @a vl is gone, then release it.
  *
@@ -4019,12 +4023,18 @@ cores_send_disconnect_info (const struct GNUNET_PeerIdentity *pid)
 static void
 disconnect_and_free_virtual_link (struct VirtualLink *vl)
 {
+  struct GNUNET_PeerIdentity target = vl->target;
+
   for (struct PendingMessage *pm = vl->pending_msg_head;
        NULL != pm;
        pm = pm->next_vl)
     credit_client (pm);
   cores_send_disconnect_info (&vl->target);
   free_virtual_link (vl);
+  /* Start getting it back now.  Only #handle_validation_response() can
+     rebuild it, and a successful validation parks @e revalidation_task just
+     short of #ADDRESS_VALIDATION_LIFETIME -- four hours away. */
+  try_to_bring_link_up (&target);
 }
 
 
@@ -10277,6 +10287,43 @@ update_next_challenge_time (struct ValidationState *vs,
 
 
 /**
+ * Pull @a value's next challenge forward: the link to that peer is not up.
+ * Touches only #validation_heap, so it is safe to run while iterating
+ * #validation_map.
+ *
+ * @param cls NULL
+ * @param pid peer the validation state belongs to
+ * @param value a `struct ValidationState`
+ * @return #GNUNET_OK (continue to iterate)
+ */
+static enum GNUNET_GenericReturnValue
+revalidate_now_cb (void *cls,
+                   const struct GNUNET_PeerIdentity *pid,
+                   void *value)
+{
+  struct ValidationState *vs = value;
+  const struct GNUNET_TIME_Absolute now =
+    GNUNET_TIME_absolute_get_monotonic (GST_cfg);
+
+  (void) cls;
+  (void) pid;
+  /* What #start_address_validation() does for an address it hears about
+     again, but without needing the address string. */
+  vs->challenge_backoff =
+    GNUNET_TIME_relative_min (FAST_VALIDATION_CHALLENGE_FREQ,
+                              GNUNET_TIME_relative_divide (
+                                vs->challenge_backoff,
+                                2));
+  if (GNUNET_TIME_absolute_cmp (vs->first_challenge_use, >, now))
+    vs->first_challenge_use = now;
+  update_next_challenge_time (vs,
+                              GNUNET_TIME_relative_to_absolute (
+                                vs->challenge_backoff));
+  return GNUNET_OK;
+}
+
+
+/**
  * Start address validation.
  *
  * @param pid peer the @a address is for
@@ -10535,6 +10582,64 @@ hello_for_incoming_sync_cb (void *cls)
 
 
 /**
+ * Ask for everything that could give us a confirmed virtual link to @a pid:
+ * revalidate the addresses we already track, then those of the queues we
+ * still have, and failing both look for one in PEERSTORE.  Rate limited
+ * internally, so it is cheap to call often.
+ *
+ * @param pid peer we want a link to
+ */
+static void
+try_to_bring_link_up (const struct GNUNET_PeerIdentity *pid)
+{
+  struct Neighbour *n;
+  struct IncomingRequest *ir;
+
+  if (GNUNET_YES == in_shutdown)
+    return;
+  /* (1) Addresses we already track.  These outlive the queues, which is the
+     point: once a link is down the queue that carried it is usually gone,
+     so there is no address string left for #start_address_validation(). */
+  (void) GNUNET_CONTAINER_multipeermap_get_multiple (validation_map,
+                                                     pid,
+                                                     &revalidate_now_cb,
+                                                     NULL);
+  /* (2) Queues we still have; may cover an address with no validation state
+     yet.  After (1), because it may insert into #validation_map. */
+  n = lookup_neighbour (pid);
+  if (NULL != n)
+    for (struct Queue *q = n->queue_head; NULL != q; q = q->next_neighbour)
+      start_address_validation (pid, q->address);
+  /* (3) Failing that, look for an address in PEERSTORE. */
+  for (ir = ir_head; NULL != ir; ir = ir->next)
+  {
+    if (0 == GNUNET_memcmp (&ir->pid, pid))
+      return;   /* we are already trying */
+  }
+  ir = GNUNET_new (struct IncomingRequest);
+  ir->pid = *pid;
+  GNUNET_CONTAINER_DLL_insert (ir_head, ir_tail, ir);
+  ir->nc = GNUNET_PEERSTORE_monitor_start (GST_cfg,
+                                           GNUNET_YES,
+                                           "peerstore",
+                                           NULL,
+                                           GNUNET_PEERSTORE_HELLO_KEY,
+                                           &hello_for_incoming_error_cb,
+                                           NULL,
+                                           &hello_for_incoming_sync_cb,
+                                           NULL,
+                                           &handle_hello_for_incoming,
+                                           ir);
+  ir_total++;
+  /* Bound attempts we do in parallel here, might otherwise get excessive.
+     Drop the OLDEST request: #ir_head is the one we just inserted, so
+     freeing that would immediately undo the work above. */
+  while (ir_total > MAX_INCOMING_REQUEST)
+    free_incoming_request (ir_tail);
+}
+
+
+/**
  * Route the signed validation response @a tvr back to the challenger and
  * release @a cmc.
  *
@@ -10547,7 +10652,6 @@ send_t_validation_response (struct CommunicatorMessageContext *cmc,
 {
   struct VirtualLink *vl;
   struct Neighbour *n;
-  struct IncomingRequest *ir;
   struct GNUNET_PeerIdentity sender;
 
   sender = cmc->im.sender;
@@ -10590,39 +10694,7 @@ send_t_validation_response (struct CommunicatorMessageContext *cmc,
   /* For us, the link is still down, but we need bi-directional
      connections (for flow-control and for this to be useful for
      CORE), so we must try to bring the link up! */
-
-  /* (1) Check existing queues, if any, we may be lucky! */
-  n = lookup_neighbour (&sender);
-  if (NULL != n)
-    for (struct Queue *q = n->queue_head; NULL != q; q = q->next_neighbour)
-      start_address_validation (&sender, q->address);
-  /* (2) Also try to see if we have addresses in PEERSTORE for this peer
-     we could use */
-  for (ir = ir_head; NULL != ir; ir = ir->next)
-    if (0 == GNUNET_memcmp (&ir->pid, &sender))
-      return;
-  /* we are already trying */
-  ir = GNUNET_new (struct IncomingRequest);
-  ir->pid = sender;
-  GNUNET_CONTAINER_DLL_insert (ir_head, ir_tail, ir);
-
-  ir->nc = GNUNET_PEERSTORE_monitor_start (GST_cfg,
-                                           GNUNET_YES,
-                                           "peerstore",
-                                           NULL,
-                                           GNUNET_PEERSTORE_HELLO_KEY,
-                                           &hello_for_incoming_error_cb,
-                                           NULL,
-                                           &hello_for_incoming_sync_cb,
-                                           NULL,
-                                           &handle_hello_for_incoming,
-                                           ir);
-  ir_total++;
-  /* Bound attempts we do in parallel here, might otherwise get excessive.
-     Drop the OLDEST request: #ir_head is the one we just inserted, so
-     freeing that would immediately undo the work above. */
-  while (ir_total > MAX_INCOMING_REQUEST)
-    free_incoming_request (ir_tail);
+  try_to_bring_link_up (&sender);
 }
 
 
@@ -11580,6 +11652,15 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
       GNUNET_SCHEDULER_add_delayed (UNCONFIRMED_LINK_TIMEOUT,
                                     &unconfirmed_link_timeout,
                                     vl);
+  }
+  if (GNUNET_YES != vl->confirmed)
+  {
+    /* The peer flow-controls us, so it has a confirmed link to us -- but an
+       unconfirmed link carries nothing and is never reported to CORE.  Only
+       #handle_validation_response() breaks that tie, and nothing here used
+       to ask for one, so the pair could sit one-way until the peer's own
+       four hour revalidation came round. */
+    try_to_bring_link_up (&cmc->im.sender);
   }
   if (NULL != vl->n)
   {
