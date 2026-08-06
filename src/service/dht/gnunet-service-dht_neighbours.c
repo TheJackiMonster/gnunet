@@ -1183,6 +1183,13 @@ get_target_peers (const struct GNUNET_HashCode *key,
     if (NULL == nxt)
       break;
     rtargets[off] = nxt;
+    /* Exclude the peer we just picked from the next round, or
+       select_peer() would hand us the same peer again. */
+    GNUNET_break (GNUNET_NO ==
+                  GNUNET_CONTAINER_bloomfilter_test (bloom,
+                                                     &nxt->phash));
+    GNUNET_CONTAINER_bloomfilter_add (bloom,
+                                      &nxt->phash);
   }
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Selected %u/%u peers at hop %u for %s (target was %u)\n",
@@ -1378,13 +1385,7 @@ GDS_NEIGHBOURS_handle_put (const struct GNUNET_DATACACHE_Block *bd,
   }
   GNUNET_memcpy (&(gds_routing.key), &(bd->key),
                  sizeof (gds_routing.key));
-  for (unsigned int i = 0; i < gds_routing.target_count; i++)
-  {
-    struct PeerInfo *target = gds_routing.targets[i];
-
-    GNUNET_CONTAINER_bloomfilter_add (bf,
-                                      &target->phash);
-  }
+  /* targets were added to @a bf by get_target_peers() */
 
   gds_routing.queued = GNUNET_new (unsigned int);
   *(gds_routing.queued) = 0;
@@ -1490,14 +1491,7 @@ GDS_NEIGHBOURS_handle_get (enum GNUNET_BLOCK_Type type,
     GNUNET_free (targets);
     return GNUNET_NO;
   }
-  /* update BF */
-  for (unsigned int i = 0; i < target_count; i++)
-  {
-    struct PeerInfo *target = targets[i];
-
-    GNUNET_CONTAINER_bloomfilter_add (peer_bf,
-                                      &target->phash);
-  }
+  /* targets were added to @a peer_bf by get_target_peers() */
   /* forward request */
   for (unsigned int i = 0; i < target_count; i++)
   {
