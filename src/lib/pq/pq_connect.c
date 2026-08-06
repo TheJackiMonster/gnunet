@@ -290,6 +290,66 @@ pq_notice_processor_cb (void *arg,
 }
 
 
+/**
+ * Construct the name of the SQL file with the given filename
+ * @a infix in the load path of @a db.  This is the one place
+ * where the mapping from a filename infix to an actual file on
+ * disk is defined; all callers must use it, or they risk probing
+ * for files that are never loaded (and vice versa).
+ *
+ * @param db database context to get the load path from
+ * @param infix filename infix (!) identifying the SQL file
+ * @return name of the SQL file, to be freed by the caller
+ */
+static char *
+get_sql_file_name (const struct GNUNET_PQ_Context *db,
+                   const char *infix)
+{
+  char *fn;
+
+  GNUNET_asprintf (&fn,
+                   "%s%s.sql",
+                   db->load_path,
+                   infix);
+  return fn;
+}
+
+
+/**
+ * Check if the SQL file for the patch with the given
+ * @a patch_number exists in the load path of @a db.
+ *
+ * @param db database context to get the load path from
+ * @param load_suffix suffix to append to the load path,
+ *        usually "subsystem-"
+ * @param patch_number number of the patch to look for
+ * @return #GNUNET_YES if the file exists and is readable,
+ *         #GNUNET_NO if it does not exist,
+ *         #GNUNET_SYSERR on error
+ */
+static enum GNUNET_GenericReturnValue
+patch_file_exists (const struct GNUNET_PQ_Context *db,
+                   const char *load_suffix,
+                   unsigned int patch_number)
+{
+  size_t slen = strlen (load_suffix) + 10;
+  char patch_name[slen];
+  char *fn;
+  enum GNUNET_GenericReturnValue ret;
+
+  GNUNET_snprintf (patch_name,
+                   sizeof (patch_name),
+                   "%s%04u",
+                   load_suffix,
+                   patch_number);
+  fn = get_sql_file_name (db,
+                          patch_name);
+  ret = GNUNET_DISK_file_test_read (fn);
+  GNUNET_free (fn);
+  return ret;
+}
+
+
 enum GNUNET_GenericReturnValue
 GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
                     const char *buf)
@@ -299,10 +359,8 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
   unsigned long code;
   char *fn;
 
-  GNUNET_asprintf (&fn,
-                   "%s%s.sql",
-                   db->load_path,
-                   buf);
+  fn = get_sql_file_name (db,
+                          buf);
   if (GNUNET_YES !=
       GNUNET_DISK_file_test_read (fn))
   {
@@ -358,8 +416,6 @@ enum GNUNET_GenericReturnValue
 GNUNET_PQ_check_current (struct GNUNET_PQ_Context *db,
                          const char *load_suffix)
 {
-  char *fn;
-
   GNUNET_log (GNUNET_ERROR_TYPE_INFO,
               "Loading SQL resources from `%s'\n",
               load_suffix);
@@ -378,14 +434,10 @@ GNUNET_PQ_check_current (struct GNUNET_PQ_Context *db,
     if (GNUNET_OK  == ret)
       continue; /* patch already applied, skip it */
     /* patch not applied, check if it exists... */
-    GNUNET_asprintf (&fn,
-                     "%s%s%04u",
-                     db->load_path,
-                     load_suffix,
-                     i);
-    ret = GNUNET_DISK_file_test_read (fn);
-    GNUNET_free (fn);
-    if (GNUNET_YES == ret)
+    if (GNUNET_YES ==
+        patch_file_exists (db,
+                           load_suffix,
+                           i))
       return GNUNET_NO;
     return GNUNET_OK;
   }
