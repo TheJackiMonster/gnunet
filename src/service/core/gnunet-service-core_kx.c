@@ -109,6 +109,23 @@
 #define REPLAY_WINDOW_SIZE 64
 
 /**
+ * How long we wait for the Ack to a heartbeat before sending another one.
+ *
+ * Every heartbeat is answered -- #handle_heartbeat() sends a
+ * #GNUNET_MESSAGE_TYPE_CORE_ACK unconditionally -- so this is also how long
+ * an association may go unconfirmed before we probe it again.
+ */
+#define HEARTBEAT_PROBE_FREQUENCY \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 30)
+
+/**
+ * How many heartbeats in a row may go unanswered before we give up on the
+ * association.  Together with #HEARTBEAT_PROBE_FREQUENCY this bounds how
+ * long a dead association can look alive to us (90s).
+ */
+#define MAX_UNANSWERED_HEARTBEATS 3
+
+/**
  * What is the minimum frequency for a HEARTBEAT message?
  */
 #define MIN_HEARTBEAT_FREQUENCY \
@@ -425,6 +442,13 @@ struct GSC_KeyExchangeInfo
   struct GNUNET_SCHEDULER_Task *heartbeat_task;
 
   /**
+   * Heartbeats sent since the last record we deprotected from this peer.
+   * Reset by #update_timeout(); once it reaches
+   * #MAX_UNANSWERED_HEARTBEATS the association is gone.
+   */
+  unsigned int heartbeats_unanswered;
+
+  /**
    * #GNUNET_YES if this peer currently has excess bandwidth.
    * TODO still needed?
    */
@@ -676,8 +700,24 @@ send_heartbeat (void *cls)
 
   kx->heartbeat_task = NULL;
   left = GNUNET_TIME_absolute_get_remaining (kx->timeout);
-  if (0 == left.rel_value_us)
+  /* A heartbeat is a probe, not a formality: #handle_heartbeat() answers
+     every one of them with an Ack, and that Ack is a record whose
+     deprotection runs #update_timeout() and clears the counter below.  So
+     #MAX_UNANSWERED_HEARTBEATS of them in a row without a single record
+     coming back means the association is gone, whatever @e timeout still
+     says.  Waiting for @e timeout regardless is what made a lost session
+     cost #GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT (5 min) to notice -- and
+     up to twice that to repair, because the peer that gives up first tears
+     its session down silently and the other one then has to run its own
+     full idle timeout before #restart_kx() gets a chance to re-run the
+     exchange over the virtual link that was there the whole time. */
+  if ((0 == left.rel_value_us) ||
+      (kx->heartbeats_unanswered >= MAX_UNANSWERED_HEARTBEATS))
   {
+    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+                "Session with `%s' timed out (%u heartbeats unanswered)\n",
+                GNUNET_i2s (&kx->peer),
+                kx->heartbeats_unanswered);
     GNUNET_STATISTICS_update (GSC_stats,
                               gettext_noop ("# sessions terminated by timeout"),
                               1,
@@ -699,10 +739,15 @@ send_heartbeat (void *cls)
   hb.header.size = htons (sizeof hb);
   // FIXME when do we request update?
   hb.flags = 0;
+  kx->heartbeats_unanswered++;
   GSC_KX_encrypt_and_transmit (kx, &hb, sizeof hb);
   if (GNUNET_YES != kx->association_up)
     return;     /* #check_rekey() tore it down and restarted the exchange */
-  retry = GNUNET_TIME_relative_max (GNUNET_TIME_relative_divide (left, 2),
+  /* Do not let @e timeout stretch the probe interval: the point of the
+     counter above is that the answer, not the clock, decides. */
+  retry = GNUNET_TIME_relative_max (GNUNET_TIME_relative_min (
+                                      HEARTBEAT_PROBE_FREQUENCY,
+                                      left),
                                     MIN_HEARTBEAT_FREQUENCY);
   kx->heartbeat_task =
     GNUNET_SCHEDULER_add_delayed (retry, &send_heartbeat, kx);
@@ -731,12 +776,19 @@ update_timeout (struct GSC_KeyExchangeInfo *kx)
        are bigger than the threshold (5s) */
     monitor_notify_all (kx);
   }
+  /* The peer answered, so nothing is outstanding any more. */
+  kx->heartbeats_unanswered = 0;
   if (NULL != kx->heartbeat_task)
     GNUNET_SCHEDULER_cancel (kx->heartbeat_task);
-  kx->heartbeat_task = GNUNET_SCHEDULER_add_delayed (
-    GNUNET_TIME_relative_divide (GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT, 2),
-    &send_heartbeat,
-    kx);
+  /* Probe again #HEARTBEAT_PROBE_FREQUENCY after the last thing we heard,
+     not halfway to @e timeout: an idle association that is fine costs one
+     heartbeat and one Ack per interval, while one that is not is noticed
+     within #MAX_UNANSWERED_HEARTBEATS intervals instead of after the full
+     #GNUNET_CONSTANTS_IDLE_CONNECTION_TIMEOUT.  A link carrying traffic
+     re-arms this on every record and so still never sends one. */
+  kx->heartbeat_task = GNUNET_SCHEDULER_add_delayed (HEARTBEAT_PROBE_FREQUENCY,
+                                                     &send_heartbeat,
+                                                     kx);
 }
 
 
@@ -887,6 +939,7 @@ abandon_exchange (struct GSC_KeyExchangeInfo *kx)
     GNUNET_SCHEDULER_cancel (kx->heartbeat_task);
     kx->heartbeat_task = NULL;
   }
+  kx->heartbeats_unanswered = 0;
   /* A new association starts over at epoch 0 and sequence number 0.
      Carrying @e their_max_epoch of a long-lived predecessor into it makes
      #handle_encrypted_message() reject the first records of the new one as
