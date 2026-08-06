@@ -1075,7 +1075,10 @@ GNUNET_PEERSTORE_hello_add (struct GNUNET_PEERSTORE_Handle *h,
   if (NULL == parser)
     return NULL;
   if (GNUNET_TIME_absolute_cmp (hello_exp, <, now))
+  {
+    GNUNET_HELLO_parser_free (parser);
     return NULL;
+  }
 
   huc = GNUNET_new (struct GNUNET_PEERSTORE_StoreHelloContext);
   huc->h = h;

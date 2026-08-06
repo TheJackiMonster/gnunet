@@ -647,10 +647,18 @@ GNUNET_HELLO_get_expiration_time_from_msg (const struct
   {
     const struct HelloUriMessage *h = (const struct HelloUriMessage *) msg;
     const struct BlockHeader *bh = (const struct BlockHeader *) &h[1];
-    if (ntohs (msg->size) <=
+    if (ntohs (msg->size) <
         sizeof (struct HelloUriMessage) + sizeof (struct BlockHeader))
     {
       GNUNET_break_op (0);
+      return GNUNET_TIME_UNIT_ZERO_ABS;
+    }
+    if (ntohs (msg->size) ==
+        sizeof (struct HelloUriMessage) + sizeof (struct BlockHeader))
+    {
+      /* Well-formed, but carries no address: nothing worth keeping.  This is
+         what our own HELLO looks like before a communicator has reported an
+         address, so it is not a protocol violation. */
       return GNUNET_TIME_UNIT_ZERO_ABS;
     }
 
