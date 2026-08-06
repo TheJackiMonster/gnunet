@@ -614,6 +614,7 @@ handle_dht_local_put (void *cls,
                                 bd.data_size))
   {
     GNUNET_break (0);
+    GNUNET_SERVICE_client_continue (ch->client);
     return;
   }
 #endif
@@ -892,6 +893,7 @@ handle_dht_local_get_result_seen (
   GNUNET_memcpy (&cqr->seen_replies[old_count],
                  hc,
                  sizeof(struct GNUNET_HashCode) * hash_count);
+  GNUNET_SERVICE_client_continue (ch->client);
 }
 
 
