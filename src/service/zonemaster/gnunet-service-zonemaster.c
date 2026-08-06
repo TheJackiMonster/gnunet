@@ -810,7 +810,8 @@ check_zone_namestore_next ()
 static void
 cleanup_job (struct RecordPublicationJob*job)
 {
-
+  GNUNET_assert (job_queue_length > 0);
+  job_queue_length--;
   if (NULL == zone_publish_task)
     check_zone_namestore_next ();
   if (job_queue_length <= JOB_QUEUE_LIMIT)
@@ -825,7 +826,6 @@ cleanup_job (struct RecordPublicationJob*job)
       monitor_halted = GNUNET_NO;
     }
   }
-  job_queue_length--;
   free_job (job);
 }
 
@@ -1002,10 +1002,14 @@ initiate_put_from_pipe_trigger (void *cls)
                                 job);
       if (NULL == job->ph)
       {
+        /* Drop this job, but keep draining the queue: returning here
+           leaves every block the workers already signed stranded, and
+           losing the job_queue_length slot eventually halts both the
+           zone iteration and the monitor for good. */
         GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                     "Could not perform DHT PUT, is the DHT running?\n");
-        free_job (job);
-        return;
+        cleanup_job (job);
+        continue;
       }
       GNUNET_STATISTICS_update (statistics,
                                 "DHT put operations initiated",
