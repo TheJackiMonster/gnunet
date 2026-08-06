@@ -1842,9 +1842,8 @@ GDS_NEIGHBOURS_handle_reply (struct PeerInfo *pi,
 
       reply.buf = GNUNET_memdup (buf, msize);
       reply.prm = (struct PeerResultMessage*) reply.buf;
-      reply.paths = (struct GNUNET_DHT_PathElement*) (reply.buf + (buf - (const
-                                                                          char*)
-                                                                   paths));
+      reply.paths = (struct GNUNET_DHT_PathElement*)
+                    (reply.buf + ((const char *) paths - buf));
 
       if (trunc_peer)
       {
@@ -2333,6 +2332,13 @@ handle_find_local_hello (struct PeerInfo *pi,
   peer = select_peer (query_hash,
                       NULL,
                       GDS_NSE_get () + 1);
+  if (NULL == peer)
+  {
+    /* no neighbour at all, nothing to answer with */
+    if (cb)
+      cb (cb_cls);
+    return;
+  }
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Handle finding local HELLO %s\n",
               GNUNET_h2s (&peer->phash));
@@ -2368,14 +2374,6 @@ handle_find_local_hello (struct PeerInfo *pi,
 }
 
 
-struct HandleCallbackLocal
-{
-  struct PeerInfo *peer;
-  GNUNET_SCHEDULER_TaskCallback cb;
-  void *cb_cls;
-};
-
-
 /**
  * Handle an exact result from local datacache for a GET operation.
  *
@@ -2386,14 +2384,14 @@ static void
 handle_local_result (void *cls,
                      const struct GNUNET_DATACACHE_Block *bd)
 {
-  struct HandleCallbackLocal *local = cls;
+  struct PeerInfo *peer = cls;
 
-  GDS_NEIGHBOURS_handle_reply (local->peer,
+  GDS_NEIGHBOURS_handle_reply (peer,
                                bd,
                                &bd->key,
                                0, NULL /* get path */,
-                               local->cb,
-                               local->cb_cls);
+                               NULL,
+                               NULL);
 }
 
 
@@ -2509,11 +2507,10 @@ cb_handle_dht_p2p_get_local_hello (void *cls)
     uint16_t result_filter_size = ntohs (handle->get->result_filter_size);
     const void *xquery = result_filter + result_filter_size;
     size_t xquery_size = msize - sizeof (*handle->get) - result_filter_size;
-    struct HandleCallbackLocal local;
-    local.peer = handle->t->pi;
-    local.cb = &cb_handle_dht_p2p_get_local_result;
-    local.cb_cls = handle;
-
+    /* The datacache callback runs once per *result*, never on completion,
+       so it must not carry the continuation: no result would drop the
+       request, several would run the continuation several times.  Both
+       lookups below are synchronous. */
     if (0 != (options & GNUNET_DHT_RO_FIND_APPROXIMATE))
       handle->eval = GDS_DATACACHE_get_closest (&handle->get->key,
                                                 type,
@@ -2521,7 +2518,7 @@ cb_handle_dht_p2p_get_local_hello (void *cls)
                                                 xquery_size,
                                                 handle->bg,
                                                 &handle_local_result,
-                                                &local);
+                                                handle->t->pi);
     else
       handle->eval = GDS_DATACACHE_handle_get (&handle->get->key,
                                                type,
@@ -2529,10 +2526,9 @@ cb_handle_dht_p2p_get_local_hello (void *cls)
                                                xquery_size,
                                                handle->bg,
                                                &handle_local_result,
-                                               &local);
+                                               handle->t->pi);
   }
-  else
-    cb_handle_dht_p2p_get_local_result (handle);
+  cb_handle_dht_p2p_get_local_result (handle);
 }
 
 
