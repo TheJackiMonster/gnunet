@@ -383,9 +383,12 @@ GNUNET_process_destroy (struct GNUNET_Process *proc)
     GNUNET_break (0 == close (pfd));
   }
   GNUNET_free (proc->map);
-  for (unsigned int i = 0; NULL != proc->argv[i]; i++)
-    GNUNET_free (proc->argv[i]);
-  GNUNET_free (proc->argv);
+  if (NULL != proc->argv)
+  {
+    for (unsigned int i = 0; NULL != proc->argv[i]; i++)
+      GNUNET_free (proc->argv[i]);
+    GNUNET_free (proc->argv);
+  }
   GNUNET_free (proc);
 }
 
