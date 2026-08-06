@@ -193,6 +193,15 @@ GDS_CLIENTS_process_put (const struct GNUNET_DATACACHE_Block *bd,
                          uint32_t desired_replication_level);
 
 /**
+ * Floor for the log of the network size estimate, and the value we use
+ * before the NSE service has told us anything.  Routing divides by the
+ * estimate and drops requests whose hop count exceeds a multiple of it,
+ * so zero is not a usable "unknown".
+ */
+#define MINIMUM_LOG_NSE 0.5
+
+
+/**
  * Our routing table gained a peer.  Reset the retry back-off of all
  * pending client GET requests and re-transmit them now: a request that
  * found no route earlier has been backing off for up to 15 minutes

@@ -176,7 +176,7 @@ static struct MyAddress *a_tail;
  * log of the current network size estimate, used as the point where
  * we switch between random and deterministic routing.
  */
-static double log_of_network_size_estimate;
+static double log_of_network_size_estimate = MINIMUM_LOG_NSE;
 
 /**
  * Are we already serving clients?  We suspend the service until PILS
@@ -207,14 +207,14 @@ update_network_size_estimate (void *cls,
                             "# Network size estimates received",
                             1,
                             GNUNET_NO);
-  /* do not allow estimates < 0.5 */
+  /* do not allow estimates < #MINIMUM_LOG_NSE */
   u->network_size_estimate = pow (2.0,
-                                  GNUNET_MAX (0.5,
+                                  GNUNET_MAX (MINIMUM_LOG_NSE,
                                               logestimate));
   for (struct GDS_Underlay *p = u_head; NULL != p; p = p->next)
     sum += p->network_size_estimate;
   if (sum <= 2.0)
-    log_of_network_size_estimate = 0.5;
+    log_of_network_size_estimate = MINIMUM_LOG_NSE;
   else
     log_of_network_size_estimate = log2 (sum);
 }

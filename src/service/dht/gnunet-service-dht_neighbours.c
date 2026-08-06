@@ -824,8 +824,13 @@ get_forward_count (uint16_t hop_count,
   uint32_t forward_count;
   float target_value;
   double rm1;
+  double nse = GDS_NSE_get ();
 
-  if (hop_count > GDS_NSE_get () * 4.0)
+  /* Guard the divisor below: an NSE of zero would make target_value
+     infinite (or NaN), and the conversion to uint32_t undefined. */
+  if (! (nse >= MINIMUM_LOG_NSE))
+    nse = MINIMUM_LOG_NSE;
+  if (hop_count > nse * 4.0)
   {
     /* forcefully terminate */
     GNUNET_STATISTICS_update (GDS_stats,
@@ -834,7 +839,7 @@ get_forward_count (uint16_t hop_count,
                               GNUNET_NO);
     return 0;
   }
-  if (hop_count > GDS_NSE_get () * 2.0)
+  if (hop_count > nse * 2.0)
   {
     /* Once we have reached our ideal number of hops, only forward to 1 peer */
     return 1;
@@ -847,7 +852,7 @@ get_forward_count (uint16_t hop_count,
                 target_replication);
   rm1 = target_replication - 1.0;
   target_value =
-    1 + (rm1) / (GDS_NSE_get () + (rm1 * hop_count));
+    1 + (rm1) / (nse + (rm1 * hop_count));
 
   /* Set forward count to floor of target_value */
   forward_count = (uint32_t) target_value;
