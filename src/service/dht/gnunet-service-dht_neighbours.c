@@ -355,7 +355,8 @@ struct PeerBucket
 static int cache_results;
 
 /**
- * The lowest currently used bucket, initially 0 (for 0-bits matching bucket).
+ * One past the deepest currently used bucket, initially 0 (no peers at
+ * all).  Buckets at or beyond this offset are known to be empty.
  */
 static unsigned int closest_bucket;
 
@@ -471,7 +472,10 @@ do_send (struct PeerInfo *pi,
 
 
 /**
- * Find the optimal bucket for this key.
+ * Find the optimal bucket for this key.  Buckets are indexed by the
+ * number of leading bits @a hc shares with our own identity, so
+ * offset 0 holds the peers that differ from us in the very first bit
+ * (see #k_buckets).
  *
  * @param hc the hashcode to compare our identity to
  * @return the proper bucket index, or -1
@@ -497,7 +501,7 @@ find_bucket (const struct GNUNET_HashCode *hc)
     GNUNET_break (0);
     return -1;
   }
-  return MAX_BUCKETS - bits - 1;
+  return bits;
 }
 
 
@@ -1015,7 +1019,6 @@ select_peer (const struct GNUNET_HashCode *key,
             break;
           }
         }
-        count++;
       } /* for all (#bucket_size) peers in bucket */
       if (NULL != chosen)
         break;
