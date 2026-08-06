@@ -9888,24 +9888,24 @@ decaps_dv_box_cont (struct CommunicatorMessageContext *cmc,
   struct GNUNET_CRYPTO_AeadSecretKey *key;
 
   key = (struct GNUNET_CRYPTO_AeadSecretKey*) km;
+  /* We are the ultimate target, so #handle_dv_box() has established that no
+     hop entries are left: the ciphertext directly follows the header, and
+     its length is what we actually received.  Deriving it from orig_size
+     and total_hops instead would only be equivalent if every forwarder
+     accounted its skipped hops exactly. */
   hdr = (const unsigned char *) &dvb[1];
   {
-    size_t consumed = sizeof(*dvb)
-                      + sizeof(struct GNUNET_PeerIdentity)
-                      * (size_t) ntohs (dvb->total_hops);
+    uint16_t size = ntohs (dvb->header.size);
 
-    /* #check_dv_box() already rejects these, but the VLA below must never
-       be sized from an underflowed subtraction. */
-    if ((ntohs (dvb->orig_size) <= consumed) ||
-        (ntohs (dvb->orig_size) - consumed
-         < sizeof(struct TransportDVBoxPayloadP)
-         + sizeof(struct GNUNET_MessageHeader)))
+    if (size < sizeof(*dvb)
+        + sizeof(struct TransportDVBoxPayloadP)
+        + sizeof(struct GNUNET_MessageHeader))
     {
       GNUNET_break_op (0);
       finish_cmc_handling (cmc);
       return;
     }
-    hdr_len = ntohs (dvb->orig_size) - consumed;
+    hdr_len = size - sizeof(*dvb);
   }
 
   /* begin actual decryption */
@@ -10120,7 +10120,9 @@ handle_dv_box (void *cls, const struct TransportDVBoxMessage *dvb)
 
       forward_dv_box (n,
                       (struct TransportDVBoxMessage *) dvb,
-                      ntohs (dvb->total_hops) + 1,
+                      /* we strip i+1 entries, and the receiver reconstructs
+                         the ciphertext offset from total_hops */
+                      ntohs (dvb->total_hops) + i + 1,
                       num_hops - i - 1,    /* number of hops left */
                       &hops[i + 1],    /* remaining hops */
                       enc_payload,
