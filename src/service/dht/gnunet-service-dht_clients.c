@@ -44,6 +44,16 @@
 
 #define LOG(kind, ...) GNUNET_log_from (kind, "dht-clients", __VA_ARGS__)
 
+/**
+ * Upper bound on the retry interval for a GET that we were unable to
+ * route anywhere.  Such a GET consumed no bandwidth, so the regular
+ * exponential back-off (which runs up to 15 minutes) must not apply to
+ * it: we want to be back on the wire quickly once the routing table
+ * has a usable peer again.
+ */
+#define UNROUTED_RETRY_INTERVAL GNUNET_TIME_relative_multiply ( \
+          GNUNET_TIME_UNIT_SECONDS, 5)
+
 
 /**
  * Struct containing information about a client,
@@ -373,6 +383,7 @@ transmit_request (struct ClientQueryRecord *cqr)
 {
   struct GNUNET_BLOCK_Group *bg;
   struct GNUNET_CONTAINER_BloomFilter *peer_bf;
+  enum GNUNET_GenericReturnValue routed;
 
   GNUNET_STATISTICS_update (GDS_stats,
                             "# GET requests from clients injected",
@@ -397,21 +408,34 @@ transmit_request (struct ClientQueryRecord *cqr)
        GNUNET_h2s (&cqr->key),
        cqr->replication,
        cqr->seen_replies_count);
-  GDS_NEIGHBOURS_handle_get (cqr->type,
-                             cqr->msg_options,
-                             cqr->replication,
-                             0 /* hop count */,
-                             &cqr->key,
-                             cqr->xquery,
-                             cqr->xquery_size,
-                             bg,
-                             peer_bf);
+  routed = GDS_NEIGHBOURS_handle_get (cqr->type,
+                                      cqr->msg_options,
+                                      cqr->replication,
+                                      0 /* hop count */,
+                                      &cqr->key,
+                                      cqr->xquery,
+                                      cqr->xquery_size,
+                                      bg,
+                                      peer_bf);
   GNUNET_BLOCK_group_destroy (bg);
   GNUNET_CONTAINER_bloomfilter_free (peer_bf);
 
   /* Exponential back-off for retries.
    * max. is #GNUNET_TIME_STD_EXPONENTIAL_BACKOFF_THRESHOLD (15 min) */
   cqr->retry_frequency = GNUNET_TIME_STD_BACKOFF (cqr->retry_frequency);
+  if (GNUNET_OK != routed)
+  {
+    /* We had no peer to route this to, so nothing was sent and nothing
+       can answer.  Cap the interval so we come back as soon as the
+       routing table recovers instead of idling for up to 15 minutes. */
+    GNUNET_STATISTICS_update (GDS_stats,
+                              "# GET requests from clients not routed",
+                              1,
+                              GNUNET_NO);
+    cqr->retry_frequency
+      = GNUNET_TIME_relative_min (UNROUTED_RETRY_INTERVAL,
+                                  cqr->retry_frequency);
+  }
   cqr->retry_time = GNUNET_TIME_relative_to_absolute (cqr->retry_frequency);
 }
 
@@ -451,6 +475,54 @@ transmit_next_request_task (void *cls)
                                       cqr,
                                       cqr->retry_time.abs_value_us);
   }
+}
+
+
+/**
+ * Make a client's GET request eligible for immediate re-transmission.
+ *
+ * @param cls NULL
+ * @param key the query (not used)
+ * @param value the `struct ClientQueryRecord`
+ * @return #GNUNET_YES (continue to iterate)
+ */
+static enum GNUNET_GenericReturnValue
+reset_retry_backoff (void *cls,
+                     const struct GNUNET_HashCode *key,
+                     void *value)
+{
+  struct ClientQueryRecord *cqr = value;
+
+  (void) cls;
+  (void) key;
+  cqr->retry_frequency = GNUNET_TIME_UNIT_SECONDS;
+  cqr->retry_time = GNUNET_TIME_absolute_get ();
+  if (NULL != cqr->hnode)
+    GNUNET_CONTAINER_heap_update_cost (cqr->hnode,
+                                       cqr->retry_time.abs_value_us);
+  return GNUNET_YES;
+}
+
+
+void
+GDS_CLIENTS_retry_requests (void)
+{
+  if (0 == GNUNET_CONTAINER_multihashmap_size (forward_map))
+    return;
+  LOG (GNUNET_ERROR_TYPE_DEBUG,
+       "Routing table changed, re-transmitting %u pending GET request(s)\n",
+       GNUNET_CONTAINER_multihashmap_size (forward_map));
+  GNUNET_STATISTICS_update (GDS_stats,
+                            "# GET requests retried after routing table change",
+                            GNUNET_CONTAINER_multihashmap_size (forward_map),
+                            GNUNET_NO);
+  GNUNET_CONTAINER_multihashmap_iterate (forward_map,
+                                         &reset_retry_backoff,
+                                         NULL);
+  if (NULL != retry_task)
+    GNUNET_SCHEDULER_cancel (retry_task);
+  retry_task = GNUNET_SCHEDULER_add_now (&transmit_next_request_task,
+                                         NULL);
 }
 
 

@@ -717,6 +717,10 @@ GDS_u_connect (void *cls,
       find_peer_task = GNUNET_SCHEDULER_add_now (&send_find_peer_message,
                                                  NULL);
     }
+    /* A pending GET that found no route is sitting on an exponential
+       back-off of up to 15 minutes; now that we have somewhere to send
+       it, do so immediately. */
+    GDS_CLIENTS_retry_requests ();
   }
   {
     struct Target *t;

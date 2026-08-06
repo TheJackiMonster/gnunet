@@ -193,6 +193,16 @@ GDS_CLIENTS_process_put (const struct GNUNET_DATACACHE_Block *bd,
                          uint32_t desired_replication_level);
 
 /**
+ * Our routing table gained a peer.  Reset the retry back-off of all
+ * pending client GET requests and re-transmit them now: a request that
+ * found no route earlier has been backing off for up to 15 minutes
+ * without ever reaching the network.
+ */
+void
+GDS_CLIENTS_retry_requests (void);
+
+
+/**
  * Return the current NSE
  *
  * @return the current NSE as a logarithm
