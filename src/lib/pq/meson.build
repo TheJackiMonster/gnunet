@@ -46,4 +46,19 @@ testpq = executable(
 )
 test('test_pq', testpq, workdir: meson.current_build_dir(), suite: ['pq'])
 
+testpqpatch = executable(
+    'test_pq_patch',
+    ['test_pq_patch.c'],
+    dependencies: [libgnunetutil_dep, pq_dep, libgnunetpq_dep],
+    include_directories: [incdir, configuration_inc],
+    build_by_default: false,
+    install: false,
+)
+test(
+    'test_pq_patch',
+    testpqpatch,
+    workdir: meson.current_build_dir(),
+    suite: ['pq'],
+)
+
 
