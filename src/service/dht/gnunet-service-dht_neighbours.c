@@ -1037,11 +1037,15 @@ select_peer (const struct GNUNET_HashCode *key,
          nothing, then to shallower buckets.  Terminate on any match in the
          current bucket, as this search order guarantees that it can only get
          worse as we keep going. */
+      /* Both upward steps must be bounded by #closest_bucket, and the test
+         has to be `>=': stepping from #best_bucket to #best_bucket + 1
+         below can jump straight over an `==' test, after which nothing
+         stops the offset from running off the end of #k_buckets. */
       if (bucket_offset > best_bucket)
       {
         /* Go through more deeper buckets */
         bucket_offset++;
-        if (bucket_offset == closest_bucket)
+        if (bucket_offset >= closest_bucket)
         {
           /* Can't go any deeper, if nothing selected,
              go for shallower buckets */
@@ -1053,7 +1057,11 @@ select_peer (const struct GNUNET_HashCode *key,
         /* We're either at the 'best_bucket' or already moving
            on to shallower buckets. */
         if (bucket_offset == best_bucket)
+        {
           bucket_offset++; /* go for deeper buckets */
+          if (bucket_offset >= closest_bucket)
+            bucket_offset = best_bucket - 1;
+        }
         else
           bucket_offset--; /* go for shallower buckets */
       }
