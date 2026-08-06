@@ -65,6 +65,7 @@ write_sql (const char *name,
                    "%s%s.sql",
                    sql_dir,
                    name);
+  (void) unlink (fn); /* may exist from an earlier test */
   ret = GNUNET_DISK_fn_write (fn,
                               content,
                               strlen (content),
@@ -120,6 +121,8 @@ cleanup_db (void)
   struct GNUNET_PQ_ExecuteStatement es[] = {
     GNUNET_PQ_make_execute ("DROP TABLE IF EXISTS test_pq_patch_0001"),
     GNUNET_PQ_make_execute ("DROP TABLE IF EXISTS test_pq_patch_0002"),
+    GNUNET_PQ_make_execute ("DROP TABLE IF EXISTS test_pq_patch_0003"),
+    GNUNET_PQ_make_execute ("DROP TABLE IF EXISTS test_pq_patch_0004"),
     GNUNET_PQ_make_execute ("DELETE FROM _v.patches"
                             " WHERE patch_name LIKE 'test-%'"),
     GNUNET_PQ_EXECUTE_STATEMENT_END
@@ -211,6 +214,66 @@ test_check_current (void)
 }
 
 
+/**
+ * Test that a gap in the patch numbering is detected.
+ *
+ * Regression test: #GNUNET_PQ_run_sql() used to stop at the first
+ * missing patch number and return #GNUNET_OK, so all patches beyond a
+ * hole in the numbering were silently skipped while the caller was
+ * told that the schema had been loaded fine.
+ *
+ * @return 0 on success
+ */
+static int
+test_patch_gap (void)
+{
+  /* Patches 1, 2 and 4 exist, 3 is missing. */
+  GNUNET_assert (GNUNET_OK ==
+                 write_patch (1));
+  GNUNET_assert (GNUNET_OK ==
+                 write_patch (2));
+  GNUNET_assert (GNUNET_OK ==
+                 write_patch (4));
+  if (GNUNET_SYSERR !=
+      GNUNET_PQ_run_sql (db,
+                         "test-"))
+  {
+    fprintf (stderr,
+             "run_sql did not report the gap at test-0003\n");
+    return 1;
+  }
+  /* The version check must not claim we are up-to-date either. */
+  if (GNUNET_NO !=
+      GNUNET_PQ_check_current (db,
+                               "test-"))
+  {
+    fprintf (stderr,
+             "check_current did not detect the gap at test-0003\n");
+    return 1;
+  }
+  /* Fill the hole: now the remaining patches apply. */
+  GNUNET_assert (GNUNET_OK ==
+                 write_patch (3));
+  if (GNUNET_OK !=
+      GNUNET_PQ_run_sql (db,
+                         "test-"))
+  {
+    fprintf (stderr,
+             "failed to apply migrations after filling the gap\n");
+    return 1;
+  }
+  if (GNUNET_OK !=
+      GNUNET_PQ_check_current (db,
+                               "test-"))
+  {
+    fprintf (stderr,
+             "check_current failed after filling the gap\n");
+    return 1;
+  }
+  return 0;
+}
+
+
 int
 main (int argc,
       const char *const argv[])
@@ -296,6 +359,12 @@ main (int argc,
   global_ret = test_check_current ();
   GNUNET_break (GNUNET_OK ==
                 cleanup_db ());
+  if (0 == global_ret)
+  {
+    global_ret = test_patch_gap ();
+    GNUNET_break (GNUNET_OK ==
+                  cleanup_db ());
+  }
   GNUNET_PQ_disconnect (db);
   GNUNET_DISK_directory_remove (sql_home);
   GNUNET_free (sql_dir);

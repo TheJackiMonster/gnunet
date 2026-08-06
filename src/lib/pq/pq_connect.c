@@ -350,6 +350,40 @@ patch_file_exists (const struct GNUNET_PQ_Context *db,
 }
 
 
+/**
+ * Find the lowest patch number of at least @a from for which an SQL
+ * file exists in the load path of @a db.  Used to tell "we ran out of
+ * patches" apart from "there is a hole in the numbering": the latter
+ * must never be treated as the end of the sequence, as we would then
+ * silently ignore all patches beyond the hole.
+ *
+ * @param db database context to get the load path from
+ * @param load_suffix suffix to append to the load path,
+ *        usually "subsystem-"
+ * @param from patch number to start searching at
+ * @param[out] found set to the number of the patch that was found
+ * @return true if a patch with a number of at least @a from exists
+ */
+static bool
+find_next_patch (const struct GNUNET_PQ_Context *db,
+                 const char *load_suffix,
+                 unsigned int from,
+                 unsigned int *found)
+{
+  for (unsigned int i = from; i<5; i++)
+  {
+    if (GNUNET_YES !=
+        patch_file_exists (db,
+                           load_suffix,
+                           i))
+      continue;
+    *found = i;
+    return true;
+  }
+  return false;
+}
+
+
 enum GNUNET_GenericReturnValue
 GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
                     const char *buf)
@@ -422,6 +456,7 @@ GNUNET_PQ_check_current (struct GNUNET_PQ_Context *db,
   for (unsigned int i = 1; i<10000; i++)
   {
     enum GNUNET_GenericReturnValue ret;
+    unsigned int next;
 
     ret = check_patch_applied (db,
                                load_suffix,
@@ -433,11 +468,12 @@ GNUNET_PQ_check_current (struct GNUNET_PQ_Context *db,
     }
     if (GNUNET_OK  == ret)
       continue; /* patch already applied, skip it */
-    /* patch not applied, check if it exists... */
-    if (GNUNET_YES ==
-        patch_file_exists (db,
-                           load_suffix,
-                           i))
+    /* patch not applied, check if it (or, in case the numbering
+       has a hole, any later patch) exists... */
+    if (find_next_patch (db,
+                         load_suffix,
+                         i,
+                         &next))
       return GNUNET_NO;
     return GNUNET_OK;
   }
@@ -479,7 +515,29 @@ GNUNET_PQ_run_sql (struct GNUNET_PQ_Context *db,
     ret = GNUNET_PQ_exec_sql (db,
                               patch_name);
     if (GNUNET_NO == ret)
+    {
+      unsigned int next;
+
+      /* No such file.  Before we conclude that we are done, make sure
+         this really is the end of the sequence and not a hole in the
+         numbering: applying the patches beyond the hole (or, worse,
+         silently not applying them) would leave the database in an
+         undefined state. */
+      if (find_next_patch (db,
+                           load_suffix,
+                           i + 1,
+                           &next))
+      {
+        GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                    "Gap in SQL patch sequence: `%s%04u' is missing, but `%s%04u' exists; refusing to apply patches out of order\n",
+                    load_suffix,
+                    i,
+                    load_suffix,
+                    next);
+        return GNUNET_SYSERR;
+      }
       break; /* no such file, we are done */
+    }
     if (GNUNET_SYSERR == ret)
       return GNUNET_SYSERR;
   }

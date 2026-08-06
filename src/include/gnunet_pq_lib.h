@@ -1634,7 +1634,9 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
 /**
  * Within the @a db context, run all the SQL files in the load path
  * where the name starts with the @a load_suffix and ends with
- * consecutive numbers from "[0000-9999].sql".
+ * consecutive numbers from "[0000-9999].sql".  The numbering must
+ * have no gaps: if a patch file is missing but a higher-numbered one
+ * exists, this is an error, as we must not skip patches.
  *
  * @param db database context to use
  * @param load_suffix suffix to append to the load path
@@ -1642,7 +1644,8 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
  *
  * @return #GNUNET_OK on success
  *         #GNUNET_NO if no upgrade was needed
- *         #GNUNET_SYSERR if the upgrade failed
+ *         #GNUNET_SYSERR if the upgrade failed or the
+ *           patch numbering has a gap
  */
 enum GNUNET_GenericReturnValue
 GNUNET_PQ_run_sql (struct GNUNET_PQ_Context *db,
