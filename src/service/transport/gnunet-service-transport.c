@@ -3303,6 +3303,11 @@ sign_by_my_identity (const struct GNUNET_CRYPTO_SignaturePurpose *purpose,
 static struct GNUNET_SCHEDULER_Task *dvlearn_task;
 
 /**
+ * Backoff for #start_dv_learn() while PILS still owes us an identity.
+ */
+static struct GNUNET_TIME_Relative dvlearn_pils_backoff;
+
+/**
  * Task to run address validation.
  */
 static struct GNUNET_SCHEDULER_Task *validation_task;
@@ -12227,6 +12232,15 @@ reorder_root_pm (struct PendingMessage *pm,
   struct VirtualLink *vl = pm->vl;
   struct PendingMessage *pos;
 
+  /* Only a message without a parent is on vl->pending_msg_head; anything
+     else is not ours to reorder and MDLL_remove() would abort on it. */
+  if ((NULL == vl) ||
+      (NULL != pm->frag_parent) ||
+      ((NULL == pm->prev_vl) && (vl->pending_msg_head != pm)))
+  {
+    GNUNET_break (0);
+    return;
+  }
   /* re-insert sort in neighbour list */
   GNUNET_CONTAINER_MDLL_remove (vl,
                                 vl->pending_msg_head,
@@ -12353,15 +12367,21 @@ update_pm_next_attempt (struct PendingMessage *pm,
 
     if (GNUNET_NO == root->frags_in_flight)
     {
+      /* `root' deliberately stops at a DV box, which is itself a child of
+         the message on vl->pending_msg_head.  Walk the rest of the way for
+         the reorder: only the parentless message is on that list. */
+      struct PendingMessage *vl_root = root;
+
+      while (NULL != vl_root->frag_parent)
+        vl_root = vl_root->frag_parent;
+      vl_root->next_attempt = root->next_attempt;
       GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                   "We have no fragments in flight for message %" PRIu64
-                  ", reorder root! Next attempt is %" PRIu64 "\n",
+                  ", reorder root %" PRIu64 "! Next attempt is %" PRIu64 "\n",
                   root->logging_uuid,
-                  root->next_attempt.abs_value_us);
-      // if (PMT_DV_BOX == root->pmt)
-      //  root = root->frag_parent;
-      reorder_root_pm (root, root->next_attempt);
-      // root->next_attempt = GNUNET_TIME_UNIT_ZERO_ABS;
+                  vl_root->logging_uuid,
+                  vl_root->next_attempt.abs_value_us);
+      reorder_root_pm (vl_root, vl_root->next_attempt);
     }
     else
     {
@@ -13880,8 +13900,23 @@ start_dv_learn (void *cls)
 
   (void) cls;
   dvlearn_task = NULL;
+  if ((GNUNET_YES == in_shutdown) || (NULL == pils))
+    return;
   if (0 == GNUNET_CONTAINER_multipeermap_size (neighbours))
     return; /* lost all connectivity, cannot do learning */
+  my_identity = GNUNET_PILS_get_identity (pils);
+  if (NULL == my_identity)
+  {
+    /* PILS has not handed us an identity yet.  The first queue arriving
+       schedules us with add_now(), which routinely wins that race; retry
+       instead of taking the service down. */
+    dvlearn_pils_backoff = GNUNET_TIME_STD_BACKOFF (dvlearn_pils_backoff);
+    dvlearn_task = GNUNET_SCHEDULER_add_delayed (dvlearn_pils_backoff,
+                                                 &start_dv_learn,
+                                                 NULL);
+    return;
+  }
+  dvlearn_pils_backoff = GNUNET_TIME_UNIT_ZERO;
   qqc.quality_count = 0;
   qqc.num_queues = 0;
   qqc.k = GNUNET_CONTAINER_multipeermap_size (neighbours);
@@ -13929,8 +13964,6 @@ start_dv_learn (void *cls)
                   &lle->challenge.value,
                   lle,
                   GNUNET_CONTAINER_MULTIHASHMAPOPTION_UNIQUE_ONLY));
-  my_identity = GNUNET_PILS_get_identity (pils);
-  GNUNET_assert (my_identity);
   dvl.header.type = htons (GNUNET_MESSAGE_TYPE_TRANSPORT_DV_LEARN);
   dvl.header.size = htons (sizeof(dvl));
   dvl.num_hops = htons (0);
