@@ -608,7 +608,7 @@ libltversions = [
     ['libgnunetcadet', '7:0:0'],
     ['libgnunetconversation', '0:0:0'],
     ['libgnunetcore', '0:1:0'],
-    ['libgnunetcurl', '0:0:0'],
+    ['libgnunetcurl', '1:0:1'],
     ['libgnunetdatacache', '0:1:0'],
     ['libgnunetdatastore', '1:0:0'],
     ['libgnunetdht', '4:0:0'],

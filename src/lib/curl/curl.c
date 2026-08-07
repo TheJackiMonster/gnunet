@@ -117,6 +117,18 @@ struct GNUNET_CURL_Job
   void *jcc_raw_cls;
 
   /**
+   * Handlers to use if @e streaming; otherwise all-NULL.
+   */
+  struct GNUNET_CURL_StreamHandlers sh;
+
+  /**
+   * Is the response delivered to @e sh as it arrives, rather than
+   * accumulated in @e db?  If so @e db stays empty for the lifetime
+   * of the job.
+   */
+  bool streaming;
+
+  /**
    * Buffer for response received from CURL.
    */
   struct GNUNET_CURL_DownloadBuffer db;
@@ -396,17 +408,124 @@ setup_job_headers (struct GNUNET_CURL_Context *ctx,
 
 
 /**
+ * Callback used when the caller wants the response body as it
+ * arrives, instead of buffered.  Hands the chunk straight to the
+ * caller's #GNUNET_CURL_StreamCallback, whose return value libcurl
+ * understands directly: @a msize accepts, #GNUNET_CURL_STREAM_PAUSE
+ * suspends delivery, anything else fails the transfer.
+ *
+ * @param bufptr data downloaded via HTTP
+ * @param size size of an item in @a bufptr
+ * @param nitems number of items in @a bufptr
+ * @param cls the `struct GNUNET_CURL_Job`
+ * @return number of bytes processed from @a bufptr
+ */
+static size_t
+stream_write_cb (char *bufptr,
+                 size_t size,
+                 size_t nitems,
+                 void *cls)
+{
+  struct GNUNET_CURL_Job *job = cls;
+  size_t msize = size * nitems;
+
+  if (0 == msize)
+    return 0; /* nothing (left) to do */
+  return job->sh.scb (job->sh.scb_cls,
+                      bufptr,
+                      msize);
+}
+
+
+/**
+ * Callback used to pass the response's header lines on to a streaming
+ * caller.  Note that libcurl routes everything through here that it
+ * reads in a header section, including status lines, the blank line
+ * ending each section, interim (1xx) responses and trailers; sorting
+ * those out is the caller's job, and
+ * #GNUNET_CURL_StreamHeaderCallback says so.
+ *
+ * @param bufptr one header line, not 0-terminated
+ * @param size size of an item in @a bufptr
+ * @param nitems number of items in @a bufptr
+ * @param cls the `struct GNUNET_CURL_Job`
+ * @return @a size * @a nitems to continue, anything else to fail the
+ *         transfer
+ */
+static size_t
+stream_header_cb (char *bufptr,
+                  size_t size,
+                  size_t nitems,
+                  void *cls)
+{
+  struct GNUNET_CURL_Job *job = cls;
+  size_t msize = size * nitems;
+
+  if (NULL == job->sh.hcb)
+    return msize;
+  if (GNUNET_OK !=
+      job->sh.hcb (job->sh.hcb_cls,
+                   bufptr,
+                   msize))
+    return 0; /* signals an error to curl */
+  return msize;
+}
+
+
+/**
+ * Point @a eh's body and header handling at @a job, in whichever of
+ * the two modes @a job was set up for.
+ *
+ * @param eh easy handle to configure
+ * @param[in,out] job the job @a eh belongs to
+ * @return true on success
+ */
+static bool
+setup_job_io (CURL *eh,
+              struct GNUNET_CURL_Job *job)
+{
+  if (! job->streaming)
+    return (CURLE_OK ==
+            curl_easy_setopt (eh,
+                              CURLOPT_WRITEFUNCTION,
+                              &download_cb)) &&
+           (CURLE_OK ==
+            curl_easy_setopt (eh,
+                              CURLOPT_WRITEDATA,
+                              &job->db));
+  return (CURLE_OK ==
+          curl_easy_setopt (eh,
+                            CURLOPT_WRITEFUNCTION,
+                            &stream_write_cb)) &&
+         (CURLE_OK ==
+          curl_easy_setopt (eh,
+                            CURLOPT_WRITEDATA,
+                            job)) &&
+         (CURLE_OK ==
+          curl_easy_setopt (eh,
+                            CURLOPT_HEADERFUNCTION,
+                            &stream_header_cb)) &&
+         (CURLE_OK ==
+          curl_easy_setopt (eh,
+                            CURLOPT_HEADERDATA,
+                            job));
+}
+
+
+/**
  * Create a job.
  *
  * @param eh easy handle to use
  * @param ctx context to run the job in
  * @param all_headers HTTP client headers to use (free'd)
+ * @param sh handlers for a streaming job, or NULL for a buffering one
  * @return NULL on error
  */
 static struct GNUNET_CURL_Job *
 setup_job (CURL *eh,
            struct GNUNET_CURL_Context *ctx,
-           struct curl_slist *all_headers)
+           struct curl_slist *all_headers,
+           const struct GNUNET_CURL_StreamHandlers *sh)
 {
   struct GNUNET_CURL_Job *job;
 
@@ -423,19 +542,18 @@ setup_job (CURL *eh,
   job = GNUNET_new (struct GNUNET_CURL_Job);
   job->start_time = GNUNET_TIME_absolute_get ();
   job->job_headers = all_headers;
+  if (NULL != sh)
+  {
+    job->streaming = true;
+    job->sh = *sh;
+  }
 
   if ( (CURLE_OK !=
         curl_easy_setopt (eh,
                           CURLOPT_PRIVATE,
                           job)) ||
-       (CURLE_OK !=
-        curl_easy_setopt (eh,
-                          CURLOPT_WRITEFUNCTION,
-                          &download_cb)) ||
-       (CURLE_OK !=
-        curl_easy_setopt (eh,
-                          CURLOPT_WRITEDATA,
-                          &job->db)) ||
+       (! setup_job_io (eh,
+                        job)) ||
        (CURLE_OK !=
         curl_easy_setopt (eh,
                           CURLOPT_SHARE,
@@ -501,12 +619,52 @@ GNUNET_CURL_job_add_raw (struct GNUNET_CURL_Context *ctx,
                                    job_headers);
   if (NULL == (job = setup_job (eh,
                                 ctx,
-                                all_headers)))
+                                all_headers,
+                                NULL)))
     return NULL;
   job->jcc_raw = jcc;
   job->jcc_raw_cls = jcc_cls;
   ctx->cb (ctx->cb_cls);
   return job;
+}
+
+
+struct GNUNET_CURL_Job *
+GNUNET_CURL_job_add_stream (struct GNUNET_CURL_Context *ctx,
+                            CURL *eh,
+                            const struct curl_slist *job_headers,
+                            const struct GNUNET_CURL_StreamHandlers *sh)
+{
+  struct GNUNET_CURL_Job *job;
+  struct curl_slist *all_headers;
+
+  GNUNET_assert (NULL != sh);
+  GNUNET_assert (NULL != sh->scb);
+  GNUNET_assert (NULL != sh->jcc);
+  all_headers = setup_job_headers (ctx,
+                                   job_headers);
+  if (NULL == (job = setup_job (eh,
+                                ctx,
+                                all_headers,
+                                sh)))
+    return NULL;
+  ctx->cb (ctx->cb_cls);
+  return job;
+}
+
+
+void
+GNUNET_CURL_job_unpause (struct GNUNET_CURL_Job *job,
+                         int dir)
+{
+  GNUNET_break (CURLE_OK ==
+                curl_easy_pause (job->easy_handle,
+                                 dir));
+  /* Not optional: curl_multi_fdset() leaves out the socket of a
+     paused handle, so until the event loop is told to ask again it
+     will not wait on it -- and the transfer we just resumed would sit
+     there until some other job happened to wake the loop up. */
+  job->ctx->cb (job->ctx->cb_cls);
 }
 
 
@@ -551,7 +709,8 @@ GNUNET_CURL_job_add2 (struct GNUNET_CURL_Context *ctx,
                                    job_headers);
   if (NULL == (job = setup_job (eh,
                                 ctx,
-                                all_headers)))
+                                all_headers,
+                                NULL)))
     return NULL;
 
   job->jcc = jcc;
@@ -786,7 +945,20 @@ GNUNET_CURL_perform2 (struct GNUNET_CURL_Context *ctx,
     GNUNET_assert (job->ctx == ctx);
     response_code = 0;
     duration = GNUNET_TIME_absolute_get_duration (job->start_time);
-    if (NULL != job->jcc_raw)
+    if (job->streaming)
+    {
+      /* Body already delivered chunk by chunk; nothing was kept, so
+         the completion callback is told about the outcome only. */
+      GNUNET_break (CURLE_OK ==
+                    curl_easy_getinfo (job->easy_handle,
+                                       CURLINFO_RESPONSE_CODE,
+                                       &response_code));
+      job->sh.jcc (job->sh.jcc_cls,
+                   response_code,
+                   NULL,
+                   0);
+    }
+    else if (NULL != job->jcc_raw)
     {
       /* RAW mode, no parsing */
       GNUNET_break (CURLE_OK ==

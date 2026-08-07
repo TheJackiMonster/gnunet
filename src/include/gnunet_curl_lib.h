@@ -219,6 +219,162 @@ typedef void
 
 
 /**
+ * Function called with one raw header line of the response, as it
+ * arrives.  Only used by #GNUNET_CURL_job_add_stream().
+ *
+ * Everything the server sends in a header section is passed on, which
+ * is more than just the fields of the final response:
+ *
+ * - the status line ("HTTP/1.1 200 OK") of every response, including
+ *   the interim (1xx) ones and any that libcurl handles internally,
+ *   such as an authentication round it replays;
+ * - the empty line that terminates each header section;
+ * - trailer fields, which arrive after the body and are indented from
+ *   the header fields only by having come after that empty line.
+ *
+ * A caller that wants "the headers of the final response" therefore
+ * has to track which section it is in; there is no other way to tell
+ * a trailer from a header, or a 1xx field from a real one.
+ *
+ * @param cls closure
+ * @param line the header line; NOT 0-terminated, and still carrying
+ *        its CRLF
+ * @param line_size number of bytes in @a line
+ * @return #GNUNET_OK to continue the transfer,
+ *         #GNUNET_SYSERR to fail it
+ */
+typedef enum GNUNET_GenericReturnValue
+(*GNUNET_CURL_StreamHeaderCallback)(void *cls,
+                                    const char *line,
+                                    size_t line_size);
+
+
+/**
+ * Return value from a #GNUNET_CURL_StreamCallback asking for delivery
+ * to stop until #GNUNET_CURL_job_unpause() is called.  Nothing is
+ * lost: the same bytes are offered again after the job is resumed.
+ */
+#define GNUNET_CURL_STREAM_PAUSE CURL_WRITEFUNC_PAUSE
+
+
+/**
+ * Function called with a chunk of the response body as it arrives.
+ * Only used by #GNUNET_CURL_job_add_stream().
+ *
+ * @param cls closure
+ * @param data the bytes
+ * @param data_size number of bytes in @a data
+ * @return @a data_size to accept the chunk,
+ *         #GNUNET_CURL_STREAM_PAUSE to stop delivery until
+ *         #GNUNET_CURL_job_unpause() is called; returning any other
+ *         value fails the transfer
+ */
+typedef size_t
+(*GNUNET_CURL_StreamCallback)(void *cls,
+                              const void *data,
+                              size_t data_size);
+
+
+/**
+ * What to call for a job added with #GNUNET_CURL_job_add_stream().
+ */
+struct GNUNET_CURL_StreamHandlers
+{
+  /**
+   * Called per response header line, or NULL if the caller does not
+   * want them.
+   */
+  GNUNET_CURL_StreamHeaderCallback hcb;
+
+  /**
+   * Closure for @e hcb.
+   */
+  void *hcb_cls;
+
+  /**
+   * Called per chunk of response body.  Mandatory.
+   */
+  GNUNET_CURL_StreamCallback scb;
+
+  /**
+   * Closure for @e scb.
+   */
+  void *scb_cls;
+
+  /**
+   * Called once the transfer has ended, successfully or not.
+   * Mandatory.  The body arguments are always NULL and 0: the body
+   * was delivered to @e scb as it arrived and nothing was retained.
+   */
+  GNUNET_CURL_RawJobCompletionCallback jcc;
+
+  /**
+   * Closure for @e jcc.
+   */
+  void *jcc_cls;
+};
+
+
+/**
+ * Schedule a CURL request whose response is delivered incrementally,
+ * rather than buffered in full and handed over at the end.
+ *
+ * Use this when the response may be larger than memory, or when it
+ * has to start reaching its own consumer before the server has
+ * finished sending it.  #GNUNET_CURL_job_add_raw() is the buffering
+ * counterpart and remains the right choice for anything that fits.
+ *
+ * The job takes over `CURLOPT_WRITEFUNCTION`, `CURLOPT_WRITEDATA`,
+ * `CURLOPT_HEADERFUNCTION`, `CURLOPT_HEADERDATA` and
+ * `CURLOPT_PRIVATE` on @a eh; setting any of them on the caller's
+ * side has no effect.  `CURLOPT_READFUNCTION` is left alone, so a
+ * request body is still the caller's to supply, and it may pause the
+ * upload with `CURL_READFUNC_PAUSE` and resume it with
+ * #GNUNET_CURL_job_unpause().
+ *
+ * @param ctx context to execute the job in
+ * @param eh curl easy handle for the request, will be executed AND
+ *           cleaned up
+ * @param job_headers extra headers to add for this request
+ * @param sh what to call as the response arrives; copied, so it need
+ *        not outlive this call
+ * @return NULL on error (in this case, @a eh is still released!)
+ */
+struct GNUNET_CURL_Job *
+GNUNET_CURL_job_add_stream (struct GNUNET_CURL_Context *ctx,
+                            CURL *eh,
+                            const struct curl_slist *job_headers,
+                            const struct GNUNET_CURL_StreamHandlers *sh);
+
+
+/**
+ * Resume a job that paused itself, either by returning
+ * #GNUNET_CURL_STREAM_PAUSE from its #GNUNET_CURL_StreamCallback or
+ * by returning `CURL_READFUNC_PAUSE` from its
+ * `CURLOPT_READFUNCTION`.
+ *
+ * Two things about this are easy to get wrong:
+ *
+ * - It **may call back synchronously**.  libcurl hands over whatever
+ *   it buffered while paused from inside `curl_easy_pause()`, so the
+ *   stream callback (or the read callback) can run, and can pause
+ *   again, before this function returns.  A caller that is itself
+ *   inside a callback of some other event source should defer this
+ *   to its own event loop rather than call it there.
+ * - It must not be called after the job's completion callback has
+ *   run.  The easy handle is destroyed with the job immediately
+ *   afterwards, and @a job is a dangling pointer from then on.
+ *
+ * @param job job to resume
+ * @param dir which direction(s) to resume: `CURLPAUSE_RECV_CONT`,
+ *        `CURLPAUSE_SEND_CONT` or `CURLPAUSE_CONT` for both
+ */
+void
+GNUNET_CURL_job_unpause (struct GNUNET_CURL_Job *job,
+                         int dir);
+
+
+/**
  * Schedule a CURL request to be executed and call the given @a jcc
  * upon its completion. Note that the context will make use of the
  * CURLOPT_PRIVATE facility of the CURL @a eh.

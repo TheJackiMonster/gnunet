@@ -1,4 +1,13 @@
 v0.29.0:
+  - curl: Added GNUNET_CURL_job_add_stream, which delivers a response body
+    to a GNUNET_CURL_StreamCallback as it arrives instead of buffering it,
+    and GNUNET_CURL_job_unpause, which resumes a transfer that a callback
+    suspended. GNUNET_CURL_job_add_raw keeps everything in one buffer and
+    fails past GNUNET_MAX_MALLOC_CHECKED, so it cannot serve a caller that
+    relays bodies larger than memory or that has to start passing them on
+    before the server has finished sending. The streaming job also reports
+    header lines as they arrive, including status lines, the blank line
+    ending each section, interim (1xx) responses and trailers.
   - peerstore: GNUNET_PEERSTORE_Processor now has a single, documented
     termination signal: a NULL record ends the iteration, with or without an
     error message, and the GNUNET_PEERSTORE_IterateContext is released before
