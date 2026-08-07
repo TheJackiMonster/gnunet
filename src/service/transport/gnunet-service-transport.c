@@ -5862,9 +5862,11 @@ route_control_message_without_fc (struct VirtualLink *vl,
 
   // TODO Do this elsewhere. vl should be given as parameter to method.
   // vl = lookup_virtual_link (target);
-  GNUNET_assert (NULL != vl && GNUNET_YES == vl->confirmed);
-  if (NULL == vl)
-    return GNUNET_TIME_UNIT_FOREVER_REL;
+  /* An unconfirmed link is allowed here: it has no @e n and no @e dv of its
+     own, so the "confirmed required" branch below resolves the route from
+     #neighbours / #dv_routes.  Refusing to route at all is what deadlocks a
+     pair of peers, see #consider_sending_fc(). */
+  GNUNET_assert (NULL != vl);
   n = vl->n;
   dv = (0 != (options & RMO_DV_ALLOWED)) ? vl->dv : NULL;
   if (0 == (options & RMO_UNCONFIRMED_ALLOWED))
@@ -6034,12 +6036,13 @@ consider_sending_fc (void *cls)
   struct Neighbour *n = vl->n;
   size_t addresses_size;
 
-  if (GNUNET_YES != vl->confirmed)
+  if ((GNUNET_YES != vl->confirmed) &&
+      (NULL == lookup_neighbour (&vl->target)) &&
+      (NULL == GNUNET_CONTAINER_multipeermap_get (dv_routes, &vl->target)))
   {
-    /* We cannot route anything over an unconfirmed link, and
-       #route_control_message_without_fc() asserts on exactly that.  Links
-       created from an inbound FLOW_CONTROL message start out unconfirmed,
-       so a remote peer could otherwise abort us here.
+    /* Unconfirmed AND no way to reach the peer at all -- nothing to send on.
+       An unconfirmed link that *does* have a route must still answer,
+       see below.
 
        Do NOT just return: #task_consider_sending_fc() cleared
        @e fc_retransmit_task before calling us, and the only other place that
@@ -6048,7 +6051,7 @@ consider_sending_fc (void *cls)
        keepalive chain for this link permanently, and #check_link_down()
        tears it down #NEIGHBOUR_LIVENESS_TIMEOUT later. */
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Not sending FC to %s: virtual link not confirmed\n",
+                "Not sending FC to %s: link unconfirmed and no route\n",
                 GNUNET_i2s (&vl->target));
     if (NULL == vl->fc_retransmit_task)
       vl->fc_retransmit_task =
@@ -11786,13 +11789,18 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
               (long long) vl->incoming_fc_window_size_loss);
   wnd = GNUNET_ntohll (fc->outbound_window_size);
   random = GNUNET_CRYPTO_random_u32 (UINT32_MAX);
-  if ((GNUNET_YES == vl->confirmed) && ((wnd < vl->incoming_fc_window_size
-                                         + vl->incoming_fc_window_size_used
-                                         + vl->incoming_fc_window_size_loss) ||
-                                        (vl->last_outbound_window_size_received
-                                         != wnd) ||
-                                        (0 == random
-                                         % FC_NO_CHANGE_REPLY_PROBABILITY)))
+  /* NOTE: this must NOT be restricted to a confirmed link.  @e
+     outbound_fc_window_size starts at zero and is raised *only* here, from
+     the peer's FC.  So a peer whose link to us is confirmed while ours to it
+     is not cannot send us a single byte until we answer -- and it is exactly
+     that peer that keeps asking.  Staying quiet deadlocks the pair: it shows
+     an established virtual link with messages pending forever, we show none,
+     and CORE never completes its handshake in either direction. */
+  if ((wnd < vl->incoming_fc_window_size
+       + vl->incoming_fc_window_size_used
+       + vl->incoming_fc_window_size_loss) ||
+      (vl->last_outbound_window_size_received != wnd) ||
+      (0 == random % FC_NO_CHANGE_REPLY_PROBABILITY))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Consider re-sending our FC message, as clearly the other peer's idea of the window is not up-to-date (%llu vs %llu) or %llu last received differs, or random reply %u\n",
@@ -11802,8 +11810,7 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
                 random % FC_NO_CHANGE_REPLY_PROBABILITY);
     consider_sending_fc (vl);
   }
-  if ((GNUNET_YES == vl->confirmed) &&
-      (wnd == vl->incoming_fc_window_size
+  if ((wnd == vl->incoming_fc_window_size
        + vl->incoming_fc_window_size_used
        + vl->incoming_fc_window_size_loss) &&
       (vl->last_outbound_window_size_received == wnd))
