@@ -19,7 +19,7 @@
  */
 /**
  * @file curl/test_curl_stream.c
- * @brief test for GNUNET_CURL_job_add_stream() and GNUNET_CURL_job_unpause()
+ * @brief test for GNUNET_CURL_job_add_stream() and GNUNET_CURL_job_set_paused()
  * @author Christian Grothoff
  *
  * Downloads a body larger than any single libcurl write from a local
@@ -29,7 +29,7 @@
  * - every byte arrives, once, in order;
  * - a pause actually stops delivery -- nothing is handed over between
  *   the callback returning #GNUNET_CURL_STREAM_PAUSE and the matching
- *   #GNUNET_CURL_job_unpause().  Without this the test would also pass
+ *   #GNUNET_CURL_job_set_paused().  Without this the test would also pass
  *   against an implementation that ignored the pause entirely;
  * - the header callback sees the status line and the blank line that
  *   ends the header section;
@@ -213,8 +213,9 @@ do_unpause (void *cls)
     return;
   }
   paused = false;
-  GNUNET_CURL_job_unpause (job,
-                           CURLPAUSE_CONT);
+  GNUNET_CURL_job_set_paused (job,
+                              false,
+                              false);
 }
 
 
@@ -252,7 +253,7 @@ stream_cb (void *cls,
   {
     /* The pause was not honoured: we are being handed body bytes
        between returning #GNUNET_CURL_STREAM_PAUSE and the matching
-       #GNUNET_CURL_job_unpause(). */
+       #GNUNET_CURL_job_set_paused(). */
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "%llu bytes delivered while the transfer was paused\n",
                 (unsigned long long) data_size);

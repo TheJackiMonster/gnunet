@@ -251,7 +251,7 @@ typedef enum GNUNET_GenericReturnValue
 
 /**
  * Return value from a #GNUNET_CURL_StreamCallback asking for delivery
- * to stop until #GNUNET_CURL_job_unpause() is called.  Nothing is
+ * to stop until #GNUNET_CURL_job_set_paused() is called.  Nothing is
  * lost: the same bytes are offered again after the job is resumed.
  */
 #define GNUNET_CURL_STREAM_PAUSE CURL_WRITEFUNC_PAUSE
@@ -266,7 +266,7 @@ typedef enum GNUNET_GenericReturnValue
  * @param data_size number of bytes in @a data
  * @return @a data_size to accept the chunk,
  *         #GNUNET_CURL_STREAM_PAUSE to stop delivery until
- *         #GNUNET_CURL_job_unpause() is called; returning any other
+ *         #GNUNET_CURL_job_set_paused() is called; returning any other
  *         value fails the transfer
  */
 typedef size_t
@@ -305,6 +305,15 @@ struct GNUNET_CURL_StreamHandlers
    * Called once the transfer has ended, successfully or not.
    * Mandatory.  The body arguments are always NULL and 0: the body
    * was delivered to @e scb as it arrived and nothing was retained.
+   *
+   * A response code of 0 means the transfer failed, *including* when
+   * it failed after the status line had been read and relayed --- a
+   * chunked response cut off before its terminating chunk, say.  That
+   * is deliberately not reported as the status the server sent: for a
+   * streaming consumer the status is old news, and whether the body
+   * behind it is complete is the only thing left to learn.  A caller
+   * that has already committed to a status knows it has, and can tell
+   * "never got there" from "got cut off" on that basis.
    */
   GNUNET_CURL_RawJobCompletionCallback jcc;
 
@@ -330,7 +339,7 @@ struct GNUNET_CURL_StreamHandlers
  * side has no effect.  `CURLOPT_READFUNCTION` is left alone, so a
  * request body is still the caller's to supply, and it may pause the
  * upload with `CURL_READFUNC_PAUSE` and resume it with
- * #GNUNET_CURL_job_unpause().
+ * #GNUNET_CURL_job_set_paused().
  *
  * @param ctx context to execute the job in
  * @param eh curl easy handle for the request, will be executed AND
@@ -348,12 +357,25 @@ GNUNET_CURL_job_add_stream (struct GNUNET_CURL_Context *ctx,
 
 
 /**
- * Resume a job that paused itself, either by returning
- * #GNUNET_CURL_STREAM_PAUSE from its #GNUNET_CURL_StreamCallback or
- * by returning `CURL_READFUNC_PAUSE` from its
- * `CURLOPT_READFUNCTION`.
+ * Say which directions of @a job are to be paused from now on.
  *
- * Two things about this are easy to get wrong:
+ * A job pauses itself by returning #GNUNET_CURL_STREAM_PAUSE from its
+ * #GNUNET_CURL_StreamCallback, or `CURL_READFUNC_PAUSE` from its
+ * `CURLOPT_READFUNCTION`; this is how it is let go again.  The state
+ * is absolute, not a change: pass what should be true afterwards, so
+ * resuming everything is (false, false) and resuming only the receive
+ * side of a job whose send side is still paused is (false, true).
+ *
+ * Deliberately not a "which direction(s) to resume" bitmask, which is
+ * how `curl_easy_pause()` reads at first glance and is not what it
+ * means.  Its `CURLPAUSE_RECV_CONT`, `CURLPAUSE_SEND_CONT` and
+ * `CURLPAUSE_CONT` are all defined as 0 — a bitmask names the
+ * directions that stay *paused* — so "resume just the receive side"
+ * has no spelling there at all, and the natural-looking one silently
+ * resumes both.  Two booleans cannot be got backwards without saying
+ * something visibly wrong.
+ *
+ * Two further things are easy to get wrong:
  *
  * - It **may call back synchronously**.  libcurl hands over whatever
  *   it buffered while paused from inside `curl_easy_pause()`, so the
@@ -365,13 +387,14 @@ GNUNET_CURL_job_add_stream (struct GNUNET_CURL_Context *ctx,
  *   run.  The easy handle is destroyed with the job immediately
  *   afterwards, and @a job is a dangling pointer from then on.
  *
- * @param job job to resume
- * @param dir which direction(s) to resume: `CURLPAUSE_RECV_CONT`,
- *        `CURLPAUSE_SEND_CONT` or `CURLPAUSE_CONT` for both
+ * @param job job whose pause state to set
+ * @param recv_paused true to hold the receive side paused
+ * @param send_paused true to hold the send side paused
  */
 void
-GNUNET_CURL_job_unpause (struct GNUNET_CURL_Job *job,
-                         int dir);
+GNUNET_CURL_job_set_paused (struct GNUNET_CURL_Job *job,
+                            bool recv_paused,
+                            bool send_paused);
 
 
 /**

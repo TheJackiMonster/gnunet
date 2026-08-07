@@ -654,12 +654,18 @@ GNUNET_CURL_job_add_stream (struct GNUNET_CURL_Context *ctx,
 
 
 void
-GNUNET_CURL_job_unpause (struct GNUNET_CURL_Job *job,
-                         int dir)
+GNUNET_CURL_job_set_paused (struct GNUNET_CURL_Job *job,
+                            bool recv_paused,
+                            bool send_paused)
 {
+  /* curl_easy_pause() takes the directions that are to REMAIN paused,
+     which is why this function does not take the ones to resume: every
+     way of naming a single direction to resume (CURLPAUSE_RECV_CONT,
+     CURLPAUSE_SEND_CONT, CURLPAUSE_CONT) is defined as 0. */
   GNUNET_break (CURLE_OK ==
                 curl_easy_pause (job->easy_handle,
-                                 dir));
+                                 (recv_paused ? CURLPAUSE_RECV : 0)
+                                 | (send_paused ? CURLPAUSE_SEND : 0)));
   /* Not optional: curl_multi_fdset() leaves out the socket of a
      paused handle, so until the event loop is told to ask again it
      will not wait on it -- and the transfer we just resumed would sit
@@ -948,11 +954,30 @@ GNUNET_CURL_perform2 (struct GNUNET_CURL_Context *ctx,
     if (job->streaming)
     {
       /* Body already delivered chunk by chunk; nothing was kept, so
-         the completion callback is told about the outcome only. */
-      GNUNET_break (CURLE_OK ==
-                    curl_easy_getinfo (job->easy_handle,
-                                       CURLINFO_RESPONSE_CODE,
-                                       &response_code));
+         the completion callback is told about the outcome only.
+
+         A streaming caller has forwarded the status line and part of
+         the body long before this runs, so the one thing it still
+         needs to know is whether the transfer actually finished --
+         and a transfer that died mid-body still has a perfectly good
+         CURLINFO_RESPONSE_CODE from the status line libcurl parsed at
+         the start.  Reporting that would say "200 OK" about a
+         connection that was cut in half.  Report the hard error
+         instead, and leave telling the two apart to the caller, which
+         knows whether it has already committed to a status. */
+      if (CURLE_OK != cmsg->data.result)
+      {
+        GNUNET_log (GNUNET_ERROR_TYPE_INFO,
+                    "Streaming transfer failed: %s\n",
+                    curl_easy_strerror (cmsg->data.result));
+      }
+      else
+      {
+        GNUNET_break (CURLE_OK ==
+                      curl_easy_getinfo (job->easy_handle,
+                                         CURLINFO_RESPONSE_CODE,
+                                         &response_code));
+      }
       job->sh.jcc (job->sh.jcc_cls,
                    response_code,
                    NULL,
