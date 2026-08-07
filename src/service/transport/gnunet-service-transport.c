@@ -6151,17 +6151,27 @@ consider_sending_fc (void *cls)
   }
   if (NULL != vl->fc_retransmit_task)
     GNUNET_SCHEDULER_cancel (vl->fc_retransmit_task);
-  if (MAX_FC_RETRANSMIT_COUNT <= vl->fc_retransmit_count)
-  {
-    rtt = GNUNET_TIME_UNIT_MINUTES;
-    vl->fc_retransmit_count = 0;
-  }
   /* Never re-arm with (near) zero delay: @a rtt is zero whenever we have no
      RTT sample yet, which turned this into a tight send loop. */
   rtt = GNUNET_TIME_relative_max (rtt, MIN_FC_RETRANSMIT_DELAY);
+  {
+    /* Back off while the peer stays silent.  Retransmitting at the plain RTT
+       for #MAX_FC_RETRANSMIT_COUNT rounds is a flood on a link that is not
+       being answered -- and a peer that cannot answer keeps *every* one of
+       its links in exactly that state, which is enough traffic to make
+       transport fall behind its communicators. */
+    struct GNUNET_TIME_Relative cap = FC_KEEPALIVE_INTERVAL;
+
+    for (unsigned int i = 0;
+         (i < vl->fc_retransmit_count) && (rtt.rel_value_us < cap.rel_value_us);
+         i++)
+      rtt = GNUNET_TIME_relative_multiply (rtt, 2);
+    rtt = GNUNET_TIME_relative_min (rtt, cap);
+  }
   vl->fc_retransmit_task =
     GNUNET_SCHEDULER_add_delayed (rtt, &task_consider_sending_fc, vl);
-  vl->fc_retransmit_count++;
+  if (MAX_FC_RETRANSMIT_COUNT > vl->fc_retransmit_count)
+    vl->fc_retransmit_count++;
   GNUNET_free (fc);
 }
 
@@ -11777,6 +11787,9 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
   }
   vl->last_fc_seq = seq;
   vl->last_fc_timestamp = st;
+  /* The peer is answering, so the backoff in #consider_sending_fc() starts
+     over: @e fc_retransmit_count counts *unanswered* rounds. */
+  vl->fc_retransmit_count = 0;
   vl->outbound_fc_window_size = GNUNET_ntohll (fc->inbound_window_size);
   os = GNUNET_ntohll (fc->outbound_sent);
   vl->incoming_fc_window_size_loss =
