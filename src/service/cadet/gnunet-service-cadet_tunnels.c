@@ -900,7 +900,7 @@ t_ax_encrypt (struct CadetTunnelAxolotl *ax,
  * @param src Source of the ciphertext. Can overlap with @c dst, must contain @a size bytes.
  * @param size Size of the @a src and @a dst buffers
  */
-static void
+static enum GNUNET_GenericReturnValue
 t_ax_decrypt (struct CadetTunnelAxolotl *ax,
               void *dst,
               const void *src,
@@ -909,8 +909,17 @@ t_ax_decrypt (struct CadetTunnelAxolotl *ax,
   struct GNUNET_CRYPTO_AeadSecretKey MK;
   struct GNUNET_CRYPTO_AeadNonce iv;
   struct GNUNET_CRYPTO_AeadMac *mac;
-  size_t macoffset = size - sizeof (struct GNUNET_CRYPTO_AeadMac);
+  size_t macoffset;
 
+  /* A short (or absent) payload is what a remote peer sends, not something
+     we may compute @a macoffset from: the subtraction below underflows. */
+  if (size < sizeof(struct GNUNET_MessageHeader)
+      + sizeof(struct GNUNET_CRYPTO_AeadMac))
+  {
+    GNUNET_break_op (0);
+    return GNUNET_SYSERR;
+  }
+  macoffset = size - sizeof (struct GNUNET_CRYPTO_AeadMac);
   t_hmac_derive_key (&ax->CKr,
                      &MK,
                      "0",
@@ -922,20 +931,25 @@ t_ax_decrypt (struct CadetTunnelAxolotl *ax,
                              0,
                              &MK,
                              sizeof MK);
-  GNUNET_assert (size >= sizeof(struct GNUNET_MessageHeader));
   mac = (struct GNUNET_CRYPTO_AeadMac*) &((char*) src)[macoffset];
-  GNUNET_assert (GNUNET_OK == GNUNET_CRYPTO_aead_decrypt (size,
-                                                          src,
-                                                          0,
-                                                          NULL,
-                                                          &MK,
-                                                          &iv,
-                                                          mac,
-                                                          dst));
+  /* Failing to authenticate is what a corrupt or forged ciphertext looks
+     like, and the callers all handle it -- #try_old_ax_keys() returns -1 on
+     exactly this.  Aborting here let any peer take the service down. */
+  if (GNUNET_OK != GNUNET_CRYPTO_aead_decrypt (size,
+                                               src,
+                                               0,
+                                               NULL,
+                                               &MK,
+                                               &iv,
+                                               mac,
+                                               dst))
+    return GNUNET_SYSERR;
+  /* Only a message we actually accepted advances the receive chain. */
   t_hmac_derive_key (&ax->CKr,
                      &ax->CKr,
                      "1",
                      1);
+  return GNUNET_OK;
 }
 
 
@@ -1049,15 +1063,22 @@ try_old_ax_keys (struct CadetTunnelAxolotl *ax,
   size_t esize;
   size_t len;
   unsigned int N;
-  size_t macoffset = size - sizeof (struct GNUNET_CRYPTO_AeadMac);
+  const unsigned char *payload;
 
   LOG (GNUNET_ERROR_TYPE_DEBUG,
        "Trying skipped keys\n");
   esize = size - sizeof(struct GNUNET_CADET_TunnelEncryptedMessage);
-  /* Should've been checked in -cadet_connection.c handle_cadet_encrypted. */
-  GNUNET_assert (size > sizeof(struct GNUNET_CADET_TunnelEncryptedMessage));
-  len = size - sizeof(struct GNUNET_CADET_TunnelEncryptedMessage);
-  GNUNET_assert (len >= sizeof(struct GNUNET_MessageHeader));
+  len = esize;
+  /* @a size comes off the wire; #check_tunnel_encrypted() used to accept
+     anything, so this must not be an assertion. */
+  if ((size <= sizeof(struct GNUNET_CADET_TunnelEncryptedMessage)) ||
+      (len < sizeof(struct GNUNET_MessageHeader)
+       + sizeof(struct GNUNET_CRYPTO_AeadMac)))
+  {
+    GNUNET_break_op (0);
+    return -1;
+  }
+  payload = (const unsigned char *) &src[1];
 
   /* Find a correct Header Key */
   valid_HK = NULL;
@@ -1094,14 +1115,20 @@ try_old_ax_keys (struct CadetTunnelAxolotl *ax,
                              &key->MK,
                              sizeof key->MK);
 
-  if (0 != GNUNET_CRYPTO_aead_decrypt (
+  /* NOTE: the MAC sits at the end of the *payload*.  Indexing @a src, a
+     `struct GNUNET_CADET_TunnelEncryptedMessage *', scaled the offset by the
+     size of that struct and read far past the end of the message -- so this
+     never authenticated anything it was given and no skipped key ever
+     worked. */
+  if (GNUNET_OK != GNUNET_CRYPTO_aead_decrypt (
         len,
-        (unsigned char*) &src[1],
+        payload,
         0,
         NULL,
         &key->MK,
         &iv,
-        (struct GNUNET_CRYPTO_AeadMac*) &src[macoffset],
+        (const struct GNUNET_CRYPTO_AeadMac*)
+        &payload[len - sizeof (struct GNUNET_CRYPTO_AeadMac)],
         dst))
   {
     return -1;
@@ -1289,10 +1316,11 @@ t_ax_decrypt_and_validate (struct CadetTunnelAxolotl *ax,
                             size);
   }
 
-  t_ax_decrypt (ax,
-                dst,
-                &src[1],
-                esize);
+  if (GNUNET_OK != t_ax_decrypt (ax,
+                                 dst,
+                                 &src[1],
+                                 esize))
+    return -1;
   ax->Nr = Np + 1;
   return esize - sizeof (struct GNUNET_CRYPTO_AeadMac);
 }

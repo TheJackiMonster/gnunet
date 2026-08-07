@@ -1170,6 +1170,15 @@ static int
 check_tunnel_encrypted (void *cls,
                         const struct GNUNET_CADET_TunnelEncryptedMessage *msg)
 {
+  /* The payload must at least be able to hold a message header and its
+     authentication tag; the tunnel code subtracts both from the size. */
+  if (ntohs (msg->header.size) <
+      sizeof (*msg) + sizeof (struct GNUNET_MessageHeader)
+      + sizeof (struct GNUNET_CRYPTO_AeadMac))
+  {
+    GNUNET_break_op (0);
+    return GNUNET_NO;
+  }
   return GNUNET_YES;
 }
 
