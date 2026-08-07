@@ -819,6 +819,20 @@ shutdown_peerstore (void *cls)
 
 
 /**
+ * @brief Task run at shutdown to kill the PILS process
+ *
+ * @param cls Closure - Process of communicator
+ */
+static void
+shutdown_pils (void *cls)
+{
+  struct GNUNET_Process *proc = cls;
+
+  shutdown_process (proc);
+}
+
+
+/**
  * @brief Task run at shutdown to kill a communicator process
  *
  * @param cls Closure - Process of communicator
@@ -845,6 +859,7 @@ communicator_start (
   char *binary;
   char *loprefix;
   const char *section_name;
+  enum GNUNET_GenericReturnValue ok;
 
   LOG (GNUNET_ERROR_TYPE_DEBUG,
        "communicator_start\n");
@@ -863,15 +878,31 @@ communicator_start (
     GNUNET_OS_project_data_gnunet (),
     binary_name);
   tc_h->c_proc = GNUNET_process_create (GNUNET_OS_INHERIT_STD_OUT_AND_ERR);
-  if (GNUNET_OK !=
-      GNUNET_process_run_command_va (
-        tc_h->c_proc,
-        loprefix,
-        binary,
-        binary_name,
-        "-c",
-        tc_h->cfg_filename,
-        NULL))
+  if (0 != strlen (loprefix))
+  {
+    /* Run the communicator under the debugging wrapper from PREFIX */
+    char *cmd;
+
+    GNUNET_asprintf (&cmd,
+                     "%s %s -c %s",
+                     loprefix,
+                     binary,
+                     tc_h->cfg_filename);
+    ok = GNUNET_process_run_command (tc_h->c_proc,
+                                     cmd);
+    GNUNET_free (cmd);
+  }
+  else
+  {
+    ok = GNUNET_process_run_command_va (
+      tc_h->c_proc,
+      binary,
+      binary_name,
+      "-c",
+      tc_h->cfg_filename,
+      NULL);
+  }
+  if (GNUNET_OK != ok)
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Failed to start communicator!");
@@ -960,10 +991,38 @@ service_start (
 
 
 /**
+ * @brief Handler called by PILS once our peer identity is known or changed.
+ *
+ * @param cls Closure - communicator handle
+ * @param parser parsed HELLO representing the new peer identity
+ * @param hash hash of the addresses the peer identity is based on
+ */
+static void
+pid_change_cb (void *cls,
+               const struct GNUNET_HELLO_Parser *parser,
+               const struct GNUNET_HashCode *hash)
+{
+  struct GNUNET_TRANSPORT_TESTING_TransportCommunicatorHandle *tc_h = cls;
+
+  tc_h->peer_id = *GNUNET_HELLO_parser_get_id (parser);
+  tc_h->have_peer_id = GNUNET_YES;
+  LOG (GNUNET_ERROR_TYPE_INFO,
+       "PILS assigned peer identity %s to `%s'\n",
+       GNUNET_i2s (&tc_h->peer_id),
+       tc_h->cfg_filename);
+  if (NULL != tc_h->peer_id_cb)
+    tc_h->peer_id_cb (tc_h->cb_cls,
+                      tc_h,
+                      &tc_h->peer_id);
+}
+
+
+/**
  * @brief Start communicator part of transport service and communicator
  *
  * @param service_name Name of the service
  * @param cfg Configuration handle
+ * @param peer_id_cb Callback that is called once PILS assigned a peer identity
  * @param communicator_available_cb Callback that is called when a new
  * @param add_address_cb Callback that is called when a new
  * communicator becomes available
@@ -976,7 +1035,7 @@ GNUNET_TRANSPORT_TESTING_transport_communicator_service_start (
   const char *service_name,
   const char *binary_name,
   const char *cfg_filename,
-  const struct GNUNET_PeerIdentity *peer_id,
+  GNUNET_TRANSPORT_TESTING_PeerIdCallback peer_id_cb,
   GNUNET_TRANSPORT_TESTING_CommunicatorAvailableCallback
   communicator_available_cb,
   GNUNET_TRANSPORT_TESTING_AddAddressCallback add_address_cb,
@@ -1010,13 +1069,14 @@ GNUNET_TRANSPORT_TESTING_transport_communicator_service_start (
   tc_h->bc_enabled = GNUNET_CONFIGURATION_get_value_yesno (tc_h->cfg,
                                                            "communicator-test",
                                                            "BACKCHANNEL_ENABLED");
+  tc_h->peer_id_cb = peer_id_cb;
   tc_h->communicator_available_cb = communicator_available_cb;
   tc_h->add_address_cb = add_address_cb;
   tc_h->queue_create_reply_cb = queue_create_reply_cb;
   tc_h->add_queue_cb = add_queue_cb;
   tc_h->incoming_msg_cb = incoming_message_cb;
   tc_h->bc_cb = bc_cb;
-  tc_h->peer_id = *peer_id;
+  tc_h->have_peer_id = GNUNET_NO;
   tc_h->cb_cls = cb_cls;
 
   /* Start communicator part of service */
@@ -1030,6 +1090,19 @@ GNUNET_TRANSPORT_TESTING_transport_communicator_service_start (
                                  "gnunet-service-peerstore");
   tc_h->stat_proc = service_start (tc_h,
                                    "gnunet-service-statistics");
+  /* The peer identity is derived by PILS at runtime, so we have to run
+     PILS for this peer and wait for it to tell us who we are. */
+  tc_h->pils_proc = service_start (tc_h,
+                                   "gnunet-service-pils");
+  tc_h->pils = GNUNET_PILS_connect (tc_h->cfg,
+                                    &pid_change_cb,
+                                    tc_h);
+  if (NULL == tc_h->pils)
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "Failed to connect to PILS!\n");
+    GNUNET_break (0);
+  }
   /* Schedule start communicator */
   communicator_start (tc_h,
                       binary_name);
@@ -1044,10 +1117,16 @@ GNUNET_TRANSPORT_TESTING_transport_communicator_service_stop (
   struct GNUNET_TRANSPORT_TESTING_TransportCommunicatorQueue *queue;
   shutdown_communicator (tc_h->c_proc);
   shutdown_service (tc_h->sh);
+  if (NULL != tc_h->pils)
+  {
+    GNUNET_PILS_disconnect (tc_h->pils);
+    tc_h->pils = NULL;
+  }
   shutdown_nat (tc_h->nat_proc);
   shutdown_resolver (tc_h->resolver_proc);
   shutdown_peerstore (tc_h->ps_proc);
   shutdown_statistics (tc_h->stat_proc);
+  shutdown_pils (tc_h->pils_proc);
   GNUNET_CONFIGURATION_destroy (tc_h->cfg);
   while (NULL != (queue = tc_h->queue_head))
   {

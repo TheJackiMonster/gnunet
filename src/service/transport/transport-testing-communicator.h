@@ -26,6 +26,7 @@
  */
 #include "platform.h"
 #include "gnunet_util_lib.h"
+#include "gnunet_pils_service.h"
 #include "gnunet_transport_communication_service.h"
 #include "transport.h"
 
@@ -54,6 +55,27 @@ typedef struct GNUNET_TRANSPORT_TESTING_TransportCommunicatorHandle *
                                                 ,
                                                 struct GNUNET_PeerIdentity *pid)
 ;
+
+
+/**
+ * @brief Function signature for callbacks that are called once the peer
+ * identity of the peer this communicator belongs to is known.
+ *
+ * The peer identity is derived at runtime by PILS, so it is not known
+ * when the communicator is started.  It may also change later on, in
+ * which case this callback is invoked again.
+ *
+ * @param cls Closure
+ * @param tc_h Communicator handle
+ * @param peer_id the (new) peer identity of this peer
+ */
+typedef void
+(*GNUNET_TRANSPORT_TESTING_PeerIdCallback)(void *cls,
+                                           struct
+                                           GNUNET_TRANSPORT_TESTING_TransportCommunicatorHandle
+                                           *tc_h,
+                                           const struct GNUNET_PeerIdentity *
+                                           peer_id);
 
 
 /**
@@ -172,7 +194,27 @@ struct GNUNET_TRANSPORT_TESTING_TransportCommunicatorHandle
    */
   char *cfg_filename;
 
+  /**
+   * @brief Our peer identity, as reported by PILS.
+   *
+   * Only valid once @e have_peer_id is #GNUNET_YES.
+   */
   struct GNUNET_PeerIdentity peer_id;
+
+  /**
+   * @brief #GNUNET_YES once PILS told us our @e peer_id
+   */
+  int have_peer_id;
+
+  /**
+   * @brief Handle to the PILS service of this peer
+   */
+  struct GNUNET_PILS_Handle *pils;
+
+  /**
+   * @brief PILS service process
+   */
+  struct GNUNET_Process *pils_proc;
 
   /**
    * @brief Handle to the transport service
@@ -243,6 +285,11 @@ struct GNUNET_TRANSPORT_TESTING_TransportCommunicatorHandle
 
   /* Callbacks + Closures */
   /**
+   * @brief Callback called when PILS assigned us a peer identity
+   */
+  GNUNET_TRANSPORT_TESTING_PeerIdCallback peer_id_cb;
+
+  /**
    * @brief Callback called when a new communicator connects
    */
   GNUNET_TRANSPORT_TESTING_CommunicatorAvailableCallback
@@ -302,8 +349,12 @@ struct GNUNET_TRANSPORT_TESTING_TransportCommunicatorHandle
 /**
  * @brief Start communicator part of transport service and communicator
  *
+ * Also starts the PILS service of that peer.  The peer identity is not
+ * known when this function returns; it is reported via @a peer_id_cb.
+ *
  * @param service_name Name of the service
  * @param cfg Configuration handle
+ * @param peer_id_cb Callback handling the peer identity assigned by PILS
  * @param communicator_available Callback that is called when a new
  * communicator becomes available
  * @param add_address_cb Callback handling new addresses
@@ -319,7 +370,7 @@ GNUNET_TRANSPORT_TESTING_transport_communicator_service_start (
   const char *service_name,
   const char *binary_name,
   const char *cfg_filename,
-  const struct GNUNET_PeerIdentity *peer_id,
+  GNUNET_TRANSPORT_TESTING_PeerIdCallback peer_id_cb,
   GNUNET_TRANSPORT_TESTING_CommunicatorAvailableCallback
   communicator_available_cb,
   GNUNET_TRANSPORT_TESTING_AddAddressCallback add_address_cb,

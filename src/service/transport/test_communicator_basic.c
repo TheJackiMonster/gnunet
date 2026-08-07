@@ -45,6 +45,16 @@ static int queue_est = GNUNET_NO;
 
 static struct GNUNET_PeerIdentity peer_id[NUM_PEERS];
 
+/**
+ * #GNUNET_YES for a peer once PILS told us its peer identity.
+ */
+static int have_peer_id[NUM_PEERS];
+
+/**
+ * Address peer B announced, remembered until we know B's peer identity.
+ */
+static char *peer_b_address;
+
 static char *communicator_binary;
 
 static struct
@@ -175,21 +185,21 @@ communicator_available_cb (
 static void
 open_queue (void *cls)
 {
-  const char *address = cls;
-
-  if (NULL != tc_hs[PEER_A]->c_mq)
+  (void) cls;
+  if ((NULL != tc_hs[PEER_A]->c_mq) &&
+      (GNUNET_YES == have_peer_id[PEER_B]))
   {
     queue_est = GNUNET_YES;
     GNUNET_TRANSPORT_TESTING_transport_communicator_open_queue (tc_hs[PEER_A],
                                                                 &peer_id[PEER_B]
                                                                 ,
-                                                                address);
+                                                                peer_b_address);
   }
   else
   {
     GNUNET_SCHEDULER_add_delayed (GNUNET_TIME_UNIT_SECONDS,
                                   &open_queue,
-                                  (void *) address);
+                                  NULL);
   }
 }
 
@@ -212,9 +222,11 @@ add_address_cb (
        (int) nt);
   // addresses[1] = GNUNET_strdup (address);
   if ((0 == strcmp ((char*) cls, cfg_peers_name[PEER_B])) &&
-      (GNUNET_NO == queue_est))
+      (GNUNET_NO == queue_est) &&
+      (NULL == peer_b_address))
   {
-    open_queue ((void *) address);
+    peer_b_address = GNUNET_strdup (address);
+    open_queue (NULL);
   }
 }
 
@@ -323,6 +335,35 @@ get_peer_nr (void *cls, unsigned int get_the_other_one)
     return get_the_other_one ? PEER_B : PEER_A;
   else
     return get_the_other_one ? PEER_A : PEER_B;
+}
+
+
+/**
+ * @brief Callback called once PILS assigned a peer identity to one of our
+ * peers.
+ *
+ * The peer identity is only known at runtime, so the test cannot address a
+ * peer before this callback ran for it.
+ *
+ * @param cls Closure - name of the configuration file of that peer
+ * @param tc_h Communicator handle - unused
+ * @param pid the peer identity PILS assigned
+ */
+static void
+peer_id_cb (
+  void *cls,
+  struct GNUNET_TRANSPORT_TESTING_TransportCommunicatorHandle *tc_h,
+  const struct GNUNET_PeerIdentity *pid)
+{
+  unsigned int peer_nr = get_peer_nr (cls, GNUNET_NO);
+
+  (void) tc_h;
+  LOG (GNUNET_ERROR_TYPE_INFO,
+       "Identity of peer %u is %s\n",
+       peer_nr,
+       GNUNET_i2s_full (pid));
+  peer_id[peer_nr] = *pid;
+  have_peer_id[peer_nr] = GNUNET_YES;
 }
 
 
@@ -902,34 +943,38 @@ update_avg_latency (const char *payload, unsigned int peer_nr)
 }
 
 
+/**
+ * @brief Whether the test phase @a option is enabled.
+ *
+ * Phases are run unless the configuration explicitly disables them.
+ *
+ * @param option name of the option in #TEST_SECTION
+ * @return #GNUNET_YES if the phase is to be run
+ */
+static unsigned int
+phase_enabled (const char *option)
+{
+  if (GNUNET_NO ==
+      GNUNET_CONFIGURATION_have_value (cfg_peers[0],
+                                       TEST_SECTION,
+                                       option))
+    return GNUNET_YES;
+  return GNUNET_CONFIGURATION_get_value_yesno (cfg_peers[0],
+                                               TEST_SECTION,
+                                               option);
+}
+
+
 static void
 load_phase_config ()
 {
-
-  phase_short[0] =  GNUNET_CONFIGURATION_get_value_yesno (cfg_peers[0],
-                                                          TEST_SECTION,
-                                                          "PHASE_SHORT");
-  if (GNUNET_SYSERR == phase_short[0])
-    phase_short[0] = GNUNET_YES;
-
+  phase_short[0] = phase_enabled ("PHASE_SHORT");
   phase_short[1] = phase_short[0];
 
-  phase_long[0] =  GNUNET_CONFIGURATION_get_value_yesno (cfg_peers[0],
-                                                         TEST_SECTION,
-                                                         "PHASE_LONG");
-
-  if (GNUNET_SYSERR == phase_long[0])
-    phase_long[0] = GNUNET_YES;
-
+  phase_long[0] = phase_enabled ("PHASE_LONG");
   phase_long[1] = phase_long[0];
 
-  phase_size[0] =   GNUNET_CONFIGURATION_get_value_yesno (cfg_peers[0],
-                                                          TEST_SECTION,
-                                                          "PHASE_SIZE");
-
-  if (GNUNET_SYSERR == phase_size[0])
-    phase_size[0] = GNUNET_YES;
-
+  phase_size[0] = phase_enabled ("PHASE_SIZE");
   phase_size[1] = phase_size[0];
 }
 
@@ -1081,6 +1126,7 @@ do_shutdown (void *cls)
     GNUNET_STATISTICS_destroy (stats[i], GNUNET_YES);
     GNUNET_TRANSPORT_TESTING_transport_communicator_service_stop (tc_hs[i]);
   }
+  GNUNET_free (peer_b_address);
 }
 
 
@@ -1101,7 +1147,7 @@ run (void *cls)
       "transport",
       communicator_binary,
       cfg_peers_name[i],
-      &peer_id[i],
+      &peer_id_cb,
       &communicator_available_cb,
       &add_address_cb,
       &queue_create_reply_cb,
@@ -1140,7 +1186,6 @@ int
 main (int argc,
       char *const *argv)
 {
-  struct GNUNET_CRYPTO_EddsaPrivateKey *private_key;
   char *test_mode;
   char *cfg_peer;
 
@@ -1201,21 +1246,9 @@ main (int argc,
         return 1;
       }
     }
-    private_key =
-      GNUNET_CRYPTO_eddsa_key_create_from_configuration (cfg_peers[i]);
-    if (NULL == private_key)
-    {
-      LOG (GNUNET_ERROR_TYPE_ERROR,
-           "Unable to get peer ID\n");
-      return 1;
-    }
-    GNUNET_CRYPTO_eddsa_key_get_public (private_key,
-                                        &peer_id[i].public_key);
-    GNUNET_free (private_key);
-    LOG (GNUNET_ERROR_TYPE_INFO,
-         "Identity of peer %u is %s\n",
-         i,
-         GNUNET_i2s_full (&peer_id[i]));
+    /* The peer identity is derived by PILS at runtime and reported to us
+       via #peer_id_cb(); it cannot be read from the configuration. */
+    have_peer_id[i] = GNUNET_NO;
   }
   if (GNUNET_OK !=
       GNUNET_CONFIGURATION_get_value_number (cfg_peers[0],
