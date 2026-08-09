@@ -961,6 +961,13 @@ qconv_array (
           in  += sz;
           break;
         }
+      case array_of_int16:
+        {
+          GNUNET_assert (sizeof(int16_t) == sz);
+          *(int16_t *) out = htons (*(int16_t *) in);
+          in  += sz;
+          break;
+        }
       case array_of_uint16:
         {
           GNUNET_assert (sizeof(uint16_t) == sz);
@@ -1170,6 +1177,28 @@ GNUNET_PQ_query_param_array_bool (
                                     NULL,
                                     sizeof(bool),
                                     array_of_bool,
+                                    oid);
+}
+
+
+struct GNUNET_PQ_QueryParam
+GNUNET_PQ_query_param_array_int16 (
+  unsigned int num,
+  const int16_t *elements,
+  struct GNUNET_PQ_Context *db)
+{
+  Oid oid;
+
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_PQ_get_oid_by_name (db,
+                                            "int2",
+                                            &oid));
+  return query_param_array_generic (num,
+                                    true,
+                                    elements,
+                                    NULL,
+                                    sizeof(int16_t),
+                                    array_of_int16,
                                     oid);
 }
 

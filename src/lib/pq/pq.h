@@ -134,6 +134,7 @@ struct GNUNET_PQ_Context
 enum array_types
 {
   array_of_bool,
+  array_of_int16,
   array_of_uint16,
   array_of_uint32,
   array_of_uint64,

@@ -229,6 +229,20 @@ GNUNET_PQ_query_param_array_bool (
   struct GNUNET_PQ_Context *db);
 
 /**
+ * Generate query parameter for an array of int16_t in host byte order.
+ *
+ * @param num Number of elements in @a elements
+ * @param elements Continuous array of @a num int16 elements
+ * @param db Database context, needed for database-depending encoding of @a elements
+ * @return query parameter to use
+ */
+struct GNUNET_PQ_QueryParam
+GNUNET_PQ_query_param_array_int16 (
+  unsigned int num,
+  const int16_t *elements,
+  struct GNUNET_PQ_Context *db);
+
+/**
  * Generate query parameter for an array of uint16_t in host byte order.
  * Note that the (unsigned) elements are not checked to wrap over INT2_MAX
  *
@@ -1031,6 +1045,22 @@ GNUNET_PQ_result_spec_array_bool (
   const char *name,
   size_t *num,
   bool **bools);
+
+/**
+ * array of int16_t expected.
+ *
+ * @param db Database context, needed for OID lookup for the correct type
+ * @param name name of the field in the table
+ * @param[out] num where to store the number of elements in the array @a i16s.
+ * @param[out] dst pointer to where to store the an array of @a num int16_t's. Allocated by the function, MUST be freed with GNUNET_free.
+ * @return array entry for the result specification to use
+ */
+struct GNUNET_PQ_ResultSpec
+GNUNET_PQ_result_spec_array_int16 (
+  struct GNUNET_PQ_Context *db,
+  const char *name,
+  size_t *num,
+  int16_t **dst);
 
 /**
  * array of uint16_t expected.

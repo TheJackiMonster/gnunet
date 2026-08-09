@@ -73,6 +73,7 @@ postgres_prepare (struct GNUNET_PQ_Context *db_)
                             ",unn"
                             ",arr_bool"
                             ",arr_int2"
+                            ",arr_int2s"
                             ",arr_int4"
                             ",arr_int8"
                             ",arr_bytea"
@@ -84,7 +85,7 @@ postgres_prepare (struct GNUNET_PQ_Context *db_)
                             "($1, $2, $3, $4, $5, $6,"
                             "$7, $8, $9, $10,"
                             "$11, $12, $13, $14, $15, $16,"
-                            "$17, $18, $19);"),
+                            "$17, $18, $19, $20);"),
     GNUNET_PQ_make_prepare ("test_select",
                             "SELECT"
                             " pub"
@@ -99,6 +100,7 @@ postgres_prepare (struct GNUNET_PQ_Context *db_)
                             ",unn"
                             ",arr_bool"
                             ",arr_int2"
+                            ",arr_int2s"
                             ",arr_int4"
                             ",arr_int8"
                             ",arr_bytea"
@@ -197,6 +199,7 @@ run_queries (struct GNUNET_PQ_Context *db_)
   struct GNUNET_HashCode ahc[3] = {};
   bool ab[5] = {true, false, false, true, false};
   uint16_t ai2[3] = {42, 0x0001, 0xFFFF};
+  int16_t ai2s[3] = {42, -1, -32768};
   uint32_t ai4[3] = {42, 0x00010000, 0xFFFFFFFF};
   uint64_t ai8[3] = {42, 0x0001000000000000, 0xFFFFFFFFFFFFFFFF};
   const char *as[] = {"foo", "bar", "buzz"};
@@ -236,6 +239,7 @@ run_queries (struct GNUNET_PQ_Context *db_)
       GNUNET_PQ_query_param_null (),
       GNUNET_PQ_query_param_array_bool (5, ab, db_),
       GNUNET_PQ_query_param_array_uint16 (3, ai2, db_),
+      GNUNET_PQ_query_param_array_int16 (3, ai2s, db_),
       GNUNET_PQ_query_param_array_uint32 (3, ai4, db_),
       GNUNET_PQ_query_param_array_uint64 (3, ai8, db_),
       GNUNET_PQ_query_param_array_bytes_same_size (3,
@@ -256,6 +260,8 @@ run_queries (struct GNUNET_PQ_Context *db_)
     bool *arr_bools;
     size_t num_u16;
     uint16_t *arr_u16;
+    size_t num_i16;
+    int16_t *arr_i16;
     size_t num_u32;
     uint32_t *arr_u32;
     size_t num_u64;
@@ -294,6 +300,10 @@ run_queries (struct GNUNET_PQ_Context *db_)
                                           "arr_int2",
                                           &num_u16,
                                           &arr_u16),
+      GNUNET_PQ_result_spec_array_int16 (db_,
+                                         "arr_int2s",
+                                         &num_i16,
+                                         &arr_i16),
       GNUNET_PQ_result_spec_array_uint32 (db_,
                                           "arr_int4",
                                           &num_u32,
@@ -393,6 +403,10 @@ run_queries (struct GNUNET_PQ_Context *db_)
     GNUNET_break (num_u16 == 3);
     for (size_t i = 0; i < num_u16; i++)
       GNUNET_break (arr_u16[i] == ai2[i]);
+
+    GNUNET_break (num_i16 == 3);
+    for (size_t i = 0; i < num_i16; i++)
+      GNUNET_break (arr_i16[i] == ai2s[i]);
 
     GNUNET_break (num_u32 == 3);
     for (size_t i = 0; i < num_u32; i++)
@@ -1660,6 +1674,7 @@ main (int argc,
       ",unn INT8"
       ",arr_bool BOOL[]"
       ",arr_int2 INT2[]"
+      ",arr_int2s INT2[]"
       ",arr_int4 INT4[]"
       ",arr_int8 INT8[]"
       ",arr_bytea BYTEA[]"

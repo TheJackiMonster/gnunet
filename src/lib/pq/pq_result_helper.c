@@ -1389,6 +1389,9 @@ extract_array_generic (
     case array_of_bool:
       HANDLE_ARRAY (bool, /* no conv */, DEREF);
       break;
+    case array_of_int16:
+      HANDLE_ARRAY (int16_t, ntohs, DEREF);
+      break;
     case array_of_uint16:
       HANDLE_ARRAY (uint16_t, ntohs, DEREF);
       break;
@@ -1577,6 +1580,36 @@ GNUNET_PQ_result_spec_array_bool (
   GNUNET_assert (GNUNET_OK ==
                  GNUNET_PQ_get_oid_by_name (db,
                                             "bool",
+                                            &info->oid));
+
+  {
+    struct GNUNET_PQ_ResultSpec res = {
+      .conv = extract_array_generic,
+      .cleaner = array_cleanup,
+      .dst = (void *) dst,
+      .fname = name,
+      .cls = info
+    };
+    return res;
+  }
+}
+
+
+struct GNUNET_PQ_ResultSpec
+GNUNET_PQ_result_spec_array_int16 (
+  struct GNUNET_PQ_Context *db,
+  const char *name,
+  size_t *num,
+  int16_t **dst)
+{
+  struct array_result_cls *info =
+    GNUNET_new (struct array_result_cls);
+
+  info->num = num;
+  info->typ = array_of_int16;
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_PQ_get_oid_by_name (db,
+                                            "int2",
                                             &info->oid));
 
   {
