@@ -6285,11 +6285,13 @@ check_vl_transmission (struct VirtualLink *vl)
           continue;   /* skip this one: path not validated */
         else
         {
+          /* The next hop is a neighbour we have queues to; it need not have
+             a virtual link of its own, and then there is no window of it to
+             respect either. */
           vl_next_hop = lookup_virtual_link (&nh_iter->pid);
-          if (NULL == vl_next_hop)
-            continue;   /* no link to that next hop (anymore) */
-          if (pm->bytes_msg + vl_next_hop->outbound_fc_window_size_used >
-              vl_next_hop->outbound_fc_window_size)
+          if ((NULL != vl_next_hop) &&
+              (pm->bytes_msg + vl_next_hop->outbound_fc_window_size_used >
+               vl_next_hop->outbound_fc_window_size))
           {
             GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                         "Stalled message %" PRIu64
@@ -12792,7 +12794,7 @@ transmit_on_queue (void *cls)
   struct PendingMessage *pm;
 
   queue->transmit_task = NULL;
-  if (NULL == n->vl)
+  if ((NULL == n->vl) && (NULL == n->dv_head))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "Virtual link `%s' is down, cannot have PM for queue `%s'\n",
@@ -12802,7 +12804,10 @@ transmit_on_queue (void *cls)
     return;
   }
   memset (&sc, 0, sizeof(sc));
-  select_best_pending_from_link (&sc, queue, n->vl, NULL, 0);
+  /* @e n need not have a link of its own: it may serve only as the first
+     hop of DV paths, and the traffic queued for those still has to go out. */
+  if (NULL != n->vl)
+    select_best_pending_from_link (&sc, queue, n->vl, NULL, 0);
   if (NULL == sc.best)
   {
     /* Also look at DVH that have the n as first hop! */
@@ -12944,8 +12949,11 @@ transmit_on_queue (void *cls)
        message that was itself DV-routed */
     GNUNET_assert (PMT_DV_BOX != sc.best->pmt);
     /* We use the size of the unboxed message here, to avoid counting
-       the DV-Box header which is eaten up on the way by intermediaries */
-    queue->neighbour->vl->outbound_fc_window_size_used += sc.best->bytes_msg;
+       the DV-Box header which is eaten up on the way by intermediaries.
+       The next hop need not have a link of its own, in which case there is
+       no window of it to charge. */
+    if (NULL != queue->neighbour->vl)
+      queue->neighbour->vl->outbound_fc_window_size_used += sc.best->bytes_msg;
   }
   else
   {
