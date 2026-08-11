@@ -5869,15 +5869,17 @@ route_control_message_without_fc (struct VirtualLink *vl,
   GNUNET_assert (NULL != vl);
   n = vl->n;
   dv = (0 != (options & RMO_DV_ALLOWED)) ? vl->dv : NULL;
-  if (0 == (options & RMO_UNCONFIRMED_ALLOWED))
-  {
-    /* if confirmed is required, and we do not have anything
-       confirmed, drop respective options */
-    if (NULL == n)
-      n = lookup_neighbour (target);
-    if ((NULL == dv) && (0 != (options & RMO_DV_ALLOWED)))
-      dv = GNUNET_CONTAINER_multipeermap_get (dv_routes, target);
-  }
+  /* An unconfirmed link has neither @e n nor @e dv of its own, so resolve
+     the route from #neighbours / #dv_routes.  This used to be done only
+     while #RMO_UNCONFIRMED_ALLOWED was *not* set -- exactly backwards: with
+     the flag set (the caller that needs it most) we would find no route at
+     all and drop the message.  Whether an unvalidated queue or an
+     unvalidated path may then be used is still decided by @a options, in
+     #route_via_neighbour() and #pick_random_dv_hops(). */
+  if (NULL == n)
+    n = lookup_neighbour (target);
+  if ((NULL == dv) && (0 != (options & RMO_DV_ALLOWED)))
+    dv = GNUNET_CONTAINER_multipeermap_get (dv_routes, target);
   if ((NULL == n) && (NULL == dv))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_INFO,
@@ -6134,7 +6136,19 @@ consider_sending_fc (void *cls)
   fc->outbound_sent = GNUNET_htonll (vl->outbound_fc_window_size_used);
   fc->outbound_window_size = GNUNET_htonll (vl->outbound_fc_window_size);
   fc->sender_time = GNUNET_TIME_absolute_hton (monotime);
-  rtt = route_control_message_without_fc (vl, &fc->header, RMO_DV_ALLOWED);
+  /* On an unconfirmed link the only queues and paths we have are, by
+     definition, unvalidated ones -- that is what "unconfirmed" means.
+     Requiring a validated route here is what deadlocks the pair: the peer
+     has a confirmed link to us and flow-controls us, we cannot answer, so
+     its @e outbound_fc_window_size stays at zero and it cannot send us a
+     single byte -- not its CORE handshake, not DHT traffic -- while its
+     `gnunet-transport' shows an established link with messages pending
+     forever.  It reached us over that queue, so answering on it is sound. */
+  rtt = route_control_message_without_fc (vl,
+                                          &fc->header,
+                                          (GNUNET_YES == vl->confirmed)
+                                          ? RMO_DV_ALLOWED
+                                          : RMO_ANYTHING_GOES);
   if (GNUNET_TIME_UNIT_FOREVER_REL.rel_value_us == rtt.rel_value_us)
   {
     rtt = GNUNET_TIME_UNIT_SECONDS;
@@ -10275,6 +10289,7 @@ update_next_challenge_time (struct ValidationState *vs,
                             struct GNUNET_TIME_Absolute new_time)
 {
   struct GNUNET_TIME_Relative delta;
+  struct ValidationState *next;
 
   /* NOTE: "be lazy" must not apply while #validation_task is unset.  Our
      only caller that can leave it unset is #validation_start_cb(), which
@@ -10297,12 +10312,27 @@ update_next_challenge_time (struct ValidationState *vs,
     return;
   if (NULL != validation_task)
     GNUNET_SCHEDULER_cancel (validation_task);
+  /* Arm for the earliest entry in the heap, which need NOT be @a vs:
+     #validation_start_cb() calls us with @e validation_task unset and with
+     @a vs already pushed out to its new @e challenge_backoff, which doubles
+     up to #MAX_VALIDATION_CHALLENGE_FREQ (one day) while an address stays
+     unanswered.  Arming for @a vs there parks the single global validation
+     task for that long, no matter how many other addresses are due right
+     now -- and every address of a peer we cannot reach (NAT) is such an
+     address.  Everything that needs a validation then stops with it:
+     bringing a lost link back up, and confirming the link to a peer that
+     contacted us. */
+  next = GNUNET_CONTAINER_heap_peek (validation_heap);
+  if (NULL == next)
+    return;
   /* randomize a bit */
   delta.rel_value_us =
     GNUNET_CRYPTO_random_u64 (MIN_DELAY_ADDRESS_VALIDATION.rel_value_us);
-  new_time = GNUNET_TIME_absolute_add (new_time, delta);
   validation_task =
-    GNUNET_SCHEDULER_add_at (new_time, &validation_start_cb, NULL);
+    GNUNET_SCHEDULER_add_at (GNUNET_TIME_absolute_add (next->next_challenge,
+                                                       delta),
+                             &validation_start_cb,
+                             NULL);
 }
 
 
