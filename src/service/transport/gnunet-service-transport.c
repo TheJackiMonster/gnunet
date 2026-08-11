@@ -8465,6 +8465,12 @@ activate_core_visible_dv_path (struct DistanceVectorHop *hop)
     vl->core_recv_window = RECV_WINDOW_SIZE;
     vl->available_fc_window_size = DEFAULT_WINDOW_SIZE;
     vl->incoming_fc_window_size = DEFAULT_WINDOW_SIZE;
+    /* What the peer will grant us in its very first FLOW_CONTROL anyway
+       (@e incoming_fc_window_size plus what we have sent, i.e. nothing).
+       Starting at zero instead means a link that is up, validated and
+       working carries nothing at all until an FC round trip completes --
+       and if the peer cannot answer, not ever. */
+    vl->outbound_fc_window_size = DEFAULT_WINDOW_SIZE;
     GNUNET_break (GNUNET_YES ==
                   GNUNET_CONTAINER_multipeermap_put (
                     links,
@@ -11190,6 +11196,12 @@ handle_validation_response (
     vl->core_recv_window = RECV_WINDOW_SIZE;
     vl->available_fc_window_size = DEFAULT_WINDOW_SIZE;
     vl->incoming_fc_window_size = DEFAULT_WINDOW_SIZE;
+    /* What the peer will grant us in its very first FLOW_CONTROL anyway
+       (@e incoming_fc_window_size plus what we have sent, i.e. nothing).
+       Starting at zero instead means a link that is up, validated and
+       working carries nothing at all until an FC round trip completes --
+       and if the peer cannot answer, not ever. */
+    vl->outbound_fc_window_size = DEFAULT_WINDOW_SIZE;
     GNUNET_break (GNUNET_YES ==
                   GNUNET_CONTAINER_multipeermap_put (
                     links,
@@ -11689,6 +11701,12 @@ handle_flow_control (void *cls, const struct TransportFlowControlMessage *fc)
     vl->core_recv_window = RECV_WINDOW_SIZE;
     vl->available_fc_window_size = DEFAULT_WINDOW_SIZE;
     vl->incoming_fc_window_size = DEFAULT_WINDOW_SIZE;
+    /* What the peer will grant us in its very first FLOW_CONTROL anyway
+       (@e incoming_fc_window_size plus what we have sent, i.e. nothing).
+       Starting at zero instead means a link that is up, validated and
+       working carries nothing at all until an FC round trip completes --
+       and if the peer cannot answer, not ever. */
+    vl->outbound_fc_window_size = DEFAULT_WINDOW_SIZE;
     GNUNET_break (GNUNET_YES ==
                   GNUNET_CONTAINER_multipeermap_put (
                     links,
