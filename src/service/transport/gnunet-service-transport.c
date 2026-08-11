@@ -10608,6 +10608,12 @@ handle_hello_for_incoming (void *cls,
     GNUNET_PEERSTORE_monitor_next (ir->nc, 1);
     return;
   }
+  if (0 != GNUNET_memcmp (&record->peer, &ir->pid))
+  {
+    /* Not the peer this request is about. */
+    GNUNET_PEERSTORE_monitor_next (ir->nc, 1);
+    return;
+  }
   parser = GNUNET_HELLO_parser_from_msg (hello, &record->peer);
   if (NULL != parser)
   {
@@ -10675,10 +10681,14 @@ try_to_bring_link_up (const struct GNUNET_PeerIdentity *pid)
   ir = GNUNET_new (struct IncomingRequest);
   ir->pid = *pid;
   GNUNET_CONTAINER_DLL_insert (ir_head, ir_tail, ir);
+  /* Monitor only @a pid: with NULL every request sees every HELLO in
+     PEERSTORE, so each of the up to #MAX_INCOMING_REQUEST requests started
+     a connection attempt and an address validation for peers it was not
+     created for. */
   ir->nc = GNUNET_PEERSTORE_monitor_start (GST_cfg,
                                            GNUNET_YES,
                                            "peerstore",
-                                           NULL,
+                                           &ir->pid,
                                            GNUNET_PEERSTORE_HELLO_KEY,
                                            &hello_for_incoming_error_cb,
                                            NULL,
