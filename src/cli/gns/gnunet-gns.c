@@ -106,6 +106,34 @@ static struct GNUNET_GNS_LookupWithTldRequest *lr;
  */
 static int global_ret;
 
+/**
+ * Spinner
+ */
+static const char spinner[] = {'|', '/', '-', '\\'};
+
+/**
+ * Spinner task
+ */
+static struct GNUNET_SCHEDULER_Task *t_spinner;
+
+/**
+ * Resolution start
+ */
+struct GNUNET_TIME_Absolute res_start;
+
+static void
+spin (void *cls)
+{
+  static int i = 0;
+  printf ("%c\rResolving... ", spinner[i++ % sizeof spinner]);
+  fflush (stdout);
+  t_spinner = GNUNET_SCHEDULER_add_delayed (GNUNET_TIME_relative_multiply (
+                                              GNUNET_TIME_UNIT_MILLISECONDS, 100
+                                              ),
+                                            &spin,
+                                            NULL);
+}
+
 
 /**
  * Task run on shutdown.  Cleans up everything.
@@ -116,6 +144,15 @@ static void
 do_shutdown (void *cls)
 {
   (void) cls;
+  if (NULL != t_spinner)
+  {
+    printf ("\nResolution cancelled after %s\n",
+            GNUNET_STRINGS_relative_time_to_string (
+              GNUNET_TIME_absolute_get_duration (res_start),
+              GNUNET_YES));
+    GNUNET_SCHEDULER_cancel (t_spinner);
+    t_spinner = NULL;
+  }
   if (NULL != to_task)
   {
     GNUNET_SCHEDULER_cancel (to_task);
@@ -172,6 +209,8 @@ process_lookup_result (void *cls,
   char *string_val;
 
   lr = NULL;
+  GNUNET_SCHEDULER_cancel (t_spinner);
+  t_spinner = NULL;
   if (GNUNET_NO == was_gns)
   {
     global_ret = 4; /* not for GNS */
@@ -185,7 +224,7 @@ process_lookup_result (void *cls,
       GNUNET_TIME_UNIT_ZERO_ABS));
   if (! raw)
   {
-    printf ("<<< %u record(s) found:\n\n", rd_count);
+    printf ("\r<<< %u record(s) found:\n\n", rd_count);
   }
   for (uint32_t i = 0; i < rd_count; i++)
   {
@@ -218,8 +257,12 @@ process_lookup_result (void *cls,
   }
   if (! raw)
   {
+    printf ("\nResolution finished after %s\n",
+            GNUNET_STRINGS_relative_time_to_string (
+              GNUNET_TIME_absolute_get_duration (res_start),
+              GNUNET_YES));
     if (0 != rd_count)
-      printf ("\nRecord set expires in %s.\n",
+      printf ("Record set expires in %s.\n",
               GNUNET_STRINGS_relative_time_to_string (
                 block_exp, GNUNET_YES));
   }
@@ -330,6 +373,8 @@ run (void *cls,
     printf (">>> Looking for `%s' records under `%s'\n",
             effective_lookup_type, lookup_name);
   }
+  t_spinner = GNUNET_SCHEDULER_add_now (&spin, NULL);
+  res_start = GNUNET_TIME_absolute_get ();
   lr = GNUNET_GNS_lookup_with_tld (gns,
                                    lookup_name,
                                    rtype,
@@ -339,6 +384,7 @@ run (void *cls,
   if (NULL == lr)
   {
     global_ret = 2;
+    GNUNET_SCHEDULER_cancel (t_spinner);
     GNUNET_SCHEDULER_shutdown ();
     return;
   }
