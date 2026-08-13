@@ -54,6 +54,24 @@
 #define UNROUTED_RETRY_INTERVAL GNUNET_TIME_relative_multiply ( \
           GNUNET_TIME_UNIT_SECONDS, 5)
 
+/**
+ * Upper bound on the retry interval during #FAST_RETRY_WINDOW.  With the
+ * plain 15 minute ceiling of #GNUNET_TIME_STD_BACKOFF the attempts fall
+ * on 0s, 2s, 6s, 14s, 30s, ..., so a single unanswered attempt already
+ * costs an interactive lookup (GNS) tens of seconds.
+ */
+#define MAXIMUM_GET_RETRY_INTERVAL GNUNET_TIME_relative_multiply ( \
+          GNUNET_TIME_UNIT_SECONDS, 5)
+
+/**
+ * For how long after a GET was received from the client do we bound the
+ * retry interval by #MAXIMUM_GET_RETRY_INTERVAL?  Beyond this the client
+ * is no longer waiting interactively (GNS gives up much earlier), and
+ * long-running searches (fs, cadet) should be allowed to back off.
+ */
+#define FAST_RETRY_WINDOW GNUNET_TIME_relative_multiply ( \
+          GNUNET_TIME_UNIT_MINUTES, 1)
+
 
 /**
  * Struct containing information about a client,
@@ -113,6 +131,11 @@ struct ClientQueryRecord
    * What's the next time we should re-try this request?
    */
   struct GNUNET_TIME_Absolute retry_time;
+
+  /**
+   * When did the client give us this request?
+   */
+  struct GNUNET_TIME_Absolute start_time;
 
   /**
    * The unique identifier of this request
@@ -423,6 +446,17 @@ transmit_request (struct ClientQueryRecord *cqr)
   /* Exponential back-off for retries.
    * max. is #GNUNET_TIME_STD_EXPONENTIAL_BACKOFF_THRESHOLD (15 min) */
   cqr->retry_frequency = GNUNET_TIME_STD_BACKOFF (cqr->retry_frequency);
+  if (GNUNET_TIME_relative_cmp (
+        GNUNET_TIME_absolute_get_duration (cqr->start_time),
+        <,
+        FAST_RETRY_WINDOW))
+  {
+    /* Somebody is still waiting for an answer; do not let the back-off
+       turn one lost attempt into tens of seconds of latency. */
+    cqr->retry_frequency
+      = GNUNET_TIME_relative_min (MAXIMUM_GET_RETRY_INTERVAL,
+                                  cqr->retry_frequency);
+  }
   if (GNUNET_OK != routed)
   {
     /* We had no peer to route this to, so nothing was sent and nothing
@@ -751,6 +785,7 @@ handle_dht_local_get (void *cls,
                                              0);
   cqr->retry_frequency = GNUNET_TIME_UNIT_SECONDS;
   cqr->retry_time = GNUNET_TIME_absolute_get ();
+  cqr->start_time = cqr->retry_time;
   cqr->unique_id = get->unique_id;
   cqr->xquery_size = xquery_size;
   cqr->replication = ntohl (get->desired_replication_level);
