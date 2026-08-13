@@ -782,6 +782,12 @@ action_loop (void *cls)
         {
           GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                       "GNUnet not running, cannot stop the peer\n");
+          if (restart)
+          {
+            /* nothing to stop, so just start the peer */
+            restart = 0;
+            start = 1;
+          }
         }
         else
         {
