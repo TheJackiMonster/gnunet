@@ -430,8 +430,10 @@ send_done_cb (void *cls)
  *
  * @param pi where to send the message
  * @param msg message to send
+ * @return true if the message was handed to an underlay, false if it
+ *         was dropped because no target of @a pi could take it
  */
-static void
+static bool
 do_send (struct PeerInfo *pi,
          const struct GNUNET_MessageHeader *msg)
 {
@@ -449,7 +451,7 @@ do_send (struct PeerInfo *pi,
                               "# messages dropped (underlays busy)",
                               1,
                               GNUNET_NO);
-    return;
+    return false;
   }
   t->load++;
   /* rotate busy targets to the end */
@@ -468,6 +470,7 @@ do_send (struct PeerInfo *pi,
               ntohs (msg->size),
               &send_done_cb,
               t);
+  return true;
 }
 
 
@@ -1267,6 +1270,11 @@ struct GDS_RoutingPutCallbackData
   struct GNUNET_HashCode key;
   unsigned int index;
   unsigned int *queued;
+  /**
+   * Did any target actually take the message?  Shared between the
+   * per-target copies of this struct, like @e queued.
+   */
+  bool *sent;
   GDS_PutOperationCallback cb;
   void *cb_cls;
 };
@@ -1286,10 +1294,14 @@ cb_routing_put_message (void *cls,
     if (*(gds_routing->queued) >= gds_routing->target_count)
     {
       if (gds_routing->cb)
-        gds_routing->cb (gds_routing->cb_cls, GNUNET_SYSERR);
+        gds_routing->cb (gds_routing->cb_cls,
+                         *(gds_routing->sent)
+                         ? GNUNET_OK
+                         : GNUNET_SYSERR);
 
       GNUNET_free (gds_routing->targets);
       GNUNET_free (gds_routing->queued);
+      GNUNET_free (gds_routing->sent);
     }
 
     return true;
@@ -1302,14 +1314,21 @@ cb_routing_put_message (void *cls,
               GNUNET_h2s (&(gds_routing->key)),
               (unsigned int) gds_routing->hop_count,
               GNUNET_i2s (&target->id));
-  do_send (target,
-           &ppm->header);
+  if (do_send (target,
+               &ppm->header))
+    *(gds_routing->sent) = true;
   *(gds_routing->queued) = *(gds_routing->queued) + 1;
 
   if (*(gds_routing->queued) >= gds_routing->target_count)
   {
+    /* Report success only if some underlay actually took the message:
+       otherwise nothing stores this block and the caller has to keep
+       it and try again. */
     if (gds_routing->cb)
-      gds_routing->cb (gds_routing->cb_cls, GNUNET_OK);
+      gds_routing->cb (gds_routing->cb_cls,
+                       *(gds_routing->sent)
+                       ? GNUNET_OK
+                       : GNUNET_NO);
 
     GNUNET_free (gds_routing->targets);
     GNUNET_STATISTICS_update (GDS_stats,
@@ -1317,6 +1336,7 @@ cb_routing_put_message (void *cls,
                               gds_routing->target_count,
                               GNUNET_NO);
     GNUNET_free (gds_routing->queued);
+    GNUNET_free (gds_routing->sent);
   }
 
   return true;
@@ -1409,6 +1429,8 @@ GDS_NEIGHBOURS_handle_put (const struct GNUNET_DATACACHE_Block *bd,
 
   gds_routing.queued = GNUNET_new (unsigned int);
   *(gds_routing.queued) = 0;
+  gds_routing.sent = GNUNET_new (bool);
+  *(gds_routing.sent) = false;
 
   gds_routing.cb = cb;
   gds_routing.cb_cls = cb_cls;
@@ -1461,6 +1483,7 @@ GDS_NEIGHBOURS_handle_get (enum GNUNET_BLOCK_Type type,
   size_t msize;
   size_t result_filter_size;
   void *result_filter;
+  bool sent = false;
 
   my_identity = GNUNET_PILS_get_identity (GDS_pils);
   my_identity_hash = GNUNET_PILS_get_identity_hash (GDS_pils);
@@ -1545,8 +1568,9 @@ GDS_NEIGHBOURS_handle_get (enum GNUNET_BLOCK_Type type,
     GNUNET_memcpy (&rf[result_filter_size],
                    xquery,
                    xquery_size);
-    do_send (target,
-             &pgm->header);
+    if (do_send (target,
+                 &pgm->header))
+      sent = true;
   }
   GNUNET_STATISTICS_update (GDS_stats,
                             "# GET messages queued for transmission",
@@ -1554,7 +1578,10 @@ GDS_NEIGHBOURS_handle_get (enum GNUNET_BLOCK_Type type,
                             GNUNET_NO);
   GNUNET_free (targets);
   GNUNET_free (result_filter);
-  return (0 < target_count) ? GNUNET_OK : GNUNET_NO;
+  /* Having picked a target is not the same as having sent to one: if
+     every underlay dropped the message, the request was not routed and
+     must go on the fast retry, not on the regular back-off. */
+  return sent ? GNUNET_OK : GNUNET_NO;
 }
 
 
