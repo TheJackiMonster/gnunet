@@ -72,6 +72,24 @@
 #define FAST_RETRY_WINDOW GNUNET_TIME_relative_multiply ( \
           GNUNET_TIME_UNIT_MINUTES, 1)
 
+/**
+ * How long do we keep re-trying a local PUT that we were unable to route
+ * anywhere?  Long enough to cover the usual "peer just started, transport
+ * and CORE have not brought up a link yet" case.
+ */
+#define UNROUTED_PUT_TIMEOUT GNUNET_TIME_relative_multiply ( \
+          GNUNET_TIME_UNIT_MINUTES, 5)
+
+/**
+ * Upper bound on the retry interval for such a PUT.
+ */
+#define UNROUTED_PUT_RETRY_INTERVAL GNUNET_TIME_relative_multiply ( \
+          GNUNET_TIME_UNIT_SECONDS, 5)
+
+/**
+ * How many unroutable local PUTs do we hold on to at most?
+ */
+#define MAX_PENDING_PUTS 1024
 
 /**
  * Struct containing information about a client,
@@ -295,6 +313,69 @@ static struct GNUNET_CONTAINER_Heap *retry_heap;
  * Task that re-transmits requests (using retry_heap).
  */
 static struct GNUNET_SCHEDULER_Task *retry_task;
+
+/**
+ * A local PUT that we could not route anywhere, kept so that we can try
+ * again once we have a peer to route it to.  The block data follows the
+ * struct, @e bd.data points at it.
+ */
+struct PendingPut
+{
+  /**
+   * Kept in a DLL.
+   */
+  struct PendingPut *next;
+
+  /**
+   * Kept in a DLL.
+   */
+  struct PendingPut *prev;
+
+  /**
+   * The block to store.
+   */
+  struct GNUNET_DATACACHE_Block bd;
+
+  /**
+   * When do we give up on this block?
+   */
+  struct GNUNET_TIME_Absolute give_up_time;
+
+  /**
+   * When should we try again?
+   */
+  struct GNUNET_TIME_Absolute retry_time;
+
+  /**
+   * Current delay between attempts.
+   */
+  struct GNUNET_TIME_Relative retry_frequency;
+
+  /**
+   * Replication level the client asked for.
+   */
+  uint32_t replication_level;
+};
+
+/**
+ * Head of the list of PUTs waiting for a usable routing table.
+ */
+static struct PendingPut *pp_head;
+
+/**
+ * Tail of the list of PUTs waiting for a usable routing table.
+ */
+static struct PendingPut *pp_tail;
+
+/**
+ * Number of entries in the @e pp_head DLL.
+ */
+static unsigned int pp_count;
+
+/**
+ * Task that re-tries the PUTs in the @e pp_head DLL.
+ */
+static struct GNUNET_SCHEDULER_Task *put_retry_task;
 
 
 /**
@@ -583,17 +664,159 @@ check_dht_local_put (void *cls,
 }
 
 
+/**
+ * Hand @a pp to the routing layer.  Consumes @a pp: the operation
+ * callback either frees it or re-queues it.
+ *
+ * @param pp the PUT to route
+ */
+static void
+route_pending_put (struct PendingPut *pp);
+
+
+static void
+put_retry_task_cb (void *cls)
+{
+  struct PendingPut *ready_head = NULL;
+  struct PendingPut *ready_tail = NULL;
+  struct GNUNET_TIME_Absolute next = GNUNET_TIME_UNIT_FOREVER_ABS;
+  struct PendingPut *nxt;
+
+  (void) cls;
+  put_retry_task = NULL;
+  /* Splice the entries that are due out of the DLL first: routing one of
+     them can re-queue it (and does, whenever it still finds no route). */
+  for (struct PendingPut *pp = pp_head; NULL != pp; pp = nxt)
+  {
+    nxt = pp->next;
+    if (! GNUNET_TIME_absolute_is_past (pp->retry_time))
+      continue;
+    GNUNET_CONTAINER_DLL_remove (pp_head,
+                                 pp_tail,
+                                 pp);
+    pp_count--;
+    GNUNET_CONTAINER_DLL_insert_tail (ready_head,
+                                      ready_tail,
+                                      pp);
+  }
+  while (NULL != (nxt = ready_head))
+  {
+    GNUNET_CONTAINER_DLL_remove (ready_head,
+                                 ready_tail,
+                                 nxt);
+    route_pending_put (nxt);
+  }
+  /* Re-queueing above may have armed the task again; we know better. */
+  if (NULL != put_retry_task)
+  {
+    GNUNET_SCHEDULER_cancel (put_retry_task);
+    put_retry_task = NULL;
+  }
+  if (NULL == pp_head)
+    return;
+  for (struct PendingPut *pp = pp_head; NULL != pp; pp = pp->next)
+    next = GNUNET_TIME_absolute_min (next,
+                                     pp->retry_time);
+  put_retry_task = GNUNET_SCHEDULER_add_at (next,
+                                            &put_retry_task_cb,
+                                            NULL);
+}
+
+
+/**
+ * Make sure the retry task is armed for the earliest pending PUT.
+ */
+static void
+schedule_put_retry (void)
+{
+  if (NULL != put_retry_task)
+    GNUNET_SCHEDULER_cancel (put_retry_task);
+  put_retry_task = GNUNET_SCHEDULER_add_now (&put_retry_task_cb,
+                                             NULL);
+}
+
+
 static void
 cb_forwarded_dht_local_put (void *cls,
                             enum GNUNET_GenericReturnValue forwarded)
 {
-  if (GNUNET_OK != forwarded)
+  struct PendingPut *pp = cls;
+
+  if (GNUNET_OK == forwarded)
+  {
+    GNUNET_free (pp);
+    return;
+  }
+  /* Nothing was sent, so nothing can store this block and no retry
+     happens anywhere else: the DHT keeps no state about a PUT, and the
+     client's continuation has already reported success (it fires when
+     the request left the client, not when it was routed).  Hold on to
+     the block and try again when we have somewhere to send it. */
+  GNUNET_STATISTICS_update (GDS_stats,
+                            "# Local PUT requests not routed",
+                            1,
+                            GNUNET_NO);
+  if ( (GNUNET_TIME_absolute_is_past (pp->give_up_time)) ||
+       (GNUNET_TIME_absolute_is_past (pp->bd.expiration_time)) ||
+       (pp_count >= MAX_PENDING_PUTS) )
   {
     GNUNET_STATISTICS_update (GDS_stats,
-                              "# Local PUT requests not routed",
+                              "# Local PUT requests dropped (never routed)",
                               1,
                               GNUNET_NO);
+    GNUNET_free (pp);
+    return;
   }
+  pp->retry_frequency
+    = GNUNET_TIME_relative_min (UNROUTED_PUT_RETRY_INTERVAL,
+                                GNUNET_TIME_STD_BACKOFF (pp->retry_frequency));
+  pp->retry_time = GNUNET_TIME_relative_to_absolute (pp->retry_frequency);
+  GNUNET_CONTAINER_DLL_insert (pp_head,
+                               pp_tail,
+                               pp);
+  pp_count++;
+  schedule_put_retry ();
+}
+
+
+static void
+route_pending_put (struct PendingPut *pp)
+{
+  struct GNUNET_CONTAINER_BloomFilter *peer_bf;
+
+  peer_bf
+    = GNUNET_CONTAINER_bloomfilter_init (NULL,
+                                         DHT_BLOOM_SIZE,
+                                         GNUNET_CONSTANTS_BLOOMFILTER_K);
+  /* Takes over @a pp via the callback, which may run synchronously. */
+  GDS_NEIGHBOURS_handle_put (&pp->bd,
+                             pp->replication_level,
+                             0 /* hop count */,
+                             peer_bf,
+                             &cb_forwarded_dht_local_put,
+                             pp);
+  GNUNET_CONTAINER_bloomfilter_free (peer_bf);
+}
+
+
+void
+GDS_CLIENTS_retry_puts (void)
+{
+  if (NULL == pp_head)
+    return;
+  LOG (GNUNET_ERROR_TYPE_DEBUG,
+       "Routing table changed, re-trying %u unrouted PUT(s)\n",
+       pp_count);
+  GNUNET_STATISTICS_update (GDS_stats,
+                            "# PUT requests retried after routing table change",
+                            pp_count,
+                            GNUNET_NO);
+  for (struct PendingPut *pp = pp_head; NULL != pp; pp = pp->next)
+  {
+    pp->retry_frequency = GNUNET_TIME_UNIT_SECONDS;
+    pp->retry_time = GNUNET_TIME_absolute_get ();
+  }
+  schedule_put_retry ();
 }
 
 
@@ -666,6 +889,7 @@ handle_dht_local_put (void *cls,
 
   {
     struct GNUNET_CONTAINER_BloomFilter *peer_bf;
+    struct PendingPut *pp;
 
     peer_bf
       = GNUNET_CONTAINER_bloomfilter_init (NULL,
@@ -676,14 +900,20 @@ handle_dht_local_put (void *cls,
          (GDS_am_closest_peer (&dht_msg->key,
                                peer_bf)))
       GDS_DATACACHE_handle_put (&bd);
-    /* route to other peers */
-    GDS_NEIGHBOURS_handle_put (&bd,
-                               replication_level,
-                               0 /* hop count */,
-                               peer_bf,
-                               &cb_forwarded_dht_local_put,
-                               NULL);
     GNUNET_CONTAINER_bloomfilter_free (peer_bf);
+    /* route to other peers; the copy survives a failure to route so that
+       we can try again, the client message does not */
+    pp = GNUNET_malloc (sizeof (*pp) + bd.data_size);
+    pp->bd = bd;
+    pp->bd.data = &pp[1];
+    GNUNET_memcpy (&pp[1],
+                   bd.data,
+                   bd.data_size);
+    pp->replication_level = replication_level;
+    pp->retry_frequency = GNUNET_TIME_UNIT_SECONDS;
+    pp->give_up_time
+      = GNUNET_TIME_relative_to_absolute (UNROUTED_PUT_TIMEOUT);
+    route_pending_put (pp);
   }
   GDS_CLIENTS_process_put (
     &bd,
@@ -1802,10 +2032,25 @@ GDS_CLIENTS_init (void)
 void
 GDS_CLIENTS_stop (void)
 {
+  struct PendingPut *pp;
+
   if (NULL != retry_task)
   {
     GNUNET_SCHEDULER_cancel (retry_task);
     retry_task = NULL;
+  }
+  if (NULL != put_retry_task)
+  {
+    GNUNET_SCHEDULER_cancel (put_retry_task);
+    put_retry_task = NULL;
+  }
+  while (NULL != (pp = pp_head))
+  {
+    GNUNET_CONTAINER_DLL_remove (pp_head,
+                                 pp_tail,
+                                 pp);
+    pp_count--;
+    GNUNET_free (pp);
   }
 }
 

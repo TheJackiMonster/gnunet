@@ -212,6 +212,15 @@ GDS_CLIENTS_retry_requests (void);
 
 
 /**
+ * Our routing table gained a peer.  Re-try the local PUTs that we were
+ * unable to route: nothing else will, as the DHT keeps no state about a
+ * PUT and the client was told the operation succeeded.
+ */
+void
+GDS_CLIENTS_retry_puts (void);
+
+
+/**
  * Return the current NSE
  *
  * @return the current NSE as a logarithm

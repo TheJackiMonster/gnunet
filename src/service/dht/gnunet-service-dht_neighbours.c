@@ -722,8 +722,10 @@ GDS_u_connect (void *cls,
     }
     /* A pending GET that found no route is sitting on an exponential
        back-off of up to 15 minutes; now that we have somewhere to send
-       it, do so immediately. */
+       it, do so immediately.  A PUT that found no route was not sent at
+       all and nothing else will ever send it. */
     GDS_CLIENTS_retry_requests ();
+    GDS_CLIENTS_retry_puts ();
   }
   {
     struct Target *t;
@@ -1425,6 +1427,7 @@ GDS_NEIGHBOURS_handle_put (const struct GNUNET_DATACACHE_Block *bd,
   }
   GNUNET_memcpy (&(gds_routing.key), &(bd->key),
                  sizeof (gds_routing.key));
+  gds_routing.hop_count = hop_count;
   /* targets were added to @a bf by get_target_peers() */
 
   gds_routing.queued = GNUNET_new (unsigned int);
