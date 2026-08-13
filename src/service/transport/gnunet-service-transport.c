@@ -1831,20 +1831,6 @@ struct PendingAcknowledgement
   struct PendingAcknowledgement *prev_dvh;
 
   /**
-   * Pointers for the DLL of all pending acknowledgements.
-   * This list is sorted by @e transmission time.  If the list gets too
-   * long, the oldest entries are discarded.
-   */
-  struct PendingAcknowledgement *next_pa;
-
-  /**
-   * Pointers for the DLL of all pending acknowledgements.
-   * This list is sorted by @e transmission time.  If the list gets too
-   * long, the oldest entries are discarded.
-   */
-  struct PendingAcknowledgement *prev_pa;
-
-  /**
    * Unique identifier for this transmission operation.
    */
   struct AcknowledgementUUIDP ack_uuid;
@@ -3546,18 +3532,6 @@ free_pending_message (struct PendingMessage *pm)
   }
   while (NULL != (pa = pm->pa_head))
   {
-    if (NULL == pa)
-      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                  "free pending pa  null\n");
-    if (NULL == pm->pa_tail)
-      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                  "free pending pa_tail null\n");
-    if (NULL == pa->prev_pa)
-      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                  "free pending pa prev null\n");
-    if (NULL == pa->next_pa)
-      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                  "free pending pa next null\n");
     GNUNET_CONTAINER_MDLL_remove (pm, pm->pa_head, pm->pa_tail, pa);
     pa->pm = NULL;
   }
@@ -4073,7 +4047,10 @@ free_dv_route (struct DistanceVector *dv)
     }
     else
     {
-      GNUNET_SCHEDULER_cancel (vl->visibility_task);
+      /* @e visibility_task is NULL while #check_link_down() itself runs, and
+         #GNUNET_SCHEDULER_cancel() dereferences its argument. */
+      if (NULL != vl->visibility_task)
+        GNUNET_SCHEDULER_cancel (vl->visibility_task);
       vl->visibility_task = GNUNET_SCHEDULER_add_now (&check_link_down, vl);
     }
     dv->vl = NULL;
@@ -4256,7 +4233,9 @@ free_neighbour (struct Neighbour *neighbour,
     }
     else
     {
-      GNUNET_SCHEDULER_cancel (vl->visibility_task);
+      /* See #free_dv_route(): may be NULL under #check_link_down(). */
+      if (NULL != vl->visibility_task)
+        GNUNET_SCHEDULER_cancel (vl->visibility_task);
       vl->visibility_task = GNUNET_SCHEDULER_add_now (&check_link_down, vl);
     }
     neighbour->vl = NULL;
@@ -4631,7 +4610,11 @@ free_queue (struct Queue *queue)
   vl = lookup_virtual_link (&neighbour->pid);
   if ((NULL != vl) && (neighbour == vl->n))
   {
-    GNUNET_SCHEDULER_cancel (vl->visibility_task);
+    /* See #free_dv_route(): may be NULL under #check_link_down(), which is
+       also what clears it -- so the call below needs no re-arm here. */
+    if (NULL != vl->visibility_task)
+      GNUNET_SCHEDULER_cancel (vl->visibility_task);
+    vl->visibility_task = NULL;
     check_link_down (vl);
   }
   if (NULL == neighbour->queue_head)
@@ -5645,11 +5628,19 @@ queue_send_msg (struct Queue *queue,
 
     if (GNUNET_NO == queue->idle)
       arm_free_queue_entry_task (queue->tc);
-    if (NULL != pm && NULL != (pa = pm->pa_head))
+    if (NULL != pm)
     {
-      while (pm != pa->pm)
-        pa = pa->next_pa;
-      pa->num_send++;
+      /* NOTE: @e next_pa was never the link of this list -- nothing ever
+         assigned it, so it was NULL on every entry.  The MDLL that
+         #prepare_pending_acknowledgement() inserts into is keyed `pm', and
+         thus threaded through @e next_pm.  Walking @e next_pa dereferenced
+         NULL the moment the head was not the entry we wanted. */
+      for (pa = pm->pa_head; NULL != pa; pa = pa->next_pm)
+        if (pm == pa->pm)
+        {
+          pa->num_send++;
+          break;
+        }
     }
     // GNUNET_CONTAINER_multiuuidmap_get (pending_acks, &ack[i].ack_uuid.value);
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
@@ -15316,7 +15307,15 @@ free_ack_cummulator_cb (void *cls,
 
   (void) cls;
   (void) pid;
-  GNUNET_SCHEDULER_cancel (ac->task);
+  /* @e task is armed for the whole life of @a ac -- but
+     #transmit_cummulative_ack_cb() clears it before re-arming, and it
+     routes a message while it is clear.  #GNUNET_SCHEDULER_cancel()
+     dereferences its argument unconditionally. */
+  if (NULL != ac->task)
+  {
+    GNUNET_SCHEDULER_cancel (ac->task);
+    ac->task = NULL;
+  }
   GNUNET_free (ac);
   return GNUNET_OK;
 }
