@@ -8093,11 +8093,21 @@ completed_pending_message (struct PendingMessage *pm)
       free_pending_message (pm);
     }
 
-    /* Was this the last applicable fragment? */
+    /* Was this the last applicable fragment?
+
+       NOTE: @a pos may be a DV box here, and then it is NOT the message the
+       client is waiting for -- its @e frag_parent is, and that parent's
+       @e bpm points at @a pos.  Answering the client directly (and thereby
+       releasing @a pos through #free_pending_message()) left @e bpm of a
+       message that is still queued pointing at freed memory, which
+       #transmit_on_queue() reads and may free a second time.  Hand it to
+       ourselves instead: the #PMT_DV_BOX case below clears @e bpm and
+       answers for the parent, and for every other @e pmt it does exactly
+       what the direct call did. */
     if ((NULL == pos->head_frag) && (NULL == pos->frag_parent || PMT_DV_BOX ==
                                      pos->pmt) &&
         (pos->frag_off == pos->bytes_msg))
-      client_send_response (pos);
+      completed_pending_message (pos);
     return;
 
   case PMT_DV_BOX:
