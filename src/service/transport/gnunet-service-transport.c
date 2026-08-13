@@ -10590,6 +10590,12 @@ hello_for_incoming_cb (void *cls,
 
   eou = strstr (uri,
                 "://");
+  if ((NULL == eou) || (eou == uri))
+  {
+    /* @a uri comes from a HELLO some remote peer published. */
+    GNUNET_break_op (0);
+    return;
+  }
   pfx_len = eou - uri;
   eou += 3;
   GNUNET_asprintf (&address,
@@ -14940,6 +14946,12 @@ hello_for_client_cb (void *cls,
 
   eou = strstr (uri,
                 "://");
+  if ((NULL == eou) || (eou == uri))
+  {
+    /* @a uri comes from a HELLO some remote peer published. */
+    GNUNET_break_op (0);
+    return;
+  }
   pfx_len = eou - uri;
   eou += 3;
   GNUNET_asprintf (&address,
