@@ -1993,10 +1993,11 @@ cb_forwarded_dht_p2p_put (void *cls,
 {
   struct ForwardedDHTPut *put = cls;
 
-  /* notify monitoring clients */
+  /* notify monitoring clients; we are the last hop exactly when we did
+     not manage to forward, as in the GET case */
   put->block.ro |= ((GNUNET_OK == forwarded)
-            ? GNUNET_DHT_RO_LAST_HOP
-            : 0);
+            ? 0
+            : GNUNET_DHT_RO_LAST_HOP);
   GDS_CLIENTS_process_put (&put->block,
                            put->hop_count,
                            put->desired_replication_level);
