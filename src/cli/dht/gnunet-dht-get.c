@@ -43,6 +43,11 @@ static unsigned int replication = 5;
 static char *query_key;
 
 /**
+ * Is @e query_key the key itself rather than its preimage?
+ */
+static int raw_key;
+
+/**
  * User supplied timeout value
  */
 static struct GNUNET_TIME_Relative timeout_request = { 60000 };
@@ -239,6 +244,27 @@ run (void *cls,
     ret = 1;
     return;
   }
+  /* Resolve the key before connecting, so that a bad key does not leak
+     the DHT handle. */
+  if (raw_key)
+  {
+    if (GNUNET_OK !=
+        GNUNET_CRYPTO_hash_from_string (query_key,
+                                        &key))
+    {
+      fprintf (stderr,
+               _ ("`%s' is not a valid key\n"),
+               query_key);
+      ret = 1;
+      return;
+    }
+  }
+  else
+  {
+    GNUNET_CRYPTO_hash (query_key,
+                        strlen (query_key),
+                        &key);
+  }
   if (NULL == (dht_handle = GNUNET_DHT_connect (cfg, 1)))
   {
     fprintf (stderr,
@@ -249,7 +275,6 @@ run (void *cls,
   }
   if (query_type == GNUNET_BLOCK_TYPE_ANY) /* Type of data not set */
     query_type = GNUNET_BLOCK_TYPE_TEST;
-  GNUNET_CRYPTO_hash (query_key, strlen (query_key), &key);
   if (verbose)
     fprintf (stderr,
              "%s `%s' \n",
@@ -289,8 +314,16 @@ main (int argc, char *const *argv)
       'k',
       "key",
       "KEY",
-      gettext_noop ("the query key"),
+      gettext_noop (
+        "the string to hash into the query key (see -K to give the key itself)")
+      ,
       &query_key),
+    GNUNET_GETOPT_option_flag (
+      'K',
+      "raw-key",
+      gettext_noop (
+        "interpret -k as the query key itself, in the base32 form GNUnet prints it, instead of hashing it"),
+      &raw_key),
     GNUNET_GETOPT_option_uint (
       'r',
       "replication",
