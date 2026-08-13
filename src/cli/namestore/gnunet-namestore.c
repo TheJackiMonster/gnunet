@@ -1876,6 +1876,60 @@ get_identity_for_string (const char *str,
 }
 
 
+/**
+ * Append the record set collected so far to #record_info under @a label,
+ * growing #record_info if needed, and clear the record set.
+ *
+ * Both callers used to open-code this, but only the one in the parsing
+ * loop grew the array; the end-of-input flush wrote past it.  As
+ * #record_info starts out NULL with a capacity of 0 and only that loop
+ * ever grows it, an input holding a single record set reached the flush
+ * with nothing allocated at all and dereferenced a NULL array.
+ *
+ * @param label the label the record set belongs to
+ */
+static void
+append_recordset (const char *label)
+{
+  int rd_count = 0;
+
+  GNUNET_assert (NULL != label);
+  if (ri_count >= record_info_capacity)
+  {
+    GNUNET_array_grow (record_info,
+                       record_info_capacity,
+                       record_info_capacity + max_batch_size);
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Recordinfo array grown to %u entries!\n",
+                record_info_capacity);
+  }
+  record_info[ri_count].a_label = GNUNET_strdup (label);
+  for (struct RecordSetEntry *e = recordset; NULL != e; e = e->next)
+    rd_count++;
+  record_info[ri_count].a_rd = GNUNET_new_array (rd_count,
+                                                 struct GNUNET_GNSRECORD_Data);
+  rd_count = 0;
+  for (struct RecordSetEntry *e = recordset; NULL != e; e = e->next)
+  {
+    record_info[ri_count].a_rd[rd_count] = e->record;
+    record_info[ri_count].a_rd[rd_count].data
+      = GNUNET_malloc (e->record.data_size);
+    record_info[ri_count].a_rd[rd_count].data_size = e->record.data_size;
+    memcpy ((void *) record_info[ri_count].a_rd[rd_count].data,
+            e->record.data,
+            e->record.data_size);
+    rd_count++;
+  }
+  record_info[ri_count].a_rd_count = rd_count;
+  ri_count++;
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Added %d records to record info\n",
+              rd_count);
+  /* The data was deep-copied above, so the entries can go. */
+  clear_recordset ();
+}
+
+
 static void
 process_command_stdin (void)
 {
@@ -1931,42 +1985,7 @@ process_command_stdin (void)
       /* Run a command for the previous record set */
       if (NULL != recordset)
       {
-        if (ri_count >= record_info_capacity)
-        {
-          GNUNET_array_grow (record_info,
-                             record_info_capacity,
-                             record_info_capacity + max_batch_size);
-          GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                      "Recordinfo array grown to %u bytes!\n",
-                      record_info_capacity);
-        }
-        record_info[ri_count].a_label = GNUNET_strdup (current_name);
-        {
-          int rd_count = 0;
-          for (struct RecordSetEntry *e = recordset; NULL != e; e = e->next)
-            rd_count++;
-          record_info[ri_count].a_rd = GNUNET_new_array (rd_count,
-                                                         struct
-                                                         GNUNET_GNSRECORD_Data);
-          rd_count = 0;
-          for (struct RecordSetEntry *e = recordset; NULL != e; e = e->next)
-          {
-            record_info[ri_count].a_rd[rd_count] = e->record;
-            record_info[ri_count].a_rd[rd_count].data = GNUNET_malloc (e->
-                                                                       record.
-                                                                       data_size);
-            record_info[ri_count].a_rd[rd_count].data_size = e->record.
-                                                             data_size;
-            memcpy ((void*) record_info[ri_count].a_rd[rd_count].data,
-                    e->record.data, e->record.data_size);
-            rd_count++;
-          }
-          record_info[ri_count].a_rd_count = rd_count;
-          ri_count++;
-          GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                      "Added %d records to record info\n", rd_count);
-          clear_recordset ();
-        }
+        append_recordset (current_name);
         /* If the zone has changed, insert */
         /* If we have reached batch size, insert */
         if (0 != GNUNET_memcmp (&next_zone_key, &zone_pkey) ||
@@ -2000,30 +2019,7 @@ process_command_stdin (void)
     {
       if (GNUNET_YES == zonekey_set)
       {
-        record_info[ri_count].a_label = GNUNET_strdup (current_name);
-        {
-          int rd_count = 0;
-          for (struct RecordSetEntry *e = recordset; NULL != e; e = e->next)
-            rd_count++;
-          record_info[ri_count].a_rd = GNUNET_new_array (rd_count,
-                                                         struct
-                                                         GNUNET_GNSRECORD_Data);
-          rd_count = 0;
-          for (struct RecordSetEntry *e = recordset; NULL != e; e = e->next)
-          {
-            record_info[ri_count].a_rd[rd_count] = e->record;
-            record_info[ri_count].a_rd[rd_count].data = GNUNET_malloc (e->record
-                                                                       .
-                                                                       data_size);
-            record_info[ri_count].a_rd[rd_count].data_size = e->record.data_size
-            ;
-            memcpy ((void*) record_info[ri_count].a_rd[rd_count].data,
-                    e->record.data, e->record.data_size);
-            rd_count++;
-          }
-          record_info[ri_count].a_rd_count = rd_count;
-        }
-        ri_count++;
+        append_recordset (current_name);
         batch_insert_recordinfo (cfg);   /** One last time **/
         finished = GNUNET_YES;
         return;
