@@ -48,9 +48,11 @@ static char *query_key;
 static int raw_key;
 
 /**
- * User supplied timeout value
+ * User supplied timeout value.  #GNUNET_TIME_Relative counts
+ * microseconds, so this is 60 seconds; the plain 60000 it used to be was
+ * 60 milliseconds and gave up before any answer could arrive.
  */
-static struct GNUNET_TIME_Relative timeout_request = { 60000 };
+static struct GNUNET_TIME_Relative timeout_request = { 60 * 1000 * 1000 };
 
 /**
  * Be verbose
