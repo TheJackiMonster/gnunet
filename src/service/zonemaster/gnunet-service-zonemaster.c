@@ -615,6 +615,17 @@ publish_zone_dht_start (void *cls);
 static void
 calculate_put_interval ()
 {
+  /* The window follows from the record lifetimes alone: a record set has
+     to be republished #PUBLISH_OPS_PER_EXPIRATION times before it
+     expires, whether or not we have counted the zone yet. */
+  last_min_relative_record_time
+    = GNUNET_TIME_relative_min (last_min_relative_record_time,
+                                min_relative_record_time);
+  zone_publish_time_window
+    = GNUNET_TIME_relative_min (GNUNET_TIME_relative_divide (
+                                  last_min_relative_record_time,
+                                  PUBLISH_OPS_PER_EXPIRATION),
+                                zone_publish_time_window_default);
   if (0 == num_public_records)
   {
     /**
@@ -627,14 +638,6 @@ calculate_put_interval ()
   }
   else
   {
-    last_min_relative_record_time
-      = GNUNET_TIME_relative_min (last_min_relative_record_time,
-                                  min_relative_record_time);
-    zone_publish_time_window
-      = GNUNET_TIME_relative_min (GNUNET_TIME_relative_divide (
-                                    last_min_relative_record_time,
-                                    PUBLISH_OPS_PER_EXPIRATION),
-                                  zone_publish_time_window_default);
     target_iteration_velocity_per_record
       = GNUNET_TIME_relative_divide (zone_publish_time_window,
                                      last_num_public_records);
@@ -654,6 +657,30 @@ calculate_put_interval ()
                          "Target zone iteration velocity (μs)",
                          target_iteration_velocity_per_record.rel_value_us,
                          GNUNET_NO);
+}
+
+
+/**
+ * Note the relative expiration times in @a rd, they determine how often
+ * the zone has to be republished.
+ *
+ * @param rd record set
+ * @param rd_count number of records in @a rd
+ */
+static void
+note_relative_expiration (const struct GNUNET_GNSRECORD_Data *rd,
+                          unsigned int rd_count)
+{
+  for (unsigned int i = 0; i < rd_count; i++)
+  {
+    if (0 == (rd[i].flags & GNUNET_GNSRECORD_RF_RELATIVE_EXPIRATION))
+      continue;
+    /* GNUNET_GNSRECORD_block_create will convert to absolute time;
+       we just need to adjust our iteration frequency */
+    min_relative_record_time.rel_value_us
+      = GNUNET_MIN (rd[i].expiration_time,
+                    min_relative_record_time.rel_value_us);
+  }
 }
 
 
@@ -792,10 +819,21 @@ check_zone_namestore_next ()
                          delay.rel_value_us,
                          GNUNET_NO);
   delay = GNUNET_TIME_relative_multiply (delay,
-                                         NS_BLOCK_SIZE);
-  /* make sure we do not overshoot because of the #NS_BLOCK_SIZE factor */
-  delay = GNUNET_TIME_relative_min (MAXIMUM_ZONE_ITERATION_INTERVAL,
-                                    delay);
+                                         GNUNET_MIN (NS_BLOCK_SIZE,
+                                                     GNUNET_MAX (
+                                                       1,
+                                                       last_num_public_records))
+                                         );
+  /* make sure we do not overshoot because of the #NS_BLOCK_SIZE factor.
+     The pause is part of one pass over the zone, so it may never exceed
+     the window that pass has to fit into: a record set has to be
+     republished #PUBLISH_OPS_PER_EXPIRATION times before it expires, and
+     with a short expiration time the whole window is shorter than
+     #MAXIMUM_ZONE_ITERATION_INTERVAL. */
+  delay = GNUNET_TIME_relative_min (delay,
+                                    GNUNET_TIME_relative_min (
+                                      MAXIMUM_ZONE_ITERATION_INTERVAL,
+                                      zone_publish_time_window));
   /* no delays on first iteration */
   if (GNUNET_YES == first_zone_iteration)
     delay = GNUNET_TIME_UNIT_ZERO;
@@ -1131,18 +1169,8 @@ handle_record (void *cls,
     check_zone_namestore_next ();
     return;
   }
-  for (unsigned int i = 0; i < rd_count; i++)
-  {
-    if (0 != (rd[i].flags & GNUNET_GNSRECORD_RF_RELATIVE_EXPIRATION))
-    {
-      /* GNUNET_GNSRECORD_block_create will convert to absolute time;
-         we just need to adjust our iteration frequency */
-      min_relative_record_time.rel_value_us =
-        GNUNET_MIN (rd[i].expiration_time,
-                    min_relative_record_time.rel_value_us);
-    }
-  }
-
+  note_relative_expiration (rd,
+                            rd_count);
 
   /* We got a set of records to publish */
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
@@ -1246,6 +1274,28 @@ handle_monitor_event (void *cls,
     GNUNET_NAMESTORE_zone_monitor_next (zmon,
                                         1);
     return;   /* nothing to do */
+  }
+  note_relative_expiration (rd,
+                            rd_count);
+  if ( (GNUNET_TIME_relative_cmp (min_relative_record_time,
+                                  <,
+                                  last_min_relative_record_time)) &&
+       (NULL == namestore_iter) &&
+       (NULL != zone_publish_task) )
+  {
+    /* This record set expires sooner than anything we saw while
+       iterating, so the next iteration -- which is what republishes it --
+       has to happen sooner than the one we scheduled back then.  Without
+       this a record with a lifetime below
+       #MAXIMUM_ZONE_ITERATION_INTERVAL is gone from the DHT long before
+       it is put there again. */
+    last_min_relative_record_time = min_relative_record_time;
+    calculate_put_interval ();
+    GNUNET_SCHEDULER_cancel (zone_publish_task);
+    zone_publish_task
+      = GNUNET_SCHEDULER_add_delayed (target_iteration_velocity_per_record,
+                                      &publish_zone_dht_start,
+                                      NULL);
   }
   dispatch_job_monitor (zone,
                         label,
