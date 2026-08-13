@@ -43,7 +43,7 @@
  * Default is 5s.
  */
 #define CONNECT_RETRY_TIMEOUT GNUNET_TIME_relative_multiply ( \
-    GNUNET_TIME_UNIT_SECONDS, 5)
+          GNUNET_TIME_UNIT_SECONDS, 5)
 
 
 /**
@@ -887,6 +887,109 @@ connection_client_cancel_impl (struct GNUNET_MQ_Handle *mq,
 }
 
 
+#if AF_UNIX
+/**
+ * Does ARM bind the listen socket of @a service_name on the
+ * service's behalf?  ARM does so for services it starts on demand
+ * (and for those it binds for at startup), and it starts the service
+ * as soon as anyone connects to that socket -- see setup_service()
+ * and accept_connection() in gnunet-service-arm.c.  Merely testing
+ * whether such a service is up must not start it, so we have to
+ * settle for the weaker test in that case.  That is fine: the socket
+ * exists exactly as long as ARM is around to listen on it.
+ *
+ * @param cfg our configuration
+ * @param service_name name of the service to check
+ * @return true if connecting to the socket may start the service
+ */
+static bool
+arm_bound (const struct GNUNET_CONFIGURATION_Handle *cfg,
+           const char *service_name)
+{
+  if (GNUNET_YES ==
+      GNUNET_CONFIGURATION_get_value_yesno (cfg,
+                                            service_name,
+                                            "IMMEDIATE_START"))
+    return (GNUNET_YES !=
+            GNUNET_CONFIGURATION_get_value_yesno (cfg,
+                                                  service_name,
+                                                  "NOARMBIND"));
+  return (GNUNET_YES ==
+          GNUNET_CONFIGURATION_get_value_yesno (cfg,
+                                                service_name,
+                                                "START_ON_DEMAND"));
+}
+
+
+/**
+ * Test if anyone is listening on the UNIX domain socket at
+ * @a unixpath.  The socket file outlives a service that died
+ * badly, so its mere existence proves nothing.
+ *
+ * @param unixpath path to the UNIX domain socket to test
+ * @return #GNUNET_YES if someone is listening,
+ *         #GNUNET_NO if nobody is,
+ *         #GNUNET_SYSERR if we could not check
+ */
+static enum GNUNET_GenericReturnValue
+test_unixpath (const char *unixpath)
+{
+  struct sockaddr_un s_un;
+  int sock;
+  int eno;
+
+  if (strlen (unixpath) >= sizeof (s_un.sun_path))
+  {
+    LOG (GNUNET_ERROR_TYPE_WARNING,
+         _ ("UNIXPATH `%s' too long, maximum length is %llu\n"),
+         unixpath,
+         (unsigned long long) sizeof (s_un.sun_path));
+    return GNUNET_SYSERR;
+  }
+  sock = socket (AF_UNIX,
+                 SOCK_STREAM,
+                 0);
+  if (-1 == sock)
+  {
+    GNUNET_log_strerror (GNUNET_ERROR_TYPE_WARNING,
+                         "socket");
+    return GNUNET_SYSERR;
+  }
+  memset (&s_un,
+          0,
+          sizeof (s_un));
+  s_un.sun_family = AF_UNIX;
+  GNUNET_strlcpy (s_un.sun_path,
+                  unixpath,
+                  sizeof (s_un.sun_path));
+#if HAVE_SOCKADDR_UN_SUN_LEN
+  s_un.sun_len = (u_char) sizeof (struct sockaddr_un);
+#endif
+  if (0 == connect (sock,
+                    (struct sockaddr *) &s_un,
+                    sizeof (s_un)))
+  {
+    (void) close (sock);
+    return GNUNET_YES;
+  }
+  eno = errno;
+  (void) close (sock);
+  if ( (ECONNREFUSED == eno) ||
+       (ENOENT == eno) )
+    return GNUNET_NO; /* socket file is a leftover, nobody is listening */
+  /* EAGAIN (listen backlog full), EACCES, ... all imply that
+     there is a socket to talk to, so the service is up */
+  LOG (GNUNET_ERROR_TYPE_DEBUG,
+       "Could not connect to `%s' (%s), assuming the service is up\n",
+       unixpath,
+       strerror (eno));
+  return GNUNET_YES;
+}
+
+
+#endif
+
+
 /**
  * Test if the port or UNIXPATH of the given @a service_name
  * is in use and thus (most likely) the respective service is up.
@@ -925,10 +1028,29 @@ GNUNET_CLIENT_test (const struct GNUNET_CONFIGURATION_Handle *cfg,
       if (0 == access (unixpath,
                        F_OK))
       {
+        enum GNUNET_GenericReturnValue ures;
+
+        if (arm_bound (cfg,
+                       service_name))
+        {
+          GNUNET_free (unixpath);
+          return GNUNET_YES; /* ARM is listening, do not wake the service */
+        }
+        ures = test_unixpath (unixpath);
         GNUNET_free (unixpath);
-        return GNUNET_OK; /* file exists, we assume service is running */
+        if (GNUNET_NO != ures)
+          return ures;
+        /* socket file exists, but nobody is listening on it */
       }
-      GNUNET_free (unixpath);
+      else
+      {
+        GNUNET_free (unixpath);
+      }
+      if (GNUNET_YES !=
+          GNUNET_CONFIGURATION_have_value (cfg,
+                                           service_name,
+                                           "PORT"))
+        return GNUNET_NO; /* UNIXPATH is all we had to go by */
     }
     else if (GNUNET_OK ==
              GNUNET_CONFIGURATION_have_value (cfg,
