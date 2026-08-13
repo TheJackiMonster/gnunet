@@ -1356,7 +1356,9 @@ struct CommunicatorMessageContext
   struct CommunicatorMessageContext *prev;
 
   /**
-   * Which communicator provided us with the message.
+   * Which communicator provided us with the message.  NULL once that
+   * client disconnected: a cmc can be parked long past the handler that
+   * created it, see #detach_cmcs_from_client().
    */
   struct TransportClient *tc;
 
@@ -4722,6 +4724,92 @@ stop_peer_request (void *cls,
 static void
 do_shutdown (void *cls);
 
+
+/**
+ * Detach the `struct CommunicatorMessageContext's parked on @a value from
+ * the client in @a cls.
+ *
+ * @param cls the `struct TransportClient` that is going away
+ * @param pid unused
+ * @param value a `struct VirtualLink`
+ * @return #GNUNET_OK (continue to iterate)
+ */
+static enum GNUNET_GenericReturnValue
+detach_cmcs_from_link (void *cls,
+                       const struct GNUNET_PeerIdentity *pid,
+                       void *value)
+{
+  const struct TransportClient *tc = cls;
+  struct VirtualLink *vl = value;
+
+  (void) pid;
+  for (struct CommunicatorMessageContext *cmc = vl->cmc_head;
+       NULL != cmc;
+       cmc = cmc->next)
+    if (tc == cmc->tc)
+      cmc->tc = NULL;
+  return GNUNET_OK;
+}
+
+
+/**
+ * Detach the `struct CommunicatorMessageContext' parked on @a value from
+ * the client in @a cls.
+ *
+ * @param cls the `struct TransportClient` that is going away
+ * @param pid unused
+ * @param value a `struct Backtalker`
+ * @return #GNUNET_OK (continue to iterate)
+ */
+static enum GNUNET_GenericReturnValue
+detach_cmc_from_backtalker (void *cls,
+                            const struct GNUNET_PeerIdentity *pid,
+                            void *value)
+{
+  const struct TransportClient *tc = cls;
+  struct Backtalker *b = value;
+
+  (void) pid;
+  if ((NULL != b->cmc) && (tc == b->cmc->tc))
+    b->cmc->tc = NULL;
+  return GNUNET_OK;
+}
+
+
+/**
+ * A communicator client is going away.  Detach every `struct
+ * CommunicatorMessageContext' that still points at it.
+ *
+ * A cmc does not end with the handler that created it: it is parked on
+ * @e cmc_head of a `struct VirtualLink' while CORE's receive window for
+ * that link is exhausted (see #finish_handling_raw_message()), on a
+ * `struct Backtalker' across a PEERSTORE round trip (see
+ * #decaps_dv_box_cont()), or in #ring_buffer while the link is still
+ * coming up (see #handle_raw_message()).  Each of those is released later
+ * by a path that runs #send_cmc_ack() and #resume_cmc_client() on @e tc --
+ * which #client_disconnect_cb() is about to free.  Whether that later path
+ * runs during this disconnect (#free_virtual_link() releases the parked
+ * cmcs of a link it tears down) or long after it (a RECV_OK, the CORE
+ * stall timeout, a PEERSTORE reply), the client is no longer ours to touch.
+ *
+ * @param tc client that is being disconnected
+ */
+static void
+detach_cmcs_from_client (const struct TransportClient *tc)
+{
+  GNUNET_CONTAINER_multipeermap_iterate (links,
+                                         &detach_cmcs_from_link,
+                                         (void *) tc);
+  GNUNET_CONTAINER_multipeermap_iterate (backtalkers,
+                                         &detach_cmc_from_backtalker,
+                                         (void *) tc);
+  for (unsigned int i = 0; i < RING_BUFFER_SIZE; i++)
+    if ((NULL != ring_buffer[i]) &&
+        (tc == ring_buffer[i]->cmc->tc))
+      ring_buffer[i]->cmc->tc = NULL;
+}
+
+
 /**
  * Called whenever a client is disconnected.  Frees our
  * resources associated with that client.
@@ -4781,6 +4869,9 @@ client_disconnect_cb (void *cls,
                   "COMMUNICATOR Client %p disconnected, cleaning up.\n",
                   tc);
 
+      /* MUST come first: freeing the queues below can tear a virtual link
+         down, and #free_virtual_link() releases the cmcs parked on it. */
+      detach_cmcs_from_client (tc);
       if (NULL != tc->details.communicator.free_queue_entry_task)
         GNUNET_SCHEDULER_cancel (
           tc->details.communicator.free_queue_entry_task);
@@ -5116,6 +5207,8 @@ send_cmc_ack (struct CommunicatorMessageContext *cmc)
   if (GNUNET_YES == cmc->ack_sent)
     return;
   cmc->ack_sent = GNUNET_YES;
+  if (NULL == cmc->tc)
+    return;   /* communicator is gone, see #detach_cmcs_from_client() */
   if (0 == ntohl (cmc->im.fc_on))
     return;   /* communicator did not ask for flow control */
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
@@ -5145,6 +5238,8 @@ resume_cmc_client (struct CommunicatorMessageContext *cmc)
   if (GNUNET_YES == cmc->client_resumed)
     return;
   cmc->client_resumed = GNUNET_YES;
+  if (NULL == cmc->tc)
+    return;   /* communicator is gone, see #detach_cmcs_from_client() */
   GNUNET_SERVICE_client_continue (cmc->tc->client);
 }
 
