@@ -114,6 +114,22 @@ provided in number of microseconds.
 .It Fl v | -version
 Print GNUnet version number.
 .El
+.Sh EXIT STATUS
+.Bl -tag -width Ds
+.It 0
+The requested operations were performed successfully.
+.It 1
+An error occurred, for example the command line was malformed.
+.It 2
+The operation did not finish within the timeout given with
+.Fl T Ns .
+.It 3
+Communication with the ARM service failed.
+.It 4
+An operation requiring a running ARM service was requested
+.Pq Fl I , Fl i , Fl k
+while the ARM service is not running.
+.El
 .Sh EXAMPLES
 Start the gnunet-arm for the user:
 .Pp

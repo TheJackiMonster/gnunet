@@ -280,6 +280,23 @@ ret_string (enum GNUNET_ARM_Result result)
 
 
 /**
+ * Check if the ARM service is (likely) running.  Note that we
+ * cannot simply try to connect and wait for the connection to
+ * fail: the client API keeps retrying forever, so an action that
+ * requires ARM would simply block until the user hits CTRL-C.
+ *
+ * @return true if the ARM service seems to be up
+ */
+static bool
+arm_is_running (void)
+{
+  return (GNUNET_YES ==
+          GNUNET_CLIENT_test (cfg,
+                              "arm"));
+}
+
+
+/**
  * Main task that runs our various operations in order.
  *
  * @param cls closure
@@ -739,6 +756,15 @@ action_loop (void *cls)
     case 0:
       if (NULL != term)
       {
+        if (! arm_is_running ())
+        {
+          fprintf (stderr,
+                   _ ("Cannot stop the `%s' service: ARM is not running.\n"),
+                   term);
+          ret = 4;
+          GNUNET_SCHEDULER_shutdown ();
+          return;
+        }
         GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                     "Termination action\n");
         op = GNUNET_ARM_request_service_stop (h,
@@ -752,9 +778,7 @@ action_loop (void *cls)
     case 1:
       if (end || restart)
       {
-        if (GNUNET_YES !=
-            GNUNET_CLIENT_test (cfg,
-                                "arm"))
+        if (! arm_is_running ())
         {
           GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                       "GNUnet not running, cannot stop the peer\n");
@@ -795,6 +819,15 @@ action_loop (void *cls)
     case 3:
       if (NULL != init)
       {
+        if (! arm_is_running ())
+        {
+          fprintf (stderr,
+                   _ ("Cannot start the `%s' service: ARM is not running.\n"),
+                   init);
+          ret = 4;
+          GNUNET_SCHEDULER_shutdown ();
+          return;
+        }
         GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                     "Initialization action\n");
         op = GNUNET_ARM_request_service_start (h,
@@ -809,6 +842,15 @@ action_loop (void *cls)
     case 4:
       if (list)
       {
+        if (! arm_is_running ())
+        {
+          fprintf (stderr,
+                   "%s",
+                   _ ("Cannot list services: ARM is not running.\n"));
+          ret = 4;
+          GNUNET_SCHEDULER_shutdown ();
+          return;
+        }
         GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                     "Going to list all running services controlled by ARM.\n");
         op = GNUNET_ARM_request_service_list (h,
@@ -964,7 +1006,8 @@ run (void *cls,
  *
  * @param argc number of arguments from the command line
  * @param argv command line arguments
- * @return 0 ok, 1 on error, 2 on timeout
+ * @return 0 ok, 1 on error, 2 on timeout, 3 on communication
+ *         failure with ARM, 4 if ARM is not running
  */
 int
 main (int argc, char *const *argv)
