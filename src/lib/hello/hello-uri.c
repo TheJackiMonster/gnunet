@@ -416,6 +416,17 @@ struct GNUNET_HELLO_Parser *
 GNUNET_HELLO_parser_from_msg (const struct GNUNET_MessageHeader *msg,
                               const struct GNUNET_PeerIdentity *pid)
 {
+  return GNUNET_HELLO_parser_from_msg_ (msg,
+                                        pid,
+                                        GNUNET_NO);
+}
+
+
+struct GNUNET_HELLO_Parser *
+GNUNET_HELLO_parser_from_msg_ (const struct GNUNET_MessageHeader *msg,
+                               const struct GNUNET_PeerIdentity *pid,
+                               int noverify)
+{
   uint16_t size;
 
   /* Callers routinely pass the value of a PEERSTORE record straight in,
@@ -441,8 +452,9 @@ GNUNET_HELLO_parser_from_msg (const struct GNUNET_MessageHeader *msg,
 
       h = (const struct HelloUriMessage *) msg;
       size -= sizeof (*h);
-      return GNUNET_HELLO_parser_from_block (&h[1],
-                                             size);
+      return GNUNET_HELLO_parser_from_block_ (&h[1],
+                                              size,
+                                              noverify);
     }
   case GNUNET_MESSAGE_TYPE_DHT_P2P_HELLO:
     {
@@ -468,8 +480,9 @@ GNUNET_HELLO_parser_from_msg (const struct GNUNET_MessageHeader *msg,
         return NULL;
       }
 
-      p = GNUNET_HELLO_parser_from_block (block,
-                                          block_size);
+      p = GNUNET_HELLO_parser_from_block_ (block,
+                                           block_size,
+                                           noverify);
       GNUNET_free (block);
       return p;
     }

@@ -121,6 +121,23 @@ GNUNET_HELLO_parser_from_msg (const struct GNUNET_MessageHeader *msg,
 
 
 /**
+ * Parse @a msg.  Optionally do not verify the signature.
+ *
+ * Only pass #GNUNET_YES for @a noverify if the signature over this very
+ * HELLO was already checked, and the bytes have not left our hands since.
+ *
+ * @param msg message to parse
+ * @param pid peer identity
+ * @param noverify not verifying signature if #GNUNET_YES
+ * @return parser, NULL on failure
+ */
+struct GNUNET_HELLO_Parser *
+GNUNET_HELLO_parser_from_msg_ (const struct GNUNET_MessageHeader *msg,
+                               const struct GNUNET_PeerIdentity *pid,
+                               int noverify);
+
+
+/**
  * Parse @a block.
  *
  * @param block DHT block to parse

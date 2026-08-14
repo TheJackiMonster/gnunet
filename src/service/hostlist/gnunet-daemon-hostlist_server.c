@@ -200,7 +200,10 @@ build_json_response (const struct HostSet *host_set)
   while (offset < host_set->size)
   {
     hello = (struct GNUNET_MessageHeader*) (host_set->data + offset);
-    hparser = GNUNET_HELLO_parser_from_msg (hello, NULL);
+    /* #process_notify() verified this HELLO when it entered #hellos, and
+       these are our own bytes since.  Verifying again here cost one EdDSA
+       verification per HELLO in the set, on every rebuild. */
+    hparser = GNUNET_HELLO_parser_from_msg_ (hello, NULL, GNUNET_YES);
     if (NULL == hparser)
     {
       GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
@@ -671,6 +674,41 @@ process_notify (void *cls,
     GNUNET_break_op (0);
     GNUNET_PEERSTORE_monitor_next (peerstore_notify, 1);
     return;
+  }
+  /* PEERSTORE stores what it is given (handle_store() validates nothing),
+     and these records were published by other peers.  Check the signature
+     once, here, instead of leaving it to whoever happens to parse the set
+     later: it kept malformed HELLOs out of the JSON response only because
+     build_json_response() had to parse to build a URL, and never kept
+     them out of the binary one at all. */
+  {
+    struct GNUNET_HELLO_Parser *parser;
+    const struct GNUNET_PeerIdentity *pid;
+
+    parser = GNUNET_HELLO_parser_from_msg (hello,
+                                           &record->peer);
+    if (NULL == parser)
+    {
+      /* Not #GNUNET_break_op(): this is also how an expired HELLO fails,
+         and a record outliving the signature over it is routine. */
+      GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                  "HELLO for `%s' is expired or does not verify, skipping\n",
+                  GNUNET_i2s (&record->peer));
+      GNUNET_PEERSTORE_monitor_next (peerstore_notify, 1);
+      return;
+    }
+    pid = GNUNET_HELLO_parser_get_id (parser);
+    if ((NULL == pid) ||
+        (0 != GNUNET_memcmp (pid, &record->peer)))
+    {
+      /* We key the map by the record's peer, so a HELLO filed under
+         somebody else's identity would evict that peer's real one. */
+      GNUNET_break_op (0);
+      GNUNET_HELLO_parser_free (parser);
+      GNUNET_PEERSTORE_monitor_next (peerstore_notify, 1);
+      return;
+    }
+    GNUNET_HELLO_parser_free (parser);
   }
   /* A peer has exactly one current HELLO, and PEERSTORE tells us about
      every store of it -- our own client half alone re-stores everything
