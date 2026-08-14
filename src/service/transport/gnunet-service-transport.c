@@ -3487,11 +3487,14 @@ free_fragment_tree (struct PendingMessage *root)
     struct PendingAcknowledgement *pa;
 
     free_fragment_tree (frag);
+    /* Release them: a `struct PendingAcknowledgement' whose @e pm is gone
+       can never do anything useful again -- handle_acknowledged() would
+       just free it -- but it stays in #pending_acks, and only an ACK that
+       may never come takes it out.  Merely detaching it here leaked one
+       entry per fragment that was not acknowledged before its message went
+       away, which on a lossy link is unbounded growth. */
     while (NULL != (pa = frag->pa_head))
-    {
-      GNUNET_CONTAINER_MDLL_remove (pm, frag->pa_head, frag->pa_tail, pa);
-      pa->pm = NULL;
-    }
+      free_pending_acknowledgement (pa);
     GNUNET_CONTAINER_MDLL_remove (frag, root->head_frag, root->tail_frag, frag);
     if (NULL != frag->qe)
     {
@@ -3549,11 +3552,10 @@ free_pending_message (struct PendingMessage *pm)
 
     root->frag_count--;
   }
+  /* Same as in #free_fragment_tree(): the message these acknowledgements
+     belong to is going away, so they are garbage rather than orphans. */
   while (NULL != (pa = pm->pa_head))
-  {
-    GNUNET_CONTAINER_MDLL_remove (pm, pm->pa_head, pm->pa_tail, pa);
-    pa->pm = NULL;
-  }
+    free_pending_acknowledgement (pa);
 
   free_fragment_tree (pm);
   if (NULL != pm->qe)
