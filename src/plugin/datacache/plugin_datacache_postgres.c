@@ -79,11 +79,13 @@ reconnect_setup (void *cls,
     GNUNET_PQ_make_prepare ("getkt",
                             "SELECT expiration_time,type,ro,value,trunc,path"
                             " FROM datacache.gn180dc"
-                            " WHERE key=$1 AND type=$2 AND expiration_time >= $3"),
+                            " WHERE key=$1 AND type=$2 AND expiration_time >= $3"
+                            " ORDER BY expiration_time DESC"),
     GNUNET_PQ_make_prepare ("getk",
                             "SELECT expiration_time,type,ro,value,trunc,path"
                             " FROM datacache.gn180dc"
-                            " WHERE key=$1 AND expiration_time >= $2"),
+                            " WHERE key=$1 AND expiration_time >= $2"
+                            " ORDER BY expiration_time DESC"),
     GNUNET_PQ_make_prepare ("getex",
                             "SELECT LENGTH(value) AS len,oid,key"
                             " FROM datacache.gn180dc"

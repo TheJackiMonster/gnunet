@@ -221,17 +221,13 @@ heap_plugin_put (void *cls,
 struct GetContext
 {
   /**
-   * Function to call for each result.
+   * Matching values, collected before they are handed to the
+   * iterator so that they can be sorted by expiration time.
    */
-  GNUNET_DATACACHE_Iterator iter;
+  struct Value **values;
 
   /**
-   * Closure for @e iter.
-   */
-  void *iter_cls;
-
-  /**
-   * Number of results found.
+   * Number of entries in @e values.
    */
   unsigned int cnt;
 
@@ -258,7 +254,6 @@ get_cb (void *cls,
 {
   struct GetContext *get_ctx = cls;
   struct Value *val = value;
-  enum GNUNET_GenericReturnValue ret;
 
   if ( (get_ctx->type != val->block.type) &&
        (GNUNET_BLOCK_TYPE_ANY != get_ctx->type) )
@@ -279,13 +274,30 @@ get_cb (void *cls,
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Found result for key %s\n",
               GNUNET_h2s (key));
-  if (NULL != get_ctx->iter)
-    ret = get_ctx->iter (get_ctx->iter_cls,
-                         &val->block);
-  else
-    ret = GNUNET_YES;
-  get_ctx->cnt++;
-  return ret;
+  GNUNET_array_append (get_ctx->values,
+                       get_ctx->cnt,
+                       val);
+  return GNUNET_OK;
+}
+
+
+/**
+ * Sort values by expiration time, latest first.
+ */
+static int
+cmp_expiration (const void *a,
+                const void *b)
+{
+  const struct Value *va = *(struct Value **) a;
+  const struct Value *vb = *(struct Value **) b;
+
+  if (va->block.expiration_time.abs_value_us >
+      vb->block.expiration_time.abs_value_us)
+    return -1;
+  if (va->block.expiration_time.abs_value_us <
+      vb->block.expiration_time.abs_value_us)
+    return 1;
+  return 0;
 }
 
 
@@ -308,17 +320,35 @@ heap_plugin_get (void *cls,
                  void *iter_cls)
 {
   struct Plugin *plugin = cls;
-  struct GetContext get_ctx;
+  struct GetContext get_ctx = {
+    .type = type
+  };
+  unsigned int ret;
 
-  get_ctx.type = type;
-  get_ctx.iter = iter;
-  get_ctx.iter_cls = iter_cls;
-  get_ctx.cnt = 0;
   GNUNET_CONTAINER_multihashmap_get_multiple (plugin->map,
                                               key,
                                               &get_cb,
                                               &get_ctx);
-  return get_ctx.cnt;
+  /* Hand out the freshest block first: a key may hold several
+     versions of the same (mutable) block, and a requester that stops
+     at the first reply must not be given a nearly expired one. */
+  qsort (get_ctx.values,
+         get_ctx.cnt,
+         sizeof (struct Value *),
+         &cmp_expiration);
+  ret = 0;
+  for (unsigned int i = 0; i < get_ctx.cnt; i++)
+  {
+    ret++;
+    if ( (NULL != iter) &&
+         (GNUNET_OK != iter (iter_cls,
+                             &get_ctx.values[i]->block)) )
+      break;
+  }
+  GNUNET_array_grow (get_ctx.values,
+                     get_ctx.cnt,
+                     0);
+  return ret;
 }
 
 
@@ -461,6 +491,7 @@ heap_plugin_get_closest (void *cls,
   return num_results * 2;
 }
 
+
 void *
 libgnunet_plugin_datacache_heap_init (void *cls);
 
@@ -494,6 +525,7 @@ libgnunet_plugin_datacache_heap_init (void *cls)
        _ ("Heap datacache running\n"));
   return api;
 }
+
 
 void *
 libgnunet_plugin_datacache_heap_done (void *cls);

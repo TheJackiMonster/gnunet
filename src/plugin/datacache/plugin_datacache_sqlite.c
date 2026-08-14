@@ -941,6 +941,7 @@ libgnunet_plugin_datacache_sqlite_init (void *cls)
                    " WHERE key=?"
                    " AND type=?"
                    " AND expire >= ?"
+                   " ORDER BY expire DESC"
                    " LIMIT 1 OFFSET ?",
                    &plugin->get_stmt)) ||
       (SQLITE_OK !=
@@ -949,6 +950,7 @@ libgnunet_plugin_datacache_sqlite_init (void *cls)
                    " FROM ds180"
                    " WHERE key=?"
                    " AND expire >= ?"
+                   " ORDER BY expire DESC"
                    " LIMIT 1 OFFSET ?",
                    &plugin->get_any_stmt)) ||
       (SQLITE_OK !=
