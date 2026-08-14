@@ -7584,6 +7584,13 @@ transmit_cummulative_ack_cb (void *cls)
         RMO_NONE);
   }
   ac->num_acks = 0;
+  /* The deadline belonged to the batch we just sent.  #cummulative_ack()
+     only ever lowers it (GNUNET_TIME_absolute_min), so leaving it behind
+     means every later ACK is armed with GNUNET_SCHEDULER_add_at() on a time
+     that has already passed: the task fires on the next scheduler pass and
+     the batching this whole structure exists for is gone for good -- one
+     ACK message per received message, for the rest of the process' life. */
+  ac->min_transmission_time = GNUNET_TIME_UNIT_FOREVER_ABS;
   ac->task = GNUNET_SCHEDULER_add_delayed (ACK_CUMMULATOR_TIMEOUT,
                                            &destroy_ack_cummulator,
                                            ac);
