@@ -3574,6 +3574,14 @@ free_pending_message (struct PendingMessage *pm)
   if (NULL != pm->bpm)
   {
     free_fragment_tree (pm->bpm);
+    /* @e bpm is released with GNUNET_free() rather than through
+       #free_pending_message(), so nothing here ever unlinked the
+       acknowledgements attached to the box itself -- only those of its
+       fragments, via the call above.  They kept @e pm pointing into the
+       block we are about to release, and #handle_acknowledged() follows
+       that pointer when the ACK finally arrives. */
+    while (NULL != (pa = pm->bpm->pa_head))
+      free_pending_acknowledgement (pa);
     if (NULL != pm->bpm->qe)
     {
       struct QueueEntry *qe = pm->bpm->qe;
@@ -8201,6 +8209,7 @@ handle_acknowledged (struct PendingAcknowledgement *pa,
                      struct GNUNET_TIME_Relative ack_delay)
 {
   struct GNUNET_TIME_Relative delay;
+  struct PendingMessage *pm = pa->pm;
 
   delay = GNUNET_TIME_absolute_get_duration (pa->transmission_time);
   delay = GNUNET_TIME_relative_subtract (delay, ack_delay);
@@ -8208,9 +8217,16 @@ handle_acknowledged (struct PendingAcknowledgement *pa,
     update_queue_performance (pa->queue, delay, pa->message_size);
   if (NULL != pa->dvh && 1 == pa->num_send)
     update_dvh_performance (pa->dvh, delay, pa->message_size);
-  if (NULL != pa->pm)
-    completed_pending_message (pa->pm);
+  /* Retire @a pa BEFORE handing its message on.  completed_pending_message()
+     ends in free_pending_message() for anything it finishes, and that now
+     releases every acknowledgement still attached to the message -- this one
+     included.  Freeing it afterwards is a double free, and it aborts on the
+     GNUNET_assert() over multiuuidmap_remove() in
+     free_pending_acknowledgement(), the map entry having gone with the first
+     release.  Nothing below needs @a pa, only its message. */
   free_pending_acknowledgement (pa);
+  if (NULL != pm)
+    completed_pending_message (pm);
 }
 
 
