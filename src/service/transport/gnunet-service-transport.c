@@ -259,6 +259,25 @@
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 1)
 
 /**
+ * Lower bound on the RTT estimate we are willing to derive a
+ * retransmission deadline from.
+ *
+ * `struct PerformanceData::aged_rtt' is an exponential average over
+ * observed round trip times with no floor of its own, and over a UNIX
+ * domain socket or a loopback queue the observed RTT is a few microseconds.
+ * #transmit_on_queue() turns that straight into `next_attempt', so the
+ * message it just sent is eligible again on the very next pass -- and it
+ * arms that pass itself, unconditionally, with #GNUNET_TIME_UNIT_ZERO.  The
+ * result is a tight retransmission loop that saturates a core and drowns
+ * the communicator ("Dropping message: transport is too slow").
+ *
+ * Compare #MIN_FC_RETRANSMIT_DELAY, which exists for exactly the same
+ * reason on the flow control path.
+ */
+#define MIN_ACK_WAIT_DURATION \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MILLISECONDS, 10)
+
+/**
  * We only consider queues as "quality" connections when
  * suppressing the generation of DV initiation messages if
  * the latency of the queue is below this threshold.
@@ -13143,7 +13162,8 @@ transmit_on_queue (void *cls)
 
     if (GNUNET_TIME_UNIT_FOREVER_REL.rel_value_us !=
         queue->pd.aged_rtt.rel_value_us)
-      wait_duration = queue->pd.aged_rtt;
+      wait_duration = GNUNET_TIME_relative_max (queue->pd.aged_rtt,
+                                                MIN_ACK_WAIT_DURATION);
     else
     {
       wait_duration = DEFAULT_ACK_WAIT_DURATION;
