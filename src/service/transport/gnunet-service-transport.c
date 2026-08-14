@@ -12359,6 +12359,21 @@ fragment_message (struct Queue *queue,
     ff = frag;
   }
 
+  if (pm == ff)
+  {
+    /* Neither the descent nor the branch above moved us off @a pm, so there
+       is no fragment to send: @e head_frag is empty *and* @e frag_off says
+       everything was already cut.  completed_pending_message() leaves
+       exactly that state behind when the last outstanding fragment is
+       acknowledged but its condition for finishing the root does not hold
+       (@e frag_off having been advanced past the boxed payload size, or the
+       root being a reliability box).  The rotate below then dereferences
+       @e frag_parent, which is NULL for the message on @e pending_msg_head.
+
+       Report "nothing to fragment" instead; the caller reschedules. */
+    GNUNET_break (0);
+    return NULL;
+  }
   /* Move head to the tail and return it */
   GNUNET_CONTAINER_MDLL_remove (frag,
                                 ff->frag_parent->head_frag,
@@ -13057,7 +13072,10 @@ transmit_on_queue (void *cls)
                   queue->address,
                   GNUNET_i2s (&n->pid),
                   sc.best->logging_uuid);
-      schedule_transmit_on_queue (GNUNET_TIME_UNIT_ZERO,
+      /* NOT with a zero delay: nothing about @a queue or about the message
+         changed between here and the next pass, so "trying again" at once
+         is a busy loop that reproduces the failure at scheduler speed. */
+      schedule_transmit_on_queue (MIN_ACK_WAIT_DURATION,
                                   queue,
                                   GNUNET_SCHEDULER_PRIORITY_DEFAULT);
       return;
@@ -13076,7 +13094,8 @@ transmit_on_queue (void *cls)
         queue->address,
         GNUNET_i2s (&n->pid),
         sc.best->logging_uuid);
-      schedule_transmit_on_queue (GNUNET_TIME_UNIT_ZERO,
+      /* Same reasoning as for the fragmentation failure above. */
+      schedule_transmit_on_queue (MIN_ACK_WAIT_DURATION,
                                   queue,
                                   GNUNET_SCHEDULER_PRIORITY_DEFAULT);
       return;
