@@ -74,6 +74,21 @@
  */
 #define DHT_GNS_REPLICATION_LEVEL 10
 
+/**
+ * If a block we found in the namecache expires within this time, look
+ * for a fresher version of it in the DHT while we answer from the
+ * cache.  Without this, a resolver keeps serving the version it
+ * happened to fetch until it dies, and then pays a cold DHT lookup.
+ */
+#define BLOCK_REFRESH_THRESHOLD GNUNET_TIME_relative_multiply ( \
+          GNUNET_TIME_UNIT_MINUTES, 5)
+
+/**
+ * How long do we leave a background refresh GET running?
+ */
+#define BLOCK_REFRESH_TIMEOUT GNUNET_TIME_relative_multiply ( \
+          GNUNET_TIME_UNIT_SECONDS, 30)
+
 
 /**
  * DLL to hold the authority chain we had to pass in the resolution
@@ -437,6 +452,45 @@ struct CacheOps
 
 
 /**
+ * Background lookup for a fresher version of a block that is still in
+ * the namecache but about to expire.  Nobody waits for the result; it
+ * only updates the namecache.
+ */
+struct RefreshOps
+{
+  /**
+   * Organized in a DLL.
+   */
+  struct RefreshOps *next;
+
+  /**
+   * Organized in a DLL.
+   */
+  struct RefreshOps *prev;
+
+  /**
+   * Our DHT GET.
+   */
+  struct GNUNET_DHT_GetHandle *get_handle;
+
+  /**
+   * Task that ends this refresh.
+   */
+  struct GNUNET_SCHEDULER_Task *timeout_task;
+
+  /**
+   * Query we are refreshing.
+   */
+  struct GNUNET_HashCode query;
+
+  /**
+   * Expiration time of the best block we have seen so far.
+   */
+  struct GNUNET_TIME_Absolute expiration;
+};
+
+
+/**
  * Our handle to the namecache service
  */
 static struct GNUNET_NAMECACHE_Handle *namecache_handle;
@@ -475,6 +529,16 @@ static struct CacheOps *co_head;
  * Organized in a DLL.
  */
 static struct CacheOps *co_tail;
+
+/**
+ * Organized in a DLL.
+ */
+static struct RefreshOps *ro_head;
+
+/**
+ * Organized in a DLL.
+ */
+static struct RefreshOps *ro_tail;
 
 /**
  * Use namecache
@@ -2719,6 +2783,146 @@ start_dht_request (struct GNS_ResolverHandle *rh,
 
 
 /**
+ * End a background refresh.
+ *
+ * @param ro refresh to stop
+ */
+static void
+refresh_stop (struct RefreshOps *ro)
+{
+  GNUNET_CONTAINER_DLL_remove (ro_head,
+                               ro_tail,
+                               ro);
+  if (NULL != ro->timeout_task)
+    GNUNET_SCHEDULER_cancel (ro->timeout_task);
+  GNUNET_DHT_get_stop (ro->get_handle);
+  GNUNET_free (ro);
+}
+
+
+/**
+ * Nothing fresher showed up in time.
+ *
+ * @param cls the `struct RefreshOps`
+ */
+static void
+refresh_timeout (void *cls)
+{
+  struct RefreshOps *ro = cls;
+
+  ro->timeout_task = NULL;
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "No fresher block for %s found in the DHT\n",
+              GNUNET_h2s (&ro->query));
+  refresh_stop (ro);
+}
+
+
+/**
+ * A background refresh returned a block.  If it is fresher than the
+ * one we are serving, put it into the namecache and stop.
+ *
+ * @param cls the `struct RefreshOps`
+ */
+static void
+handle_refresh_response (void *cls,
+                         struct GNUNET_TIME_Absolute exp,
+                         const struct GNUNET_HashCode *key,
+                         const struct GNUNET_PeerIdentity *trunc_peer,
+                         const struct GNUNET_DHT_PathElement *get_path,
+                         unsigned int get_path_length,
+                         const struct GNUNET_DHT_PathElement *put_path,
+                         unsigned int put_path_length,
+                         enum GNUNET_BLOCK_Type type,
+                         size_t size,
+                         const void *data)
+{
+  struct RefreshOps *ro = cls;
+  const struct GNUNET_GNSRECORD_Block *block = data;
+  struct GNUNET_TIME_Absolute expiration;
+  struct CacheOps *co;
+
+  (void) exp;
+  (void) key;
+  (void) trunc_peer;
+  (void) get_path;
+  (void) get_path_length;
+  (void) put_path;
+  (void) put_path_length;
+  (void) type;
+  if ( (size < sizeof (struct GNUNET_GNSRECORD_Block)) ||
+       (size != GNUNET_GNSRECORD_block_get_size (block)) )
+  {
+    /* how did this pass DHT block validation!? */
+    GNUNET_break (0);
+    return;
+  }
+  expiration = GNUNET_GNSRECORD_block_get_expiration (block);
+  if (expiration.abs_value_us <= ro->expiration.abs_value_us)
+    return; /* not an improvement, keep looking */
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Refreshing cached block for %s, now expires %s\n",
+              GNUNET_h2s (&ro->query),
+              GNUNET_STRINGS_absolute_time_to_string (expiration));
+  co = GNUNET_new (struct CacheOps);
+  co->namecache_qe_cache = GNUNET_NAMECACHE_block_cache (namecache_handle,
+                                                         block,
+                                                         &
+                                                         namecache_cache_continuation,
+                                                         co);
+  GNUNET_CONTAINER_DLL_insert (co_head,
+                               co_tail,
+                               co);
+  refresh_stop (ro);
+}
+
+
+/**
+ * Ask the DHT for a fresher version of @a query while we answer from a
+ * namecache entry that is about to expire.  Nobody waits for this.
+ *
+ * @param query key of the block to refresh
+ * @param expiration expiration time of the block we have
+ */
+static void
+start_refresh (const struct GNUNET_HashCode *query,
+               struct GNUNET_TIME_Absolute expiration)
+{
+  struct RefreshOps *ro;
+
+  for (ro = ro_head; NULL != ro; ro = ro->next)
+    if (0 == GNUNET_memcmp (&ro->query,
+                            query))
+      return; /* already refreshing this one */
+  ro = GNUNET_new (struct RefreshOps);
+  ro->query = *query;
+  ro->expiration = expiration;
+  ro->get_handle = GNUNET_DHT_get_start (dht_handle,
+                                         GNUNET_BLOCK_TYPE_GNS_NAMERECORD,
+                                         query,
+                                         DHT_GNS_REPLICATION_LEVEL,
+                                         GNUNET_DHT_RO_DEMULTIPLEX_EVERYWHERE,
+                                         NULL, 0,
+                                         &handle_refresh_response,
+                                         ro);
+  if (NULL == ro->get_handle)
+  {
+    GNUNET_free (ro);
+    return;
+  }
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Looking for a fresher block for %s in the DHT\n",
+              GNUNET_h2s (query));
+  ro->timeout_task = GNUNET_SCHEDULER_add_delayed (BLOCK_REFRESH_TIMEOUT,
+                                                   &refresh_timeout,
+                                                   ro);
+  GNUNET_CONTAINER_DLL_insert (ro_head,
+                               ro_tail,
+                               ro);
+}
+
+
+/**
  * Process a records that were decrypted from a block that we got from
  * the namecache.  Simply calls #handle_gns_resolution_result().
  *
@@ -2759,9 +2963,13 @@ handle_namecache_block_response (void *cls,
   const struct GNUNET_CRYPTO_BlindablePublicKey *auth =
     &ac->authority_info.gns_authority;
   struct GNUNET_HashCode query;
+  bool dht_allowed;
 
   GNUNET_assert (NULL != rh->namecache_qe);
   rh->namecache_qe = NULL;
+  dht_allowed = ((GNUNET_GNS_LO_DEFAULT == rh->options) ||
+                 ((GNUNET_GNS_LO_LOCAL_MASTER == rh->options) &&
+                  (ac != rh->ac_head)));
   if (NULL == block)
     GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
                 "No block found\n");
@@ -2770,9 +2978,7 @@ handle_namecache_block_response (void *cls,
                 "Got block with expiration %s\n",
                 GNUNET_STRINGS_absolute_time_to_string (
                   GNUNET_GNSRECORD_block_get_expiration (block)));
-  if (((GNUNET_GNS_LO_DEFAULT == rh->options) ||
-       ((GNUNET_GNS_LO_LOCAL_MASTER == rh->options) &&
-        (ac != rh->ac_head))) &&
+  if (dht_allowed &&
       ((NULL == block) ||
        (0 == GNUNET_TIME_absolute_get_remaining (
           GNUNET_GNSRECORD_block_get_expiration (block)).
@@ -2807,6 +3013,21 @@ handle_namecache_block_response (void *cls,
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Received result from namecache for label `%s'\n",
               ac->label);
+  /* The block is still valid, but a record set that is about to expire
+     has almost certainly been republished by now; get that version
+     into the cache before this one dies, instead of paying a cold DHT
+     lookup then. */
+  if (dht_allowed &&
+      (GNUNET_TIME_absolute_get_remaining (
+         GNUNET_GNSRECORD_block_get_expiration (block)).rel_value_us <
+       BLOCK_REFRESH_THRESHOLD.rel_value_us))
+  {
+    GNUNET_GNSRECORD_query_from_public_key (auth,
+                                            label,
+                                            &query);
+    start_refresh (&query,
+                   GNUNET_GNSRECORD_block_get_expiration (block));
+  }
 
   if (GNUNET_OK !=
       GNUNET_GNSRECORD_block_decrypt (block,
@@ -3205,6 +3426,8 @@ GNS_resolver_done ()
               NULL);
     GNS_resolver_lookup_cancel (rh);
   }
+  while (NULL != ro_head)
+    refresh_stop (ro_head);
   while (NULL != (co = co_head))
   {
     GNUNET_CONTAINER_DLL_remove (co_head,
