@@ -6145,6 +6145,27 @@ consider_sending_fc (void *cls)
   struct Neighbour *n = vl->n;
   size_t addresses_size;
 
+  /* Most of our callers are not the retransmit task but inbound events:
+     handle_flow_control() ends in check_vl_transmission(), which calls us
+     once per flow-control-stalled message, and the peer's answer to what we
+     send here arrives as another handle_flow_control().  On a link whose
+     head message does not fit the window that is a ping-pong with nothing
+     to damp it -- the backoff and the MIN_FC_RETRANSMIT_DELAY floor at the
+     bottom of this function only ever governed @e fc_retransmit_task, which
+     these callers bypass.  If the chain is armed and we just sent one, let
+     the task do it. */
+  if ((NULL != vl->fc_retransmit_task) &&
+      (GNUNET_TIME_absolute_get_duration (vl->last_fc_transmission).rel_value_us
+       < MIN_FC_RETRANSMIT_DELAY.rel_value_us))
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Not sending FC to %s: one went out less than %s ago\n",
+                GNUNET_i2s (&vl->target),
+                GNUNET_STRINGS_relative_time_to_string (
+                  MIN_FC_RETRANSMIT_DELAY,
+                  GNUNET_YES));
+    return;
+  }
   if ((GNUNET_YES != vl->confirmed) &&
       (NULL == lookup_neighbour (&vl->target)) &&
       (NULL == GNUNET_CONTAINER_multipeermap_get (dv_routes, &vl->target)))
