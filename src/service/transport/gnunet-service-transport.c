@@ -8387,22 +8387,37 @@ path_cleanup_cb (void *cls)
 {
   struct DistanceVector *dv = cls;
   struct DistanceVectorHop *pos;
+  struct GNUNET_TIME_Absolute next;
 
   dv->timeout_task = NULL;
-  while (NULL != (pos = dv->dv_head))
+  /* @e dv_head is NOT sorted by @e timeout: learn_dv_path() inserts a new
+     hop at the head, and moves a rediscovered one back to the head, so the
+     list runs newest (i.e. latest deadline) first.  Stopping at the first
+     live entry therefore inspected exactly the youngest hop and re-armed
+     for *its* deadline, which is the last one of the whole set: expired
+     hops behind it were never collected, and check_vl_transmission() kept
+     skipping them one by one for as long as the route lived.  Sweep all of
+     them and come back for the earliest survivor. */
+  next = GNUNET_TIME_UNIT_FOREVER_ABS;
+  pos = dv->dv_head;
+  while (NULL != pos)
   {
+    struct DistanceVectorHop *next_pos = pos->next_dv;
+
     GNUNET_assert (dv == pos->dv);
-    if (GNUNET_TIME_absolute_get_remaining (pos->timeout).rel_value_us > 0)
-      break;
-    free_distance_vector_hop (pos);
+    if (0 == GNUNET_TIME_absolute_get_remaining (pos->timeout).rel_value_us)
+      free_distance_vector_hop (pos);
+    else
+      next = GNUNET_TIME_absolute_min (next, pos->timeout);
+    pos = next_pos;
   }
-  if (NULL == pos)
+  if (NULL == dv->dv_head)
   {
     free_dv_route (dv);
     return;
   }
   dv->timeout_task =
-    GNUNET_SCHEDULER_add_at (pos->timeout, &path_cleanup_cb, dv);
+    GNUNET_SCHEDULER_add_at (next, &path_cleanup_cb, dv);
 }
 
 
