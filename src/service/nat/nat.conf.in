@@ -15,6 +15,13 @@ ENABLE_UPNP = YES
 # Enable scanning for all system IP addresses?
 ENABLE_IPSCAN = YES
 
+# Report addresses that are only meaningful on this host (loopback and
+# IPv6 link-local) to clients that did not explicitly bind to them?  Such
+# an address ends up in our HELLO, where a remote peer cannot use it and
+# may connect to a service of its own instead.  Only useful for test
+# setups that run several peers on one machine.
+RETURN_LOCAL_ADDRESSES = NO
+
 # Disable IPv6 support
 # FIXME: move entirely to transport plugins!
 DISABLEV6 = NO

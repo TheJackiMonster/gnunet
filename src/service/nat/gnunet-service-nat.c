@@ -340,6 +340,15 @@ int enable_upnp;
 int enable_ipscan;
 
 /**
+ * Do we report addresses that are only meaningful on this host to clients
+ * that did not explicitly bind to them?  #GNUNET_YES only for tests that
+ * run several peers on one machine; everywhere else such an address just
+ * ends up in our HELLO, where it is at best useless and at worst points a
+ * remote peer at a service of its own.
+ */
+static int return_local_addresses;
+
+/**
  * Remove and free an entry from the #lal_head DLL.
  *
  * @param lal entry to free
@@ -721,6 +730,11 @@ check_notify_client (struct LocalAddressList *delta,
       if (AF_INET != ch->caddrs[i].ss.ss_family)
         continue;     /* IPv4 not relevant */
       c4 = (const struct sockaddr_in *) &ch->caddrs[i].ss;
+      if ((GNUNET_YES != return_local_addresses) &&
+          (0 == c4->sin_addr.s_addr) &&
+          match_ipv4 ("127.0.0.1", &v4.sin_addr, 8))
+        continue;     /* bound to "any", and this is loopback: nobody else
+                         can reach it, so do not let it end up in a HELLO */
       if (match_ipv4 ("127.0.0.1", &c4->sin_addr, 8) &&
           (0 != c4->sin_addr.s_addr) &&
           (! match_ipv4 ("127.0.0.1", &v4.sin_addr, 8)))
@@ -763,6 +777,16 @@ check_notify_client (struct LocalAddressList *delta,
       if (AF_INET6 != ch->caddrs[i].ss.ss_family)
         continue;     /* IPv4 not relevant */
       c6 = (const struct sockaddr_in6 *) &ch->caddrs[i].ss;
+      if ((GNUNET_YES != return_local_addresses) &&
+          (0 == GNUNET_memcmp (&c6->sin6_addr,
+                               &in6addr_any)) &&
+          (match_ipv6 ("::1", &v6.sin6_addr, 128) ||
+           match_ipv6 ("fe80::", &v6.sin6_addr, 10)))
+        continue;     /* bound to "any", and this address is either loopback
+                         or link-local.  Neither is reachable from another
+                         host -- a link-local address is not even usable
+                         without the scope identifier, which does not
+                         survive the trip through a HELLO. */
       if (match_ipv6 ("::1", &c6->sin6_addr, 128) &&
           (0 != GNUNET_memcmp (&c6->sin6_addr,
                                &in6addr_any)) &&
@@ -2002,6 +2026,10 @@ run (void *cls,
                                            &stun_stale_timeout))
     stun_stale_timeout = GNUNET_TIME_UNIT_HOURS;
 
+  return_local_addresses
+    = GNUNET_CONFIGURATION_get_value_yesno (cfg,
+                                            "NAT",
+                                            "RETURN_LOCAL_ADDRESSES");
   /* Check for UPnP */
   enable_upnp
     = GNUNET_CONFIGURATION_get_value_yesno (cfg,
