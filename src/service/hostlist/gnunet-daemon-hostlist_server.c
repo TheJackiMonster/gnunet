@@ -45,7 +45,18 @@
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MINUTES, 5)
 
 /**
- * Map with hellos we build the hostlist with.
+ * How long do we wait after learning about a HELLO before we rebuild the
+ * hostlist we serve?  Rebuilding walks every HELLO we know and re-encodes
+ * all of them, so a PEERSTORE notification must not trigger one on its
+ * own: they arrive in batches (the initial iteration of the monitor, or
+ * everything our own client half just downloaded), and one rebuild per
+ * batch is all that batch is worth.
+ */
+#define REBUILD_DELAY \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 1)
+
+/**
+ * Map with hellos we build the hostlist with.  At most one HELLO per peer.
  */
 struct GNUNET_CONTAINER_MultiPeerMap *hellos;
 
@@ -95,6 +106,12 @@ static struct GNUNET_SCHEDULER_Task *hostlist_task_v4;
  * Our primary task for IPv6.
  */
 static struct GNUNET_SCHEDULER_Task *hostlist_task_v6;
+
+/**
+ * Task that rebuilds our response from #hellos, or NULL if no
+ * rebuild is pending.
+ */
+static struct GNUNET_SCHEDULER_Task *rebuild_task;
 
 /**
  * Our canonical response.
@@ -290,6 +307,70 @@ host_processor (void *cls,
   GNUNET_memcpy (&builder->data[old], hello, s);
 
   return GNUNET_YES;
+}
+
+
+/**
+ * Free one HELLO of #hellos.
+ *
+ * @param cls closure, NULL
+ * @param peer the peer the HELLO is for
+ * @param value the `struct GNUNET_MessageHeader *` to free
+ * @return #GNUNET_YES (continue to iterate)
+ */
+static enum GNUNET_GenericReturnValue
+free_hello (void *cls,
+            const struct GNUNET_PeerIdentity *peer,
+            void *value)
+{
+  (void) cls;
+  (void) peer;
+  GNUNET_free (value);
+  return GNUNET_YES;
+}
+
+
+/**
+ * Rebuild the hostlist we serve from all the HELLOs we know.
+ *
+ * @param cls closure, NULL
+ */
+static void
+rebuild_hostlist (void *cls)
+{
+  (void) cls;
+  rebuild_task = NULL;
+  if (NULL != builder)
+  {
+    GNUNET_free (builder->data);
+    builder->size = 0;
+    builder->data = NULL;
+  }
+  else
+  {
+    builder = GNUNET_new (struct HostSet);
+  }
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Rebuilding hostlist from %u HELLOs\n",
+              GNUNET_CONTAINER_multipeermap_size (hellos));
+  if (0 != GNUNET_CONTAINER_multipeermap_iterate (hellos,
+                                                  &host_processor,
+                                                  NULL))
+    finish_response ();
+}
+
+
+/**
+ * Ask for the hostlist to be rebuilt, unless that is already pending.
+ */
+static void
+schedule_rebuild ()
+{
+  if (NULL != rebuild_task)
+    return;
+  rebuild_task = GNUNET_SCHEDULER_add_delayed (REBUILD_DELAY,
+                                               &rebuild_hostlist,
+                                               NULL);
 }
 
 
@@ -557,7 +638,7 @@ process_notify (void *cls,
 {
   unsigned int map_size;
   struct GNUNET_MessageHeader *hello_cpy;
-  struct GNUNET_PeerIdentity *peer_cpy;
+  struct GNUNET_MessageHeader *old_hello;
   struct GNUNET_MessageHeader *hello;
 
   map_size = GNUNET_CONTAINER_multipeermap_size (hellos);
@@ -591,32 +672,30 @@ process_notify (void *cls,
     GNUNET_PEERSTORE_monitor_next (peerstore_notify, 1);
     return;
   }
-  if (NULL != builder)
-  {
-    GNUNET_free (builder->data);
-    builder->size = 0;
-    builder->data = NULL;
-  }
-  else
-  {
-    builder = GNUNET_new (struct HostSet);
-  }
-
-  peer_cpy = GNUNET_malloc (sizeof (struct GNUNET_PeerIdentity));
-  GNUNET_memcpy (peer_cpy, &record->peer, sizeof (struct GNUNET_PeerIdentity));
+  /* A peer has exactly one current HELLO, and PEERSTORE tells us about
+     every store of it -- our own client half alone re-stores everything
+     it downloads, on every download round.  Appending here (as
+     #GNUNET_CONTAINER_MULTIHASHMAPOPTION_MULTIPLE did) meant the map grew
+     without bound, every entry was leaked, and each rebuild re-encoded
+     the same HELLO once per copy. */
   hello_cpy = GNUNET_malloc (ntohs (hello->size));
   GNUNET_memcpy (hello_cpy, hello, ntohs (hello->size));
+  old_hello = GNUNET_CONTAINER_multipeermap_get (hellos,
+                                                 &record->peer);
+  if (NULL != old_hello)
+  {
+    GNUNET_assert (GNUNET_YES ==
+                   GNUNET_CONTAINER_multipeermap_remove (hellos,
+                                                         &record->peer,
+                                                         old_hello));
+    GNUNET_free (old_hello);
+  }
   GNUNET_assert (GNUNET_YES ==
                  GNUNET_CONTAINER_multipeermap_put (hellos,
-                                                    peer_cpy,
-                                                    (struct
-                                                     GNUNET_MessageHeader *)
+                                                    &record->peer,
                                                     hello_cpy,
-                                                    GNUNET_CONTAINER_MULTIHASHMAPOPTION_MULTIPLE));
-  if (0 != GNUNET_CONTAINER_multipeermap_iterate (hellos,
-                                                  &host_processor,
-                                                  NULL))
-    finish_response ();
+                                                    GNUNET_CONTAINER_MULTIHASHMAPOPTION_UNIQUE_ONLY));
+  schedule_rebuild ();
   map_size = GNUNET_CONTAINER_multipeermap_size (hellos);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "1 Peerstore is notifying us to rebuild our hostlist map size %u peer %s\n",
@@ -768,7 +847,9 @@ GNUNET_HOSTLIST_server_start (const struct GNUNET_CONFIGURATION_Handle *c,
   const struct sockaddr *sa4;
   const struct sockaddr *sa6;
 
-  hellos = GNUNET_CONTAINER_multipeermap_create (16, GNUNET_YES);
+  /* Keys are copied: #process_notify() puts the identity of a borrowed
+     PEERSTORE record, which does not outlive the callback. */
+  hellos = GNUNET_CONTAINER_multipeermap_create (16, GNUNET_NO);
   advertising = advertise;
   if (! advertising)
   {
@@ -967,6 +1048,11 @@ void
 GNUNET_HOSTLIST_server_stop ()
 {
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Hostlist server shutdown\n");
+  if (NULL != rebuild_task)
+  {
+    GNUNET_SCHEDULER_cancel (rebuild_task);
+    rebuild_task = NULL;
+  }
   if (NULL != hostlist_task_v6)
   {
     GNUNET_SCHEDULER_cancel (hostlist_task_v6);
@@ -1011,6 +1097,14 @@ GNUNET_HOSTLIST_server_stop ()
     GNUNET_free (builder->data);
     GNUNET_free (builder);
     builder = NULL;
+  }
+  if (NULL != hellos)
+  {
+    GNUNET_CONTAINER_multipeermap_iterate (hellos,
+                                           &free_hello,
+                                           NULL);
+    GNUNET_CONTAINER_multipeermap_destroy (hellos);
+    hellos = NULL;
   }
   if (NULL != peerstore)
   {
