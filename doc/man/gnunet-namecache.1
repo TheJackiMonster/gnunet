@@ -30,6 +30,7 @@
 .Sh SYNOPSIS
 .Nm
 .Op Fl c Ar FILENAME | Fl -config= Ns Ar FILENAME
+.Op Fl d | -delete
 .Op Fl h | -help
 .Op Fl L Ar LOGLEVEL | Fl -loglevel= Ns Ar LOGLEVEL
 .Op Fl n Ar NAME | Fl -name= Ns Ar NAME
@@ -37,11 +38,16 @@
 .Op Fl z Ar PKEY | Fl -zone= Ns Ar PKEY
 .Sh DESCRIPTION
 .Nm
-can be used to inspect values in the namecache.
+can be used to inspect and remove values in the namecache.
 It is passed the mandatory option 'z' ('--zone=') with the argument PKEY, and the mandatory option 'n' ('--name=') with the argument NAME.
 .Bl -tag -width indent
 .It Fl c Ar FILENAME | Fl -config= Ns Ar FILENAME
 Use the configuration file FILENAME.
+.It Fl d | -delete
+Remove the cached block instead of displaying it.
+The next resolution of that label then has to go to the DHT again,
+which is useful when a resolver is serving a record set that has been
+updated since it was cached.
 .It Fl h | -help
 Print short help on options.
 .It Fl L Ar LOGLEVEL | Fl -loglevel= Ns Ar LOGLEVEL

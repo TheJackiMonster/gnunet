@@ -167,7 +167,8 @@ database_setup (struct Plugin *plugin)
       line = strtok (NULL, "\n");
       entry = GNUNET_malloc (sizeof(struct FlatFileEntry));
       GNUNET_assert (GNUNET_OK == GNUNET_CRYPTO_hash_from_string (query,
-                                                                  &entry->query));
+                                                                  &entry->query)
+                     );
       GNUNET_STRINGS_base64_decode (block,
                                     strlen (block),
                                     (void **) &block_buffer);
@@ -372,6 +373,32 @@ namecache_lookup_block (void *cls,
   return GNUNET_YES;
 }
 
+
+/**
+ * Remove the block for a particular zone and label from the
+ * datastore.
+ *
+ * @param cls closure (internal context for the plugin)
+ * @param query hash of public key derived from the zone and the label
+ * @return #GNUNET_OK on success, #GNUNET_NO if there was no such block,
+ *         #GNUNET_SYSERR on error
+ */
+static int
+namecache_del_block (void *cls,
+                     const struct GNUNET_HashCode *query)
+{
+  struct Plugin *plugin = cls;
+
+  if (0 == GNUNET_CONTAINER_multihashmap_remove_all (plugin->hm,
+                                                     query))
+    return GNUNET_NO;
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Removed block under derived key `%s'\n",
+              GNUNET_h2s_full (query));
+  return GNUNET_OK;
+}
+
+
 void *
 libgnunet_plugin_namecache_flat_init (void *cls);
 
@@ -401,10 +428,12 @@ libgnunet_plugin_namecache_flat_init (void *cls)
   api->cls = &plugin;
   api->cache_block = &namecache_cache_block;
   api->lookup_block = &namecache_lookup_block;
+  api->del_block = &namecache_del_block;
   GNUNET_log (GNUNET_ERROR_TYPE_INFO,
               _ ("flat plugin running\n"));
   return api;
 }
+
 
 void *
 libgnunet_plugin_namecache_flat_done (void *cls);

@@ -313,6 +313,43 @@ handle_block_cache (void *cls,
 
 
 /**
+ * Handles a #GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE message
+ *
+ * @param cls our `struct NamecacheClient`
+ * @param bd_msg message to process
+ */
+static void
+handle_block_delete (void *cls,
+                     const struct BlockDeleteMessage *bd_msg)
+{
+  struct NamecacheClient *nc = cls;
+  struct GNUNET_MQ_Envelope *env;
+  struct BlockDeleteResponseMessage *bdr_msg;
+  int res;
+
+  GNUNET_STATISTICS_update (statistics,
+                            "blocks removed",
+                            1,
+                            GNUNET_NO);
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Received NAMECACHE_BLOCK_DELETE message for `%s'\n",
+              GNUNET_h2s (&bd_msg->query));
+  if (NULL == GSN_database->del_block)
+    res = GNUNET_SYSERR;
+  else
+    res = GSN_database->del_block (GSN_database->cls,
+                                   &bd_msg->query);
+  env = GNUNET_MQ_msg (bdr_msg,
+                       GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE_RESPONSE);
+  bdr_msg->gns_header.r_id = bd_msg->gns_header.r_id;
+  bdr_msg->op_result = htonl (res);
+  GNUNET_MQ_send (nc->mq,
+                  env);
+  GNUNET_SERVICE_client_continue (nc->client);
+}
+
+
+/**
  * Process namecache requests.
  *
  * @param cls closure
@@ -368,8 +405,8 @@ run (void *cls,
  * Define "main" method using service macro.
  */
 GNUNET_SERVICE_MAIN
-(GNUNET_OS_project_data_gnunet(),
- "namecache",
+  (GNUNET_OS_project_data_gnunet (),
+  "namecache",
   GNUNET_SERVICE_OPTION_NONE,
   &run,
   &client_connect_cb,
@@ -383,6 +420,10 @@ GNUNET_SERVICE_MAIN
                          GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_CACHE,
                          struct BlockCacheMessage,
                          NULL),
+  GNUNET_MQ_hd_fixed_size (block_delete,
+                           GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE,
+                           struct BlockDeleteMessage,
+                           NULL),
   GNUNET_MQ_handler_end ());
 
 

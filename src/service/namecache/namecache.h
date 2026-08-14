@@ -108,6 +108,41 @@ struct BlockCacheMessage
 
 
 /**
+ * Remove a block from the namecache.
+ */
+struct BlockDeleteMessage
+{
+  /**
+   * Type will be #GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE
+   */
+  struct GNUNET_NAMECACHE_Header gns_header;
+
+  /**
+   * The query.
+   */
+  struct GNUNET_HashCode query GNUNET_PACKED;
+};
+
+
+/**
+ * Response to a request to remove a block.
+ */
+struct BlockDeleteResponseMessage
+{
+  /**
+   * Type will be #GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE_RESPONSE
+   */
+  struct GNUNET_NAMECACHE_Header gns_header;
+
+  /**
+   * #GNUNET_OK on success, #GNUNET_NO if there was no such block,
+   * #GNUNET_SYSERR on error
+   */
+  int32_t op_result GNUNET_PACKED;
+};
+
+
+/**
  * Response to a request to cache a block.
  */
 struct BlockCacheResponseMessage

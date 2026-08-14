@@ -286,6 +286,38 @@ handle_block_cache_response (void *cls,
 
 
 /**
+ * Handle an incoming message of type
+ * #GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE_RESPONSE
+ *
+ * @param cls the `struct GNUNET_NAMECACHE_Handle`
+ * @param msg the message we received
+ */
+static void
+handle_block_delete_response (void *cls,
+                              const struct BlockDeleteResponseMessage *msg)
+{
+  struct GNUNET_NAMECACHE_Handle *h = cls;
+  struct GNUNET_NAMECACHE_QueueEntry *qe;
+  int res;
+
+  LOG (GNUNET_ERROR_TYPE_DEBUG,
+       "Received BLOCK_DELETE_RESPONSE\n");
+  qe = find_qe (h,
+                ntohl (msg->gns_header.r_id));
+  if (NULL == qe)
+    return;
+  res = ntohl (msg->op_result);
+  if (NULL != qe->cont)
+    qe->cont (qe->cont_cls,
+              res,
+              (GNUNET_SYSERR == res)
+              ? _ ("Namecache failed to remove block")
+              : NULL);
+  GNUNET_free (qe);
+}
+
+
+/**
  * Generic error handler, called with the appropriate error code and
  * the same closure specified at the creation of the message queue.
  * Not every message queue implementation supports an error handler.
@@ -319,6 +351,10 @@ reconnect (struct GNUNET_NAMECACHE_Handle *h)
     GNUNET_MQ_hd_fixed_size (block_cache_response,
                              GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_CACHE_RESPONSE,
                              struct BlockCacheResponseMessage,
+                             h),
+    GNUNET_MQ_hd_fixed_size (block_delete_response,
+                             GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE_RESPONSE,
+                             struct BlockDeleteResponseMessage,
                              h),
     GNUNET_MQ_handler_end ()
   };
@@ -491,6 +527,50 @@ GNUNET_NAMECACHE_block_cache (struct GNUNET_NAMECACHE_Handle *h,
   GNUNET_memcpy (&msg[1],
                  block,
                  blen);
+  GNUNET_MQ_send (h->mq,
+                  env);
+  return qe;
+}
+
+
+/**
+ * Remove an item from the namecache.
+ *
+ * @param h handle to the namecache
+ * @param derived_hash hash of zone key combined with name to remove
+ * @param cont continuation to call when done
+ * @param cont_cls closure for @a cont
+ * @return handle to abort the request, NULL on error
+ */
+struct GNUNET_NAMECACHE_QueueEntry *
+GNUNET_NAMECACHE_block_delete (struct GNUNET_NAMECACHE_Handle *h,
+                               const struct GNUNET_HashCode *derived_hash,
+                               GNUNET_NAMECACHE_ContinuationWithStatus cont,
+                               void *cont_cls)
+{
+  struct GNUNET_NAMECACHE_QueueEntry *qe;
+  struct BlockDeleteMessage *msg;
+  struct GNUNET_MQ_Envelope *env;
+  uint32_t rid;
+
+  if (NULL == h->mq)
+    return NULL;
+  LOG (GNUNET_ERROR_TYPE_DEBUG,
+       "Removing block under %s\n",
+       GNUNET_h2s (derived_hash));
+  rid = get_op_id (h);
+  qe = GNUNET_new (struct GNUNET_NAMECACHE_QueueEntry);
+  qe->nsh = h;
+  qe->cont = cont;
+  qe->cont_cls = cont_cls;
+  qe->op_id = rid;
+  GNUNET_CONTAINER_DLL_insert_tail (h->op_head,
+                                    h->op_tail,
+                                    qe);
+  env = GNUNET_MQ_msg (msg,
+                       GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE);
+  msg->gns_header.r_id = htonl (rid);
+  msg->query = *derived_hash;
   GNUNET_MQ_send (h->mq,
                   env);
   return qe;

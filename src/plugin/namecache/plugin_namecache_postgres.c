@@ -75,6 +75,9 @@ reconnect_setup (void *cls,
     GNUNET_PQ_make_prepare ("delete_block",
                             "DELETE FROM namecache.ns096blocks"
                             " WHERE query=$1 AND expiration_time<=$2"),
+    GNUNET_PQ_make_prepare ("purge_block",
+                            "DELETE FROM namecache.ns096blocks"
+                            " WHERE query=$1"),
     GNUNET_PQ_make_prepare ("lookup_block",
                             "SELECT block"
                             " FROM namecache.ns096blocks"
@@ -226,6 +229,37 @@ namecache_postgres_cache_block (void *cls,
 
 
 /**
+ * Remove the block for a particular zone and label from the
+ * datastore.
+ *
+ * @param cls closure (internal context for the plugin)
+ * @param query hash of public key derived from the zone and the label
+ * @return #GNUNET_OK on success, #GNUNET_NO if there was no such block,
+ *         #GNUNET_SYSERR on error
+ */
+static enum GNUNET_GenericReturnValue
+namecache_postgres_del_block (void *cls,
+                              const struct GNUNET_HashCode *query)
+{
+  struct Plugin *plugin = cls;
+  struct GNUNET_PQ_QueryParam params[] = {
+    GNUNET_PQ_query_param_auto_from_type (query),
+    GNUNET_PQ_query_param_end
+  };
+  enum GNUNET_DB_QueryStatus res;
+
+  res = GNUNET_PQ_eval_prepared_non_select (plugin->dbh,
+                                            "purge_block",
+                                            params);
+  if (GNUNET_DB_STATUS_SUCCESS_NO_RESULTS == res)
+    return GNUNET_NO;
+  if (0 > res)
+    return GNUNET_SYSERR;
+  return GNUNET_OK;
+}
+
+
+/**
  * Get the block for a particular zone and label in the
  * datastore.  Will return at most one result to the iterator.
  *
@@ -334,6 +368,7 @@ libgnunet_plugin_namecache_postgres_init (void *cls)
   api->cls = &plugin;
   api->cache_block = &namecache_postgres_cache_block;
   api->lookup_block = &namecache_postgres_lookup_block;
+  api->del_block = &namecache_postgres_del_block;
   LOG (GNUNET_ERROR_TYPE_INFO,
        "Postgres namecache plugin running\n");
   return api;

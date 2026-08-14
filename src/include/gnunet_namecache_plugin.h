@@ -97,6 +97,19 @@ struct GNUNET_NAMECACHE_PluginFunctions
   int (*lookup_block) (void *cls,
                        const struct GNUNET_HashCode *query,
                        GNUNET_NAMECACHE_BlockCallback iter, void *iter_cls);
+
+
+  /**
+   * Remove the block for a particular zone and label from the
+   * datastore.
+   *
+   * @param cls closure (internal context for the plugin)
+   * @param query hash of public key derived from the zone and the label
+   * @return #GNUNET_OK on success, #GNUNET_NO if there was no such
+   *         block, #GNUNET_SYSERR on error
+   */
+  int (*del_block) (void *cls,
+                    const struct GNUNET_HashCode *query);
 };
 
 

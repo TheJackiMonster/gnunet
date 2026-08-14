@@ -3736,11 +3736,22 @@ extern "C" {
  */
 #define GNUNET_MESSAGE_TYPE_PILS_ECDH_RESULT 1838
 
+/**
+ * Client to service: remove a block from the namecache.  Allocated
+ * here because the NAMECACHE range (431-434) is exhausted.
+ */
+#define GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE 1850
+
+/**
+ * Service to client: result of a block removal request.
+ */
+#define GNUNET_MESSAGE_TYPE_NAMECACHE_BLOCK_DELETE_RESPONSE 1851
+
 
 /*********************************************************************************/
 /*************************************  FREE  ************************************/
 /*********************************************************************************/
-/* message types 1850-65534
+/* message types 1852-65534
  */
 
 /**

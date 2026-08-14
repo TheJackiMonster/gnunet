@@ -1042,7 +1042,7 @@ hello_add_iter (void *cls, const struct GNUNET_PEERSTORE_Record *record,
   hello_record_exp = GNUNET_HELLO_get_expiration_time_from_msg (record->value);
   if (GNUNET_TIME_absolute_cmp (hello_record_exp, >, hello_exp))
   {
-    LOG (GNUNET_ERROR_TYPE_WARNING,
+    LOG (GNUNET_ERROR_TYPE_DEBUG,
          "Not storing hello for %s since we seem to have a newer version on record expiring `%s' and after `%s'.\n",
          GNUNET_i2s (&huc->pid),
          GNUNET_STRINGS_absolute_time_to_string (hello_record_exp),

@@ -62,6 +62,11 @@ static char *pkey;
  */
 static int ret;
 
+/**
+ * Remove the block instead of displaying it?
+ */
+static int del;
+
 
 /**
  * Task run on shutdown.  Cleans up everything.
@@ -154,6 +159,46 @@ handle_block (void *cls, const struct GNUNET_GNSRECORD_Block *block)
 
 
 /**
+ * Block removal finished.
+ *
+ * @param cls NULL
+ * @param success #GNUNET_OK if a block was removed, #GNUNET_NO if
+ *        there was none, #GNUNET_SYSERR on error
+ * @param emsg error message, NULL on success
+ */
+static void
+handle_delete (void *cls,
+               int32_t success,
+               const char *emsg)
+{
+  qe = NULL;
+  switch (success)
+  {
+  case GNUNET_OK:
+    fprintf (stdout,
+             _ ("Removed cached block for `%s'\n"),
+             name);
+    break;
+
+  case GNUNET_NO:
+    fprintf (stdout,
+             _ ("No cached block for `%s'\n"),
+             name);
+    break;
+
+  default:
+    fprintf (stderr,
+             _ ("Failed to remove cached block for `%s': %s\n"),
+             name,
+             (NULL != emsg) ? emsg : "unknown error");
+    ret = 1;
+    break;
+  }
+  GNUNET_SCHEDULER_shutdown ();
+}
+
+
+/**
  * Main function that will be run.
  *
  * @param cls closure
@@ -191,7 +236,10 @@ run (void *cls,
   GNUNET_SCHEDULER_add_shutdown (&do_shutdown, NULL);
   ns = GNUNET_NAMECACHE_connect (cfg);
   GNUNET_GNSRECORD_query_from_public_key (&pubkey, name, &dhash);
-  qe = GNUNET_NAMECACHE_lookup_block (ns, &dhash, &handle_block, NULL);
+  if (del)
+    qe = GNUNET_NAMECACHE_block_delete (ns, &dhash, &handle_delete, NULL);
+  else
+    qe = GNUNET_NAMECACHE_lookup_block (ns, &dhash, &handle_block, NULL);
 }
 
 
@@ -206,7 +254,13 @@ int
 main (int argc, char *const *argv)
 {
   struct GNUNET_GETOPT_CommandLineOption options[] =
-  { GNUNET_GETOPT_option_string ('n',
+  { GNUNET_GETOPT_option_flag ('d',
+                               "delete",
+                               gettext_noop (
+                                 "remove the cached block, so that the next resolution goes to the DHT"),
+                               &del),
+
+    GNUNET_GETOPT_option_string ('n',
                                  "name",
                                  "NAME",
                                  gettext_noop (

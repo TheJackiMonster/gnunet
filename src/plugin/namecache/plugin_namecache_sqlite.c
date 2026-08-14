@@ -87,6 +87,11 @@ struct Plugin
   sqlite3_stmt *delete_block;
 
   /**
+   * Removes any block under a query, regardless of expiration.
+   */
+  sqlite3_stmt *purge_block;
+
+  /**
    * Precompiled SQL for looking up a block
    */
   sqlite3_stmt *lookup_block;
@@ -138,6 +143,9 @@ database_setup (struct Plugin *plugin)
     GNUNET_SQ_make_prepare (
       "DELETE FROM ns096blocks WHERE query=? AND expiration_time<=?",
       &plugin->delete_block),
+    GNUNET_SQ_make_prepare (
+      "DELETE FROM ns096blocks WHERE query=?",
+      &plugin->purge_block),
     GNUNET_SQ_make_prepare ("SELECT block FROM ns096blocks WHERE query=? "
                             "ORDER BY expiration_time DESC LIMIT 1",
                             &plugin->lookup_block),
@@ -227,6 +235,8 @@ database_shutdown (struct Plugin *plugin)
     sqlite3_finalize (plugin->expire_blocks);
   if (NULL != plugin->delete_block)
     sqlite3_finalize (plugin->delete_block);
+  if (NULL != plugin->purge_block)
+    sqlite3_finalize (plugin->purge_block);
   result = sqlite3_close (plugin->dbh);
   if (result == SQLITE_BUSY)
   {
@@ -535,6 +545,62 @@ namecache_sqlite_lookup_block (void *cls,
 }
 
 
+/**
+ * Remove the block for a particular zone and label from the
+ * datastore.
+ *
+ * @param cls closure (internal context for the plugin)
+ * @param query hash of public key derived from the zone and the label
+ * @return #GNUNET_OK on success, #GNUNET_NO if there was no such block,
+ *         #GNUNET_SYSERR on error
+ */
+static int
+namecache_sqlite_del_block (void *cls,
+                            const struct GNUNET_HashCode *query)
+{
+  struct Plugin *plugin = cls;
+  struct GNUNET_SQ_QueryParam params[] = {
+    GNUNET_SQ_query_param_auto_from_type (query),
+    GNUNET_SQ_query_param_end
+  };
+  int n;
+  int ret;
+
+  if (GNUNET_OK !=
+      GNUNET_SQ_bind (plugin->purge_block,
+                      params))
+  {
+    LOG_SQLITE (plugin,
+                GNUNET_ERROR_TYPE_ERROR | GNUNET_ERROR_TYPE_BULK,
+                "sqlite3_bind_XXXX");
+    GNUNET_SQ_reset (plugin->dbh,
+                     plugin->purge_block);
+    return GNUNET_SYSERR;
+  }
+  n = sqlite3_step (plugin->purge_block);
+  switch (n)
+  {
+  case SQLITE_DONE:
+    ret = (0 == sqlite3_changes (plugin->dbh)) ? GNUNET_NO : GNUNET_OK;
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Removed %d block(s) under derived key `%s'\n",
+                sqlite3_changes (plugin->dbh),
+                GNUNET_h2s_full (query));
+    break;
+
+  default:
+    LOG_SQLITE (plugin,
+                GNUNET_ERROR_TYPE_ERROR | GNUNET_ERROR_TYPE_BULK,
+                "sqlite3_step");
+    ret = GNUNET_SYSERR;
+    break;
+  }
+  GNUNET_SQ_reset (plugin->dbh,
+                   plugin->purge_block);
+  return ret;
+}
+
+
 void *
 libgnunet_plugin_namecache_sqlite_init (void *cls);
 
@@ -563,6 +629,7 @@ libgnunet_plugin_namecache_sqlite_init (void *cls)
   api = GNUNET_new (struct GNUNET_NAMECACHE_PluginFunctions);
   api->cls = &plugin;
   api->cache_block = &namecache_sqlite_cache_block;
+  api->del_block = &namecache_sqlite_del_block;
   api->lookup_block = &namecache_sqlite_lookup_block;
   LOG (GNUNET_ERROR_TYPE_INFO,
        _ ("Sqlite database running\n"));

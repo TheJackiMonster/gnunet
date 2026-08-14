@@ -156,6 +156,25 @@ GNUNET_NAMECACHE_lookup_block (struct GNUNET_NAMECACHE_Handle *h,
 
 
 /**
+ * Remove a block from the namecache, so that the next resolution of
+ * the label goes back to the DHT.
+ *
+ * @param h handle to the namecache
+ * @param derived_hash hash of zone key combined with name to remove
+ * @param cont continuation to call when done; the status is
+ *        #GNUNET_OK if a block was removed, #GNUNET_NO if there was
+ *        none and #GNUNET_SYSERR on error
+ * @param cont_cls closure for @a cont
+ * @return a handle that can be used to cancel, NULL on error
+ */
+struct GNUNET_NAMECACHE_QueueEntry *
+GNUNET_NAMECACHE_block_delete (struct GNUNET_NAMECACHE_Handle *h,
+                               const struct GNUNET_HashCode *derived_hash,
+                               GNUNET_NAMECACHE_ContinuationWithStatus cont,
+                               void *cont_cls);
+
+
+/**
  * Cancel a namecache operation.  The final callback from the
  * operation must not have been done yet.  Must be called on any
  * namecache operation that has not yet completed prior to calling
