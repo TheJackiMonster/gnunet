@@ -4317,14 +4317,21 @@ transmit_on_queue (void *cls);
 
 
 /**
- * Check if the communicator has another queue with higher prio ready for sending.
+ * Check if there is another queue to the same neighbour, over a different
+ * communicator, that has a higher priority and is ready for sending.
+ *
+ * @param queue queue we are considering transmission on
+ * @param queue_head first queue to the neighbour of @a queue
+ * @return #GNUNET_YES if a better queue exists and should be preferred
  */
 static unsigned int
 check_for_queue_with_higher_prio (struct Queue *queue, struct Queue *queue_head)
 {
   for (struct Queue *s = queue_head; NULL != s;
-       s = s->next_client)
+       s = s->next_neighbour)
   {
+    if (s == queue)
+      continue;
     if (s->tc->details.communicator.address_prefix !=
         queue->tc->details.communicator.address_prefix)
     {
@@ -4372,8 +4379,7 @@ schedule_transmit_on_queue (struct GNUNET_TIME_Relative delay,
   if (queue->validated_until.abs_value_us < now.abs_value_us)
     return;
   if (check_for_queue_with_higher_prio (queue,
-                                        queue->tc->details.communicator.
-                                        queue_head))
+                                        queue->neighbour->queue_head))
     return;
 
   if (queue->tc->details.communicator.total_queue_length >=
