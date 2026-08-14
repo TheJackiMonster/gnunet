@@ -15110,96 +15110,11 @@ handle_queue_create_fail (
 
 
 /**
- * (Re)start the PEERSTORE HELLO monitor of @a pr.
- *
- * Starting the monitor with @a iterate_first also replays what PEERSTORE
- * already knows about @e pid, which is what makes this useful as a retry:
- * after the initial replay the monitor only reports *changes*, and a peer
- * whose HELLO does not change is one we would otherwise never look at
- * again.
- *
- * @param pr request to (re)start the monitor for
- */
-static void
-start_peer_request_monitor (struct PeerRequest *pr)
-{
-  if (NULL != pr->nc)
-    GNUNET_PEERSTORE_monitor_stop (pr->nc);
-  /* Monitor only @e pid.  With NULL every application request sees every
-     HELLO in PEERSTORE, so a client asking for one peer made us suggest a
-     connection to -- and start an address validation for -- every peer we
-     have ever heard of, once per request.  #try_to_bring_link_up() had the
-     same bug and was already fixed the same way. */
-  pr->nc =
-    GNUNET_PEERSTORE_monitor_start (GST_cfg,
-                                    GNUNET_YES,
-                                    "peerstore",
-                                    &pr->pid,
-                                    GNUNET_PEERSTORE_HELLO_KEY,
-                                    &hello_for_client_error_cb,
-                                    NULL,
-                                    &hello_for_client_sync_cb,
-                                    NULL,
-                                    &handle_hello_for_client,
-                                    pr);
-}
-
-
-/**
- * Task run for as long as an application client wants a link to @e pid that
- * we do not have.  Nothing else retries: the validation heap backs off to
- * #MAX_VALIDATION_CHALLENGE_FREQ (a day) and drops the validation state
- * entirely once it expires, and the HELLO monitor only fires when the HELLO
- * actually changes -- which, for a peer we cannot reach, it does not.
- *
- * @param cls the `struct PeerRequest`
- */
-static void
-suggest_retry_cb (void *cls)
-{
-  struct PeerRequest *pr = cls;
-  struct VirtualLink *vl;
-
-  pr->retry_task = NULL;
-  vl = lookup_virtual_link (&pr->pid);
-  if ((NULL != vl) && (GNUNET_YES == vl->confirmed))
-  {
-    /* The client has what it asked for.  Keep watching cheaply, and start
-       over from the short interval when the link goes away again. */
-    pr->retry_backoff = SUGGEST_RETRY_MIN;
-    pr->retry_task = GNUNET_SCHEDULER_add_delayed (SUGGEST_RETRY_MAX,
-                                                   &suggest_retry_cb,
-                                                   pr);
-    return;
-  }
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Retrying to connect to %s, an application client wants it\n",
-              GNUNET_i2s (&pr->pid));
-  GNUNET_STATISTICS_update (GST_stats,
-                            "# link setup retries for application clients",
-                            1,
-                            GNUNET_NO);
-  /* Addresses we already track, queues we still have, and a fresh look in
-     PEERSTORE. */
-  try_to_bring_link_up (&pr->pid);
-  /* ... plus a replay of what PEERSTORE has for this peer, which is the
-     only way back once the validation state expired and the queues are
-     gone. */
-  start_peer_request_monitor (pr);
-  pr->retry_backoff = GNUNET_TIME_randomized_backoff (pr->retry_backoff,
-                                                      SUGGEST_RETRY_MAX);
-  pr->retry_task = GNUNET_SCHEDULER_add_delayed (pr->retry_backoff,
-                                                 &suggest_retry_cb,
-                                                 pr);
-}
-
-
-/**
- * We have received a `struct ExpressPreferenceMessage` from an application
- * client.
+ * An application client no longer wants us to connect to a peer it asked
+ * for earlier.
  *
  * @param cls handle to the client
- * @param msg the start message
+ * @param msg the request to cancel
  */
 static void
 handle_suggest_cancel (void *cls, const struct ExpressPreferenceMessage *msg)
@@ -15353,6 +15268,91 @@ hello_for_client_sync_cb (void *cls)
 {
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
               "Done with initial PEERSTORE iteration during monitoring\n");
+}
+
+
+/**
+ * (Re)start the PEERSTORE HELLO monitor of @a pr.
+ *
+ * Starting the monitor with @a iterate_first also replays what PEERSTORE
+ * already knows about @e pid, which is what makes this useful as a retry:
+ * after the initial replay the monitor only reports *changes*, and a peer
+ * whose HELLO does not change is one we would otherwise never look at
+ * again.
+ *
+ * @param pr request to (re)start the monitor for
+ */
+static void
+start_peer_request_monitor (struct PeerRequest *pr)
+{
+  if (NULL != pr->nc)
+    GNUNET_PEERSTORE_monitor_stop (pr->nc);
+  /* Monitor only @e pid.  With NULL every application request sees every
+     HELLO in PEERSTORE, so a client asking for one peer made us suggest a
+     connection to -- and start an address validation for -- every peer we
+     have ever heard of, once per request.  #try_to_bring_link_up() had the
+     same bug and was already fixed the same way. */
+  pr->nc =
+    GNUNET_PEERSTORE_monitor_start (GST_cfg,
+                                    GNUNET_YES,
+                                    "peerstore",
+                                    &pr->pid,
+                                    GNUNET_PEERSTORE_HELLO_KEY,
+                                    &hello_for_client_error_cb,
+                                    NULL,
+                                    &hello_for_client_sync_cb,
+                                    NULL,
+                                    &handle_hello_for_client,
+                                    pr);
+}
+
+
+/**
+ * Task run for as long as an application client wants a link to @e pid that
+ * we do not have.  Nothing else retries: the validation heap backs off to
+ * #MAX_VALIDATION_CHALLENGE_FREQ (a day) and drops the validation state
+ * entirely once it expires, and the HELLO monitor only fires when the HELLO
+ * actually changes -- which, for a peer we cannot reach, it does not.
+ *
+ * @param cls the `struct PeerRequest`
+ */
+static void
+suggest_retry_cb (void *cls)
+{
+  struct PeerRequest *pr = cls;
+  struct VirtualLink *vl;
+
+  pr->retry_task = NULL;
+  vl = lookup_virtual_link (&pr->pid);
+  if ((NULL != vl) && (GNUNET_YES == vl->confirmed))
+  {
+    /* The client has what it asked for.  Keep watching cheaply, and start
+       over from the short interval when the link goes away again. */
+    pr->retry_backoff = SUGGEST_RETRY_MIN;
+    pr->retry_task = GNUNET_SCHEDULER_add_delayed (SUGGEST_RETRY_MAX,
+                                                   &suggest_retry_cb,
+                                                   pr);
+    return;
+  }
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Retrying to connect to %s, an application client wants it\n",
+              GNUNET_i2s (&pr->pid));
+  GNUNET_STATISTICS_update (GST_stats,
+                            "# link setup retries for application clients",
+                            1,
+                            GNUNET_NO);
+  /* Addresses we already track, queues we still have, and a fresh look in
+     PEERSTORE. */
+  try_to_bring_link_up (&pr->pid);
+  /* ... plus a replay of what PEERSTORE has for this peer, which is the
+     only way back once the validation state expired and the queues are
+     gone. */
+  start_peer_request_monitor (pr);
+  pr->retry_backoff = GNUNET_TIME_randomized_backoff (pr->retry_backoff,
+                                                      SUGGEST_RETRY_MAX);
+  pr->retry_task = GNUNET_SCHEDULER_add_delayed (pr->retry_backoff,
+                                                 &suggest_retry_cb,
+                                                 pr);
 }
 
 
