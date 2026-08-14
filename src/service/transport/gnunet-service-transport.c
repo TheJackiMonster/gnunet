@@ -12696,8 +12696,12 @@ select_best_pending_from_link (struct PendingMessageScoreContext *sc,
   struct GNUNET_TIME_Absolute now;
 
   now = GNUNET_TIME_absolute_get ();
-  sc->to_early = GNUNET_NO;
-  sc->frags_in_flight = GNUNET_NO;
+  /* NOTE: @a sc accumulates across calls -- #transmit_on_queue() zeroes it
+     once and then runs us for the direct link and for every DV hop in turn.
+     Clearing the verdict here made each call discard what the previous ones
+     found, so a message that was too early on the direct link was forgotten
+     as soon as one DV hop had nothing to offer, and nothing rescheduled the
+     queue at all. */
   for (struct PendingMessage *pos = vl->pending_msg_head; NULL != pos;
        pos = pos->next_vl)
   {
@@ -12726,9 +12730,20 @@ select_best_pending_from_link (struct PendingMessageScoreContext *sc,
                     "Maybe too early, because message are sorted by next_attempt, if there are no fragments in flight.Checked message %"
                     PRIu64 "\n",
                     pos->logging_uuid);
+        /* The *earliest* deadline is the one to come back for: @e
+           pending_msg_head is sorted by @e next_attempt, so overwriting
+           this on every iteration left the largest delay of the whole
+           list -- the queue then slept past every message but the last
+           one.  Across the calls for the direct link and each DV hop the
+           same argument applies, hence the min() rather than an
+           assignment. */
+        sc->to_early_retry_delay =
+          (GNUNET_YES == sc->to_early)
+          ? GNUNET_TIME_relative_min (sc->to_early_retry_delay,
+                                      GNUNET_TIME_absolute_get_remaining (
+                                        pos->next_attempt))
+          : GNUNET_TIME_absolute_get_remaining (pos->next_attempt);
         sc->to_early = GNUNET_YES;
-        sc->to_early_retry_delay = GNUNET_TIME_absolute_get_remaining (
-          pos->next_attempt);
         continue;
       }
       // break;   /* too early for all messages, they are sorted by next_attempt */
