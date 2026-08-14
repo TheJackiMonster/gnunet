@@ -423,6 +423,14 @@
                                      2)
 
 /**
+ * How often are we willing to re-sign and re-store one of our own
+ * addresses in PEERSTORE, no matter how short a lifetime the communicator
+ * that owns it claims?  See #peerstore_store_own_cb().
+ */
+#define MIN_ADDRESS_REFRESH_INTERVAL \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS, 30)
+
+/**
  * What is the maximum frequency at which we do address validation?
  * A random value between 0 and this value is added when scheduling
  * the #validation_task (both to ensure we do not validate too often,
@@ -6801,10 +6809,17 @@ peerstore_store_own_cb (void *cls, int success)
      without being excessive. */
   if (NULL == pc->ale->st)
   {
+    /* @e expiration comes straight off the wire in ADD_ADDRESS and is not
+       validated anywhere, so a communicator reporting a very short (or
+       zero) lifetime would have us re-sign the HELLO and store it again on
+       the next scheduler pass, forever.  That is an EdDSA signature and a
+       PEERSTORE round trip per iteration. */
     pc->ale->st =
       GNUNET_SCHEDULER_add_delayed (
-        GNUNET_TIME_relative_divide (pc->ale->expiration,
-                                     4ULL),
+        GNUNET_TIME_relative_max (
+          MIN_ADDRESS_REFRESH_INTERVAL,
+          GNUNET_TIME_relative_divide (pc->ale->expiration,
+                                       4ULL)),
         &store_pi,
         pc->ale);
   }
