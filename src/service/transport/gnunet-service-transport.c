@@ -15261,11 +15261,16 @@ handle_suggest (void *cls, const struct ExpressPreferenceMessage *msg)
     GNUNET_SERVICE_client_drop (tc->client);
     return;
   }
+  /* Monitor only @e pid.  With NULL every application request sees every
+     HELLO in PEERSTORE, so a client asking for one peer made us suggest a
+     connection to -- and start an address validation for -- every peer we
+     have ever heard of, once per request.  #try_to_bring_link_up() had the
+     same bug and was already fixed the same way. */
   pr->nc =
     GNUNET_PEERSTORE_monitor_start (GST_cfg,
                                     GNUNET_YES,
                                     "peerstore",
-                                    NULL,
+                                    &pr->pid,
                                     GNUNET_PEERSTORE_HELLO_KEY,
                                     &hello_for_client_error_cb,
                                     NULL,
