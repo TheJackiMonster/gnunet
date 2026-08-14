@@ -52,6 +52,12 @@
 #define HELLO_ADVERTISEMENT_MIN_REPEAT_FREQUENCY \
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_HOURS, 4)
 
+/**
+ * How often do we reconsider which peers we would like to be connected to?
+ */
+#define RECONSIDER_FREQUENCY \
+        GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MINUTES, 1)
+
 
 /**
  * Record for neighbours and blacklisted peers.
@@ -274,6 +280,10 @@ attempt_connect (struct Peer *pos)
     strength = 0;
   if (NULL != pos->mq)
     strength *= 2; /* existing connections preferred */
+  if ((strength == pos->strength) &&
+      ((NULL == pos->ash) == (0 == strength)))
+    return;   /* nothing changed; re-issuing the suggestion would only reset
+                 the retry state transport keeps for it */
   if (NULL != pos->ash)
   {
     GNUNET_TRANSPORT_application_suggest_cancel (pos->ash);
@@ -596,6 +606,16 @@ add_peer_task (void *cls)
   add_task = NULL;
 
   GNUNET_CONTAINER_multipeermap_iterate (peers, &try_add_peers, NULL);
+  /* Keep going.  A suggestion that did not work out produces no event of
+     its own -- the peer simply never connects -- so without a periodic
+     re-run the only things that ever call attempt_connect() again are a
+     CORE disconnect and a HELLO showing up in PEERSTORE.  A peer we cannot
+     reach delivers neither, and a peer whose HELLO we learned while we were
+     already at the target connection count never gets a suggestion at
+     all. */
+  add_task = GNUNET_SCHEDULER_add_delayed (RECONSIDER_FREQUENCY,
+                                           &add_peer_task,
+                                           NULL);
 }
 
 
@@ -634,10 +654,13 @@ disconnect_notify (void *cls,
                          gettext_noop ("# peers connected"),
                          connection_count,
                          GNUNET_NO);
-  if ((connection_count < target_connection_count) &&
-      (NULL == add_task))
+  if (connection_count < target_connection_count)
+  {
+    /* Do not wait for the next periodic run. */
+    if (NULL != add_task)
+      GNUNET_SCHEDULER_cancel (add_task);
     add_task = GNUNET_SCHEDULER_add_now (&add_peer_task, NULL);
-
+  }
 }
 
 
@@ -1104,6 +1127,9 @@ run (void *cls,
     GNUNET_SCHEDULER_shutdown ();
     return;
   }
+  add_task = GNUNET_SCHEDULER_add_delayed (RECONSIDER_FREQUENCY,
+                                           &add_peer_task,
+                                           NULL);
 }
 
 
