@@ -478,6 +478,12 @@ GNUNET_CRYPTO_message_blind_to_sign (
 {
   struct GNUNET_CRYPTO_BlindedMessage *bm;
 
+  if (alg_values->cipher != bsign_pub->cipher)
+  {
+    GNUNET_break (0);
+    return NULL;
+  }
+
   bm = GNUNET_new (struct GNUNET_CRYPTO_BlindedMessage);
   bm->cipher = bsign_pub->cipher;
   bm->rc = 1;
