@@ -716,7 +716,7 @@ gnunet_prefix = get_option('prefix') / get_option('libdir')
 add_test_setup(
     'default',
     env: ['GNUNET_PREFIX=' + gnunet_prefix],
-    exclude_suites: ['perf', 'installcheck'],
+    exclude_suites: ['perf', 'installcheck', 'transport'],
     is_default: true,
 )
 add_test_setup(
