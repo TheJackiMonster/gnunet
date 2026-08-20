@@ -15,7 +15,7 @@ v0.29.0:
     GNUNET_PEERSTORE_iteration_next() or _stop() on it. Previously a malformed
     response passed NULL while leaving the iteration alive, so the callback ran
     a second time at the end of the iteration.
-  - core: Fixed a bug in nonce selection in handshake
+  - core: Fixed a bug in nonce selection in handshake, among other bugs.
   - util: Added GNUNET_TIME_round_up_utc and GNUNET_TIME_round_down_utc, which
     round to UTC calendar boundaries instead of local time zone ones
   - util: GNUNET_static_assert now really asserts at compile time. Its guard
@@ -28,6 +28,7 @@ v0.29.0:
     For callers whose handler set deliberately covers only part of what can
     arrive and that act on GNUNET_NO themselves; transport used the logging
     variant that way and printed one line per message it passed to CORE.
+  - namecache: Add API to drop cache entries (e.g. from the CLI).
 
 v0.28.0:
   - util:
