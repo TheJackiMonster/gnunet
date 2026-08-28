@@ -35,6 +35,7 @@ test (void)
   int i;
   unsigned long long n;
   struct GNUNET_Uuid tf;
+  bool high_bits_set = false;
 
   for (i = 0; i < 1024; i++)
     GNUNET_break (1024 > (buf[i] = GNUNET_CRYPTO_random_u32 (1024)));
@@ -55,6 +56,18 @@ test (void)
 
   for (n = 10; n < 1024LL * 1024LL * 1024LL; n *= 10)
     GNUNET_break (n > GNUNET_CRYPTO_random_u64 (n));
+  for (i = 0; i < 16; i++)
+  {
+    uint64_t value = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
+
+    if (value > UINT32_MAX)
+    {
+      high_bits_set = true;
+      break;
+    }
+  }
+  if (! high_bits_set)
+    return 1;
   GNUNET_CRYPTO_random_timeflake (&tf);
   return 0;
 }

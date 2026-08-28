@@ -142,8 +142,21 @@ GNUNET_CRYPTO_random_permute (unsigned int n)
 uint64_t
 GNUNET_CRYPTO_random_u64 (uint64_t max)
 {
+  uint64_t value;
+  uint64_t threshold;
+
   GNUNET_assert (max > 0);
-  return randombytes_uniform (max);
+  /* randombytes_uniform() only supports 32-bit bounds.  Reject the
+     incomplete residue range before reducing a full 64-bit value modulo
+     max, so every possible result has the same probability. */
+  threshold = (-max) % max;
+  do
+  {
+    randombytes_buf (&value,
+                     sizeof (value));
+  }
+  while (value < threshold);
+  return value % max;
 }
 
 
