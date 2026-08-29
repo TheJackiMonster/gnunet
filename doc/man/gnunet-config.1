@@ -38,6 +38,7 @@
 .Op Fl h | -help
 .Op Fl j | -libs
 .Op Fl L Ar LOGLEVEL | Fl -loglevel= Ns Ar LOGLEVEL
+.Op Fl n | -no-defaults
 .Op Fl o Ar OPTION | Fl -option= Ns Ar OPTION
 .Op Fl p | -prefix
 .Op Fl r | -rewrite
@@ -45,6 +46,7 @@
 .Op Fl s Ar SECTION | Fl -section= Ns Ar SECTION
 .Op Fl V Ar VALUE | Fl -value Ar VALUE
 .Op Fl v | -version
+.Op Fl x | -clean
 .Sh DESCRIPTION
 .Nm
 can be used to read or modify GNUnet configuration files.
@@ -75,6 +77,8 @@ Print an appropriate value for LIBS to compile applications on top of GNUnet.
 .It Fl L Ar LOGLEVEL | Fl -loglevel= Ns Ar LOGLEVEL
 Use LOGLEVEL for logging.
 Valid values are DEBUG, INFO, WARNING and ERROR.
+.It Fl n | -no-defaults
+Do not parse the system default configuration files.
 .It Fl o Ar OPTION | Fl -option= Ns Ar OPTION
 Which configuration option should be accessed or edited.
 Required to set a value.
@@ -93,6 +97,17 @@ Configuration value to store in the given section under the given option.
 Must only be given together with -s and -o options.
 .It Fl v | -version
 Print GNUnet version number.
+.It Fl x | -clean
+Remove option definitions from the main configuration file when the same
+normalized value is also defined at another location and removing the line
+does not change the effective configuration.
+Included files and system defaults are never modified.
+Each removed option and its source line are printed.
+This option may be combined with
+.Fl c ,
+.Fl n
+and logging options, but not with query, diagnostics, rewrite, or special
+output modes.
 .El
 .Sh SEE ALSO
 The full documentation for gnunet is maintained as a Texinfo manual.

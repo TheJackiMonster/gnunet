@@ -40,6 +40,11 @@ static char *backend_check;
 static int cflags;
 
 /**
+ * Remove redundant definitions from the main configuration file.
+ */
+static int clean;
+
+/**
  * Check if this is an experimental build
  */
 static int is_experimental;
@@ -63,6 +68,31 @@ static int libs;
  * If printing the value of PREFIX has been requested.
  */
 static int prefix;
+
+
+/**
+ * Report a definition removed by configuration cleanup.
+ *
+ * @param cls target filename
+ * @param section configuration section
+ * @param option configuration option
+ * @param line removed line
+ */
+static void
+report_cleaned_definition (void *cls,
+                           const char *section,
+                           const char *option,
+                           unsigned int line)
+{
+  const char *filename = cls;
+
+  fprintf (stdout,
+           _ ("Removed [%s]/%s at %s:%u\n"),
+           section,
+           option,
+           filename,
+           line);
+}
 
 
 /**
@@ -106,6 +136,12 @@ main (int argc,
       gettext_noop (
         "Provide an appropriate value for CFLAGS to applications building on top of GNUnet"),
       &cflags),
+    GNUNET_GETOPT_option_flag (
+      'x',
+      "clean",
+      gettext_noop (
+        "remove redundant definitions from the main configuration file"),
+      &clean),
     GNUNET_GETOPT_option_flag (
       'E',
       "is-experimental",
@@ -166,6 +202,22 @@ main (int argc,
   }
   GNUNET_free (loglev);
   GNUNET_free (logfile);
+  if (clean &&
+      ( (NULL == cfgfile) ||
+        (NULL != ram_config) ||
+        (NULL != backend_check) ||
+        cflags || is_experimental || libs || prefix ||
+        cs.full || cs.is_filename || (NULL != cs.option) ||
+        cs.rewrite || cs.diagnostics || cs.list_sections ||
+        (NULL != cs.section) || (NULL != cs.value) ||
+        (NULL != argv[iret]) ))
+  {
+    fprintf (stderr,
+             _ ("--clean requires a file-backed configuration and cannot be combined with another operation\n"));
+    GNUNET_CONFIGURATION_config_settings_free (&cs);
+    GNUNET_free (cfgfile);
+    return EXIT_INVALIDARGUMENT;
+  }
   if (1 == is_experimental)
   {
     GNUNET_free (cfgfile);
@@ -218,7 +270,7 @@ main (int argc,
     struct GNUNET_CONFIGURATION_Handle *cfg;
 
     cfg = GNUNET_CONFIGURATION_create (pd);
-    if (0 != cs.diagnostics)
+    if ( (0 != cs.diagnostics) || clean)
       GNUNET_CONFIGURATION_enable_diagnostics (cfg);
 
     if (NULL != ram_config)
@@ -288,10 +340,35 @@ main (int argc,
         return EXIT_FAILURE;
       }
     }
-    GNUNET_CONFIGURATION_config_tool_run (&cs,
-                                          &argv[iret],
-                                          cfgfile,
-                                          cfg);
+    if (clean)
+    {
+      unsigned int removed;
+
+      if (GNUNET_OK !=
+          GNUNET_CONFIGURATION_clean_file (cfg,
+                                           cfgfile,
+                                           &report_cleaned_definition,
+                                           cfgfile,
+                                           &removed))
+      {
+        fprintf (stderr,
+                 _ ("Failed to clean configuration file `%s'\n"),
+                 cfgfile);
+        cs.global_ret = 2;
+      }
+      else
+        fprintf (stdout,
+                 ngettext ("Removed %u duplicate definition from %s\n",
+                           "Removed %u duplicate definitions from %s\n",
+                           removed),
+                 removed,
+                 cfgfile);
+    }
+    else
+      GNUNET_CONFIGURATION_config_tool_run (&cs,
+                                            &argv[iret],
+                                            cfgfile,
+                                            cfg);
     GNUNET_CONFIGURATION_config_settings_free (&cs);
     GNUNET_CONFIGURATION_destroy (cfg);
   }

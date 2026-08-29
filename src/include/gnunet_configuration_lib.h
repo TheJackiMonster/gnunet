@@ -182,6 +182,45 @@ GNUNET_CONFIGURATION_serialize_diagnostics_verbose (
 
 
 /**
+ * Function called for each duplicate definition removed by
+ * #GNUNET_CONFIGURATION_clean_file().
+ *
+ * @param cls closure
+ * @param section configuration section
+ * @param option configuration option
+ * @param line line removed from the target file
+ */
+typedef void
+(*GNUNET_CONFIGURATION_CleanCallback) (void *cls,
+                                       const char *section,
+                                       const char *option,
+                                       unsigned int line);
+
+
+/**
+ * Remove redundant option definitions from a parsed configuration file.
+ * Only complete assignment lines in @a filename are removed; formatting,
+ * comments and directives otherwise remain byte-for-byte unchanged.  The
+ * configuration must have had diagnostics enabled before it was loaded.
+ * The operation fails if the file changed since it was parsed.
+ *
+ * @param cfg parsed configuration
+ * @param filename target configuration file
+ * @param cb callback invoked after a successful update, may be NULL
+ * @param cb_cls closure for @a cb
+ * @param removed set to the number of removed definitions, may be NULL
+ * @return #GNUNET_OK on success, #GNUNET_SYSERR on error
+ */
+enum GNUNET_GenericReturnValue
+GNUNET_CONFIGURATION_clean_file (
+  const struct GNUNET_CONFIGURATION_Handle *cfg,
+  const char *filename,
+  GNUNET_CONFIGURATION_CleanCallback cb,
+  void *cb_cls,
+  unsigned int *removed);
+
+
+/**
  * De-serializes configuration
  *
  * @param cfg configuration to update

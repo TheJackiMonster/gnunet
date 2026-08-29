@@ -277,6 +277,224 @@ cleanup:
 }
 
 
+struct CleanResult
+{
+  unsigned int count;
+  unsigned int lines[2];
+};
+
+
+/**
+ * Record cleanup callbacks.
+ */
+static void
+recordCleanedDefinition (void *cls,
+                         const char *section,
+                         const char *option,
+                         unsigned int line)
+{
+  struct CleanResult *result = cls;
+
+  GNUNET_assert (0 == strcmp (section,
+                              "CLEAN"));
+  GNUNET_assert (result->count < 2);
+  if (4 == line)
+    GNUNET_assert (0 == strcmp (option,
+                                "VALUE"));
+  else if (6 == line)
+    GNUNET_assert (0 == strcmp (option,
+                                "REDUNDANT"));
+  else
+    GNUNET_assert (0);
+  result->lines[result->count++] = line;
+}
+
+
+/**
+ * Check that cleanup removes the maximum safe set, preserves untouched bytes,
+ * does not rewrite a no-op, and rejects a target changed after parsing.
+ */
+static int
+testClean (void)
+{
+  static const char included[] =
+    "[CLEAN]\n"
+    "VALUE = A\n"
+    "VALUE = B\n"
+    "REDUNDANT = same\n"
+    "DIFFERENT = included\n";
+  static const char changed[] =
+    "[CLEAN]\n"
+    "VALUE = changed\n";
+  struct GNUNET_CONFIGURATION_Handle *clean_cfg = NULL;
+  struct CleanResult result = { 0 };
+  struct stat before;
+  struct stat after;
+  char *included_filename = NULL;
+  char *main_filename = NULL;
+  char *main_contents = NULL;
+  char *expected = NULL;
+  char *actual = NULL;
+  uint64_t actual_size;
+  unsigned int removed;
+  int ret = 0;
+
+  included_filename = GNUNET_DISK_mktemp (
+    "gnunet-test-configuration-clean-included.conf");
+  main_filename = GNUNET_DISK_mktemp (
+    "gnunet-test-configuration-clean-main.conf");
+  if ( (NULL == included_filename) ||
+       (NULL == main_filename) )
+  {
+    ret = 1;
+    goto cleanup;
+  }
+  GNUNET_asprintf (&main_contents,
+                   "# heading\n"
+                   "@INLINE@ %s\n"
+                   "[CLEAN]\n"
+                   "VALUE = A\n"
+                   "VALUE=A\n"
+                   "REDUNDANT = same\n"
+                   "DIFFERENT = main\n"
+                   "# tail\n",
+                   included_filename);
+  GNUNET_asprintf (&expected,
+                   "# heading\n"
+                   "@INLINE@ %s\n"
+                   "[CLEAN]\n"
+                   "VALUE=A\n"
+                   "DIFFERENT = main\n"
+                   "# tail\n",
+                   included_filename);
+  if ( (GNUNET_OK != write_test_file (included_filename,
+                                      included)) ||
+       (GNUNET_OK != write_test_file (main_filename,
+                                      main_contents)) )
+  {
+    ret = 2;
+    goto cleanup;
+  }
+  clean_cfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  GNUNET_CONFIGURATION_enable_diagnostics (clean_cfg);
+  if ( (GNUNET_OK !=
+        GNUNET_CONFIGURATION_parse (clean_cfg,
+                                    main_filename)) ||
+       (GNUNET_OK !=
+        GNUNET_CONFIGURATION_clean_file (clean_cfg,
+                                         main_filename,
+                                         &recordCleanedDefinition,
+                                         &result,
+                                         &removed)) ||
+       (2 != removed) ||
+       (2 != result.count) ||
+       (4 != result.lines[0]) ||
+       (6 != result.lines[1]) )
+  {
+    ret = 3;
+    goto cleanup;
+  }
+  if ( (GNUNET_OK !=
+        GNUNET_DISK_file_size (main_filename,
+                               &actual_size,
+                               GNUNET_NO,
+                               GNUNET_YES)) ||
+       (actual_size != strlen (expected)) )
+  {
+    ret = 4;
+    goto cleanup;
+  }
+  actual = GNUNET_malloc ((size_t) actual_size);
+  if ( ((ssize_t) actual_size !=
+        GNUNET_DISK_fn_read (main_filename,
+                             actual,
+                             (size_t) actual_size)) ||
+       (0 != memcmp (actual,
+                     expected,
+                     (size_t) actual_size)) )
+  {
+    ret = 5;
+    goto cleanup;
+  }
+  GNUNET_free (actual);
+  actual = GNUNET_malloc (strlen (included));
+  if ( ((ssize_t) strlen (included) !=
+        GNUNET_DISK_fn_read (included_filename,
+                             actual,
+                             strlen (included))) ||
+       (0 != memcmp (actual,
+                     included,
+                     strlen (included))) )
+  {
+    ret = 5;
+    goto cleanup;
+  }
+  GNUNET_free (actual);
+  actual = NULL;
+  GNUNET_CONFIGURATION_destroy (clean_cfg);
+  clean_cfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  GNUNET_CONFIGURATION_enable_diagnostics (clean_cfg);
+  if ( (GNUNET_OK !=
+        GNUNET_CONFIGURATION_parse (clean_cfg,
+                                    main_filename)) ||
+       (0 != stat (main_filename,
+                   &before)) ||
+       (GNUNET_OK !=
+        GNUNET_CONFIGURATION_clean_file (clean_cfg,
+                                         main_filename,
+                                         NULL,
+                                         NULL,
+                                         &removed)) ||
+       (0 != removed) ||
+       (0 != stat (main_filename,
+                   &after)) ||
+       (before.st_ino != after.st_ino) )
+  {
+    ret = 6;
+    goto cleanup;
+  }
+  if ( (GNUNET_OK != write_test_file (main_filename,
+                                      changed)) ||
+       (GNUNET_SYSERR !=
+        GNUNET_CONFIGURATION_clean_file (clean_cfg,
+                                         main_filename,
+                                         NULL,
+                                         NULL,
+                                         &removed)) )
+  {
+    ret = 7;
+    goto cleanup;
+  }
+  actual = GNUNET_malloc (strlen (changed));
+  if ( ((ssize_t) strlen (changed) !=
+        GNUNET_DISK_fn_read (main_filename,
+                             actual,
+                             strlen (changed))) ||
+       (0 != memcmp (actual,
+                     changed,
+                     strlen (changed))) )
+    ret = 8;
+
+cleanup:
+  GNUNET_free (actual);
+  if (NULL != clean_cfg)
+    GNUNET_CONFIGURATION_destroy (clean_cfg);
+  GNUNET_free (expected);
+  GNUNET_free (main_contents);
+  if (NULL != included_filename)
+  {
+    (void) unlink (included_filename);
+    GNUNET_free (included_filename);
+  }
+  if (NULL != main_filename)
+  {
+    (void) unlink (main_filename);
+    GNUNET_free (main_filename);
+  }
+  return ret;
+}
+
+
 static void
 initDiffsCBData (struct DiffsCBData *cbData)
 {
@@ -751,6 +969,7 @@ main (int argc, char *argv[])
   GNUNET_log_setup ("test_configuration", "WARNING", NULL);
   failureCount += testDiagnostics ();
   failureCount += testDiagnosticsInlineSecret ();
+  failureCount += testClean ();
   if (failureCount > 0)
     goto error;
 

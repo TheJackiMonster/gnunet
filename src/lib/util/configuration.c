@@ -161,6 +161,16 @@ struct ConfigFile
    * Was this configuration file inaccessible?
    */
   bool hint_inaccessible;
+
+  /**
+   * Hash of the file contents seen while parsing.
+   */
+  struct GNUNET_HashCode content_hash;
+
+  /**
+   * Whether @e content_hash is available.
+   */
+  bool have_content_hash;
 };
 
 
@@ -1087,6 +1097,7 @@ enum GNUNET_GenericReturnValue
 GNUNET_CONFIGURATION_parse (struct GNUNET_CONFIGURATION_Handle *cfg,
                             const char *filename)
 {
+  struct ConfigFile *loaded_file;
   uint64_t fs64;
   size_t fs;
   char *fn;
@@ -1144,13 +1155,15 @@ GNUNET_CONFIGURATION_parse (struct GNUNET_CONFIGURATION_Handle *cfg,
 
   /* Keep track of loaded files.*/
   {
-    struct ConfigFile *cf = GNUNET_new (struct ConfigFile);
+    loaded_file = GNUNET_new (struct ConfigFile);
 
-    cf->level = cfg->current_nest_level;
-    cf->source_filename = GNUNET_strdup (filename ? filename : "<input>");
+    loaded_file->level = cfg->current_nest_level;
+    loaded_file->source_filename = GNUNET_strdup (filename
+                                                   ? filename
+                                                   : "<input>");
     GNUNET_CONTAINER_DLL_insert_tail (cfg->loaded_files_head,
                                       cfg->loaded_files_tail,
-                                      cf);
+                                      loaded_file);
   }
 
   dirty = cfg->dirty; /* back up value! */
@@ -1186,6 +1199,12 @@ GNUNET_CONFIGURATION_parse (struct GNUNET_CONFIGURATION_Handle *cfg,
     GNUNET_free (mem);
     return GNUNET_SYSERR;
   }
+  if (cfg->diagnostics)
+  {
+    GNUNET_CRYPTO_hash (mem,
+                        fs,
+                        &loaded_file->content_hash);
+  }
   LOG (GNUNET_ERROR_TYPE_DEBUG,
        "Deserializing contents of file `%s'\n",
        fn);
@@ -1198,6 +1217,10 @@ GNUNET_CONFIGURATION_parse (struct GNUNET_CONFIGURATION_Handle *cfg,
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 _ ("Failed to parse configuration file `%s'\n"),
                 fn);
+  }
+  else if (cfg->diagnostics)
+  {
+    loaded_file->have_content_hash = true;
   }
   GNUNET_free (fn);
   GNUNET_free (mem);
@@ -1591,15 +1614,81 @@ GNUNET_CONFIGURATION_serialize_diagnostics_verbose (
 }
 
 
-enum GNUNET_GenericReturnValue
-GNUNET_CONFIGURATION_write (
-  struct GNUNET_CONFIGURATION_Handle *cfg,
-  const char *filename)
+static enum GNUNET_GenericReturnValue
+read_file (const char *filename,
+           char **contents,
+           size_t *size)
+{
+  uint64_t fs64;
+  ssize_t ret;
+
+  if ( (GNUNET_SYSERR ==
+        GNUNET_DISK_file_size (filename,
+                               &fs64,
+                               GNUNET_NO,
+                               GNUNET_YES)) ||
+       (fs64 > SIZE_MAX) )
+    return GNUNET_SYSERR;
+  *size = (size_t) fs64;
+  *contents = GNUNET_malloc (*size);
+  ret = GNUNET_DISK_fn_read (filename,
+                             *contents,
+                             *size);
+  if ( (ret < 0) || ((size_t) ret != *size) )
+  {
+    GNUNET_free (*contents);
+    *contents = NULL;
+    return GNUNET_SYSERR;
+  }
+  return GNUNET_OK;
+}
+
+
+/**
+ * Check that a file still has the expected contents.
+ *
+ * @param filename file to check
+ * @param expected expected hash
+ * @return true on match
+ */
+static bool
+file_hash_matches (const char *filename,
+                   const struct GNUNET_HashCode *expected)
+{
+  struct GNUNET_HashCode actual;
+  char *contents;
+  size_t size;
+
+  if (GNUNET_OK != read_file (filename,
+                              &contents,
+                              &size))
+    return false;
+  GNUNET_CRYPTO_hash (contents,
+                      size,
+                      &actual);
+  GNUNET_free (contents);
+  return 0 == GNUNET_memcmp (&actual,
+                             expected);
+}
+
+
+/**
+ * Atomically replace a file with the given bytes.
+ *
+ * @param filename target file
+ * @param contents new contents
+ * @param size number of bytes in @a contents
+ * @param expected_hash if non-NULL, require the target to still have this hash
+ * @return #GNUNET_OK on success
+ */
+static enum GNUNET_GenericReturnValue
+write_buffer_atomic (const char *filename,
+                     const char *contents,
+                     size_t size,
+                     const struct GNUNET_HashCode *expected_hash)
 {
   char *fn;
   char *tfn;
-  char *cfg_buf;
-  size_t size;
 
   fn = GNUNET_STRINGS_filename_expand (filename);
   if (fn == NULL)
@@ -1622,8 +1711,6 @@ GNUNET_CONFIGURATION_write (
       free (rfn);
     }
   }
-  cfg_buf = GNUNET_CONFIGURATION_serialize (cfg,
-                                            &size);
   /* Never rewrite the configuration in place: opening it with O_TRUNC leaves
      it observably empty until we have written the new contents, and anyone
      parsing the file in that instant -- say a daemon that was just started
@@ -1649,12 +1736,11 @@ GNUNET_CONFIGURATION_write (
     {
       GNUNET_free (tfn);
       GNUNET_free (fn);
-      GNUNET_free (cfg_buf);
       return GNUNET_SYSERR;
     }
     if (((ssize_t) size) !=
         GNUNET_DISK_file_write (h,
-                                cfg_buf,
+                                contents,
                                 size))
     {
       GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_WARNING,
@@ -1664,15 +1750,31 @@ GNUNET_CONFIGURATION_write (
       (void) unlink (tfn);
       GNUNET_free (tfn);
       GNUNET_free (fn);
-      GNUNET_free (cfg_buf);
-      cfg->dirty = GNUNET_SYSERR;   /* last write failed */
       return GNUNET_SYSERR;
     }
     /* Get the contents onto the disk before the rename publishes them, so
        that a crash cannot leave an empty configuration behind. */
-    (void) GNUNET_DISK_file_sync (h);
-    GNUNET_assert (GNUNET_OK ==
-                   GNUNET_DISK_file_close (h));
+    if (GNUNET_OK != GNUNET_DISK_file_sync (h))
+    {
+      GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_WARNING,
+                                "fsync",
+                                tfn);
+      (void) GNUNET_DISK_file_close (h);
+      (void) unlink (tfn);
+      GNUNET_free (tfn);
+      GNUNET_free (fn);
+      return GNUNET_SYSERR;
+    }
+    if (GNUNET_OK != GNUNET_DISK_file_close (h))
+    {
+      GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_WARNING,
+                                "close",
+                                tfn);
+      (void) unlink (tfn);
+      GNUNET_free (tfn);
+      GNUNET_free (fn);
+      return GNUNET_SYSERR;
+    }
   }
   {
     struct stat sbuf;
@@ -1687,6 +1789,18 @@ GNUNET_CONFIGURATION_write (
                                 "chmod",
                                 tfn);
   }
+  if ( (NULL != expected_hash) &&
+       (! file_hash_matches (fn,
+                             expected_hash)) )
+  {
+    LOG (GNUNET_ERROR_TYPE_ERROR,
+         "Configuration file `%s' changed while it was being cleaned\n",
+         fn);
+    (void) unlink (tfn);
+    GNUNET_free (tfn);
+    GNUNET_free (fn);
+    return GNUNET_SYSERR;
+  }
   if (0 != rename (tfn,
                    fn))
   {
@@ -1696,15 +1810,336 @@ GNUNET_CONFIGURATION_write (
     (void) unlink (tfn);
     GNUNET_free (tfn);
     GNUNET_free (fn);
-    GNUNET_free (cfg_buf);
-    cfg->dirty = GNUNET_SYSERR;   /* last write failed */
     return GNUNET_SYSERR;
   }
   GNUNET_free (tfn);
   GNUNET_free (fn);
-  GNUNET_free (cfg_buf);
-  cfg->dirty = GNUNET_NO; /* last write succeeded */
   return GNUNET_OK;
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_CONFIGURATION_write (
+  struct GNUNET_CONFIGURATION_Handle *cfg,
+  const char *filename)
+{
+  enum GNUNET_GenericReturnValue ret;
+  char *cfg_buf;
+  size_t size;
+
+  cfg_buf = GNUNET_CONFIGURATION_serialize (cfg,
+                                            &size);
+  ret = write_buffer_atomic (filename,
+                             cfg_buf,
+                             size,
+                             NULL);
+  GNUNET_free (cfg_buf);
+  cfg->dirty = (GNUNET_OK == ret) ? GNUNET_NO : GNUNET_SYSERR;
+  return ret;
+}
+
+
+/**
+ * One physical assignment line considered for removal.
+ */
+struct CleanLine
+{
+  const char *section;
+  const char *option;
+  unsigned int line;
+  bool remove;
+};
+
+
+/**
+ * Find a cleanup record for a physical line.
+ */
+static struct CleanLine *
+find_clean_line (struct CleanLine *lines,
+                 unsigned int lines_length,
+                 unsigned int line)
+{
+  for (unsigned int i = 0; i < lines_length; i++)
+    if (lines[i].line == line)
+      return &lines[i];
+  return NULL;
+}
+
+
+/**
+ * Return whether a source is a target line currently marked for removal.
+ */
+static bool
+source_is_removed (const struct ConfigSource *source,
+                   const char *target,
+                   struct CleanLine *lines,
+                   unsigned int lines_length)
+{
+  struct CleanLine *line;
+
+  if (0 != strcmp (source->filename,
+                   target))
+    return false;
+  line = find_clean_line (lines,
+                          lines_length,
+                          source->lineno);
+  return (NULL != line) && line->remove;
+}
+
+
+/**
+ * Sort cleanup records by source line.
+ */
+static int
+clean_line_cmp (const void *a,
+                const void *b)
+{
+  const struct CleanLine *la = a;
+  const struct CleanLine *lb = b;
+
+  if (la->line < lb->line)
+    return -1;
+  if (la->line > lb->line)
+    return 1;
+  return 0;
+}
+
+
+enum GNUNET_GenericReturnValue
+GNUNET_CONFIGURATION_clean_file (
+  const struct GNUNET_CONFIGURATION_Handle *cfg,
+  const char *filename,
+  GNUNET_CONFIGURATION_CleanCallback cb,
+  void *cb_cls,
+  unsigned int *removed)
+{
+  struct CleanLine *lines = NULL;
+  unsigned int lines_length = 0;
+  const struct ConfigFile *parsed_file = NULL;
+  char *target;
+  char *contents = NULL;
+  char *cleaned = NULL;
+  size_t size;
+  size_t cleaned_size = 0;
+  enum GNUNET_GenericReturnValue ret = GNUNET_SYSERR;
+
+  if (NULL != removed)
+    *removed = 0;
+  if ( (! cfg->diagnostics) ||
+       (NULL == filename) )
+    return GNUNET_SYSERR;
+  target = GNUNET_STRINGS_filename_expand (filename);
+  if (NULL == target)
+    return GNUNET_SYSERR;
+
+  for (const struct ConfigFile *cf = cfg->loaded_files_head;
+       NULL != cf;
+       cf = cf->next)
+  {
+    char *source;
+
+    if (! cf->have_content_hash)
+      continue;
+    source = GNUNET_STRINGS_filename_expand (cf->source_filename);
+    if ( (NULL != source) &&
+         (0 == strcmp (source,
+                       target)) )
+      parsed_file = cf;
+    GNUNET_free (source);
+  }
+  if (NULL == parsed_file)
+  {
+    LOG (GNUNET_ERROR_TYPE_ERROR,
+         "Configuration file `%s' was not parsed with diagnostics enabled\n",
+         target);
+    goto cleanup;
+  }
+  if (GNUNET_OK != read_file (target,
+                              &contents,
+                              &size))
+  {
+    LOG (GNUNET_ERROR_TYPE_ERROR,
+         "Configuration file `%s' changed since it was parsed\n",
+         target);
+    goto cleanup;
+  }
+  {
+    struct GNUNET_HashCode actual;
+
+    GNUNET_CRYPTO_hash (contents,
+                        size,
+                        &actual);
+    if (0 != GNUNET_memcmp (&actual,
+                            &parsed_file->content_hash))
+    {
+      LOG (GNUNET_ERROR_TYPE_ERROR,
+           "Configuration file `%s' changed since it was parsed\n",
+           target);
+      goto cleanup;
+    }
+  }
+
+  /* First mark every target definition that has an exact duplicate at a
+     distinct source location. */
+  for (const struct ConfigSection *sec = cfg->sections;
+       NULL != sec;
+       sec = sec->next)
+    for (const struct ConfigEntry *ent = sec->entries;
+         NULL != ent;
+         ent = ent->next)
+      for (const struct ConfigSource *source = ent->sources;
+           NULL != source;
+           source = source->next)
+      {
+        bool duplicate = false;
+        struct CleanLine line;
+
+        if (0 != strcmp (source->filename,
+                         target))
+          continue;
+        for (const struct ConfigSource *other = ent->sources;
+             NULL != other;
+             other = other->next)
+        {
+          if ( (0 == strcmp (source->value,
+                             other->value)) &&
+               ( (source->lineno != other->lineno) ||
+                 (0 != strcmp (source->filename,
+                               other->filename)) ) )
+          {
+            duplicate = true;
+            break;
+          }
+        }
+        if ( (! duplicate) ||
+             (NULL != find_clean_line (lines,
+                                       lines_length,
+                                       source->lineno)) )
+          continue;
+        line.section = sec->name;
+        line.option = ent->key;
+        line.line = source->lineno;
+        line.remove = true;
+        GNUNET_array_append (lines,
+                             lines_length,
+                             line);
+      }
+
+  /* Keep the highest-precedence target duplicate needed to preserve every
+     effective value after all of the tentative removals. */
+  for (const struct ConfigSection *sec = cfg->sections;
+       NULL != sec;
+       sec = sec->next)
+    for (const struct ConfigEntry *ent = sec->entries;
+         NULL != ent;
+         ent = ent->next)
+    {
+      const struct ConfigSource *survivor = NULL;
+
+      for (const struct ConfigSource *source = ent->sources;
+           NULL != source;
+           source = source->next)
+        if (! source_is_removed (source,
+                                 target,
+                                 lines,
+                                 lines_length))
+        {
+          survivor = source;
+          break;
+        }
+      if ( (NULL != survivor) &&
+           (0 == strcmp (survivor->value,
+                         ent->val)) )
+        continue;
+      for (const struct ConfigSource *source = ent->sources;
+           NULL != source;
+           source = source->next)
+      {
+        struct CleanLine *line;
+
+        if ( (0 != strcmp (source->filename,
+                           target)) ||
+             (0 != strcmp (source->value,
+                           ent->val)) )
+          continue;
+        line = find_clean_line (lines,
+                                lines_length,
+                                source->lineno);
+        if ( (NULL != line) && line->remove)
+        {
+          line->remove = false;
+          break;
+        }
+      }
+    }
+
+  if (lines_length > 1)
+    qsort (lines,
+           lines_length,
+           sizeof (*lines),
+           &clean_line_cmp);
+  {
+    unsigned int remove_count = 0;
+
+    for (unsigned int i = 0; i < lines_length; i++)
+      if (lines[i].remove)
+        remove_count++;
+    if (0 == remove_count)
+    {
+      if (NULL != removed)
+        *removed = 0;
+      ret = GNUNET_OK;
+      goto cleanup;
+    }
+
+    cleaned = GNUNET_malloc (size);
+    for (size_t offset = 0, line_number = 1; offset < size; line_number++)
+    {
+      size_t end = offset;
+      struct CleanLine *line;
+
+      while ( (end < size) && ('\n' != contents[end]) )
+        end++;
+      if (end < size)
+        end++;
+      line = find_clean_line (lines,
+                              lines_length,
+                              (unsigned int) line_number);
+      if ( (NULL == line) || (! line->remove) )
+      {
+        GNUNET_memcpy (&cleaned[cleaned_size],
+                       &contents[offset],
+                       end - offset);
+        cleaned_size += end - offset;
+      }
+      offset = end;
+    }
+    if (GNUNET_OK !=
+        write_buffer_atomic (target,
+                             cleaned,
+                             cleaned_size,
+                             &parsed_file->content_hash))
+      goto cleanup;
+    if (NULL != removed)
+      *removed = remove_count;
+    if (NULL != cb)
+      for (unsigned int i = 0; i < lines_length; i++)
+        if (lines[i].remove)
+          cb (cb_cls,
+              lines[i].section,
+              lines[i].option,
+              lines[i].line);
+    ret = GNUNET_OK;
+  }
+
+cleanup:
+  GNUNET_free (cleaned);
+  GNUNET_free (contents);
+  GNUNET_array_grow (lines,
+                     lines_length,
+                     0);
+  GNUNET_free (target);
+  return ret;
 }
 
 

@@ -1,4 +1,6 @@
 v0.29.0:
+  - util: Added gnunet-config --clean (-x) to remove redundant definitions
+    from the main configuration file without changing effective values.
   - util: Added GNUNET_CONFIGURATION_serialize_diagnostics_verbose and
     repeatable gnunet-config diagnostics (-dd) to report all definitions of
     each configuration value in precedence order.
