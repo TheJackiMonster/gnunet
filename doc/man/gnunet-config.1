@@ -32,6 +32,7 @@
 .Op Fl b Ar BACKEND | Fl -supported-backend= Ns Ar BACKEND
 .Op Fl C | -cflags
 .Op Fl c Ar FILENAME | Fl -config= Ns Ar FILENAME
+.Op Fl d | Fl -diagnostics
 .Op Fl F | -full
 .Op Fl f | -filename
 .Op Fl h | -help
@@ -56,6 +57,13 @@ Tests whether the specified BACKEND is supported by the current installation.  T
 Print an appropriate value for CFLAGS to compile applications on top of GNUnet.
 .It Fl c Ar FILENAME | Fl -config= Ns Ar FILENAME
 Use the configuration file FILENAME.
+.It Fl d | Fl -diagnostics
+Print configuration diagnostics, including the source of each effective
+value.
+Repeat this option, as
+.Fl dd ,
+to list every definition in precedence order and indicate whether overridden
+definitions have the same or a different value.
 .It Fl F | -full
 Write the full configuration, not just the deltas to the defaults.
 .It Fl f | -filename

@@ -33,6 +33,33 @@
         GNUNET_log_from_strerror_file (kind, "util", syscall, filename)
 
 /**
+ * @brief source location of a configuration value
+ */
+struct ConfigSource
+{
+  /**
+   * Sources are ordered from highest to lowest precedence.
+   */
+  struct ConfigSource *next;
+
+  /**
+   * Value as normalized by the configuration parser.
+   */
+  char *value;
+
+  /**
+   * Filename containing the definition.
+   */
+  char *filename;
+
+  /**
+   * Line containing the definition.
+   */
+  unsigned int lineno;
+};
+
+
+/**
  * @brief configuration entry
  */
 struct ConfigEntry
@@ -53,14 +80,9 @@ struct ConfigEntry
   char *val;
 
   /**
-   * Diagnostics information for the filename.
+   * Source definitions retained for diagnostics.
    */
-  char *hint_filename;
-
-  /**
-   * Diagnostics information for the line number.
-   */
-  unsigned int hint_lineno;
+  struct ConfigSource *sources;
 };
 
 
@@ -436,6 +458,12 @@ pstrcmp (const void *a,
 }
 
 
+static void
+copy_entry_with_sources (struct GNUNET_CONFIGURATION_Handle *cfg,
+                         const char *section,
+                         const struct ConfigEntry *entry);
+
+
 /**
  * Handle an inline directive.
  *
@@ -605,6 +633,8 @@ handle_inline (struct GNUNET_CONFIGURATION_Handle *cfg,
     }
 
     other_cfg = GNUNET_CONFIGURATION_create (cfg->pd);
+    if (cfg->diagnostics)
+      GNUNET_CONFIGURATION_enable_diagnostics (other_cfg);
     other_cfg->restrict_section = restrict_section;
     inner_ret = GNUNET_CONFIGURATION_parse (other_cfg,
                                             inline_path);
@@ -633,10 +663,9 @@ handle_inline (struct GNUNET_CONFIGURATION_Handle *cfg,
     for (struct ConfigEntry *ce = cs->entries;
          NULL != ce;
          ce = ce->next)
-      GNUNET_CONFIGURATION_set_value_string (cfg,
-                                             restrict_section,
-                                             ce->key,
-                                             ce->val);
+      copy_entry_with_sources (cfg,
+                               restrict_section,
+                               ce);
     fun_ret = GNUNET_OK;
   }
   else if (GNUNET_OK !=
@@ -704,28 +733,87 @@ find_entry (const struct GNUNET_CONFIGURATION_Handle *cfg,
 
 
 /**
- * Set a configuration hint.
+ * Record the source of a configuration value.
  *
  * @param cfg configuration handle
  * @param section section
  * @param option config option
- * @param hint_filename
- * @param hint_line
+ * @param value parsed value
+ * @param filename source filename
+ * @param line source line
  */
 static void
-set_entry_hint (struct GNUNET_CONFIGURATION_Handle *cfg,
-                const char *section,
-                const char *option,
-                const char *hint_filename,
-                unsigned int hint_line)
+add_entry_source (struct GNUNET_CONFIGURATION_Handle *cfg,
+                  const char *section,
+                  const char *option,
+                  const char *value,
+                  const char *filename,
+                  unsigned int line)
 {
-  struct ConfigEntry *e = find_entry (cfg, section, option);
+  struct ConfigEntry *e;
+  struct ConfigSource *source;
+
   if (! cfg->diagnostics)
     return;
-  if (! e)
+  e = find_entry (cfg,
+                  section,
+                  option);
+  if (NULL == e)
     return;
-  e->hint_filename = GNUNET_strdup (hint_filename);
-  e->hint_lineno = hint_line;
+  source = GNUNET_new (struct ConfigSource);
+  source->value = GNUNET_strdup (value);
+  source->filename = GNUNET_strdup (filename);
+  source->lineno = line;
+  source->next = e->sources;
+  e->sources = source;
+}
+
+
+/**
+ * Copy an entry parsed through an \@inline-secret\@ directive, including all
+ * diagnostic source information.
+ *
+ * @param cfg destination configuration
+ * @param section destination section
+ * @param entry source entry
+ */
+static void
+copy_entry_with_sources (struct GNUNET_CONFIGURATION_Handle *cfg,
+                         const char *section,
+                         const struct ConfigEntry *entry)
+{
+  struct ConfigEntry *dst;
+  struct ConfigSource *head = NULL;
+  struct ConfigSource *tail = NULL;
+
+  GNUNET_CONFIGURATION_set_value_string (cfg,
+                                         section,
+                                         entry->key,
+                                         entry->val);
+  if ( (! cfg->diagnostics) ||
+       (NULL == entry->sources) )
+    return;
+  dst = find_entry (cfg,
+                    section,
+                    entry->key);
+  GNUNET_assert (NULL != dst);
+  for (const struct ConfigSource *pos = entry->sources;
+       NULL != pos;
+       pos = pos->next)
+  {
+    struct ConfigSource *copy = GNUNET_new (struct ConfigSource);
+
+    copy->value = GNUNET_strdup (pos->value);
+    copy->filename = GNUNET_strdup (pos->filename);
+    copy->lineno = pos->lineno;
+    if (NULL == tail)
+      head = copy;
+    else
+      tail->next = copy;
+    tail = copy;
+  }
+  tail->next = dst->sources;
+  dst->sources = head;
 }
 
 
@@ -968,13 +1056,14 @@ GNUNET_CONFIGURATION_deserialize (struct GNUNET_CONFIGURATION_Handle *cfg,
                                              value);
       if (cfg->diagnostics)
       {
-        set_entry_hint (cfg,
-                        section,
-                        tag,
-                        source_filename
-                        ? source_filename
-                        : "<input>",
-                        nr);
+        add_entry_source (cfg,
+                          section,
+                          tag,
+                          value,
+                          source_filename
+                          ? source_filename
+                          : "<input>",
+                          nr);
       }
       GNUNET_free (tag);
       continue;
@@ -1315,9 +1404,16 @@ dump_os_ipk (
 }
 
 
-char *
-GNUNET_CONFIGURATION_serialize_diagnostics (
-  const struct GNUNET_CONFIGURATION_Handle *cfg)
+/**
+ * Serialize configuration diagnostics.
+ *
+ * @param cfg configuration to serialize
+ * @param verbose include every definition of each value
+ * @return allocated diagnostic configuration
+ */
+static char *
+serialize_diagnostics (const struct GNUNET_CONFIGURATION_Handle *cfg,
+                       bool verbose)
 {
   struct GNUNET_Buffer buf = { 0 };
 
@@ -1419,12 +1515,42 @@ GNUNET_CONFIGURATION_serialize_diagnostics (
           pos[0] = '\\';
           pos[1] = 'n';
         }
-        if (NULL != ent->hint_filename)
+        if (NULL != ent->sources)
         {
-          GNUNET_buffer_write_fstr (&buf,
-                                    "# %s:%u\n",
-                                    ent->hint_filename,
-                                    ent->hint_lineno);
+          if (verbose &&
+              (NULL != ent->sources->next))
+          {
+            GNUNET_buffer_write_str (
+              &buf,
+              "# duplicate definitions (highest precedence first):\n");
+            for (const struct ConfigSource *source = ent->sources;
+                 NULL != source;
+                 source = source->next)
+            {
+              const char *status;
+
+              if (source == ent->sources)
+                status = "effective";
+              else if (0 == strcmp (source->value,
+                                    ent->val))
+                status = "same value";
+              else
+                status = "different value";
+              GNUNET_buffer_write_fstr (
+                &buf,
+                "#   %s:%u (%s)\n",
+                source->filename,
+                source->lineno,
+                status);
+            }
+          }
+          else
+          {
+            GNUNET_buffer_write_fstr (&buf,
+                                      "# %s:%u\n",
+                                      ent->sources->filename,
+                                      ent->sources->lineno);
+          }
         }
         GNUNET_buffer_write_fstr (&buf,
                                   "%s = %s\n",
@@ -1444,6 +1570,24 @@ GNUNET_CONFIGURATION_serialize_diagnostics (
     GNUNET_buffer_write_str (&buf, "\n");
   }
   return GNUNET_buffer_reap_str (&buf);
+}
+
+
+char *
+GNUNET_CONFIGURATION_serialize_diagnostics (
+  const struct GNUNET_CONFIGURATION_Handle *cfg)
+{
+  return serialize_diagnostics (cfg,
+                                false);
+}
+
+
+char *
+GNUNET_CONFIGURATION_serialize_diagnostics_verbose (
+  const struct GNUNET_CONFIGURATION_Handle *cfg)
+{
+  return serialize_diagnostics (cfg,
+                                true);
 }
 
 
@@ -1660,10 +1804,18 @@ GNUNET_CONFIGURATION_remove_section (struct GNUNET_CONFIGURATION_Handle *cfg,
         prev->next = spos->next;
       while (NULL != (ent = spos->entries))
       {
+        struct ConfigSource *source;
+
         spos->entries = ent->next;
         GNUNET_free (ent->key);
         GNUNET_free (ent->val);
-        GNUNET_free (ent->hint_filename);
+        while (NULL != (source = ent->sources))
+        {
+          ent->sources = source->next;
+          GNUNET_free (source->value);
+          GNUNET_free (source->filename);
+          GNUNET_free (source);
+        }
         GNUNET_free (ent);
         cfg->dirty = GNUNET_YES;
       }
@@ -2877,7 +3029,8 @@ GNUNET_CONFIGURATION_config_tool_run (
   struct GNUNET_CONFIGURATION_Handle *ncfg = NULL;
 
   (void) args;
-  if (cs->diagnostics)
+  if (cs->diagnostics &&
+      (! cfg->diagnostics))
   {
     /* Re-parse the configuration with diagnostics enabled. */
     ncfg = GNUNET_CONFIGURATION_create (cfg->pd);
@@ -2920,7 +3073,9 @@ GNUNET_CONFIGURATION_config_tool_run (
       cs->global_ret = EXIT_INVALIDARGUMENT;
       return;
     }
-    serialization = GNUNET_CONFIGURATION_serialize_diagnostics (cfg);
+    serialization = (cs->diagnostics > 1)
+                    ? GNUNET_CONFIGURATION_serialize_diagnostics_verbose (cfg)
+                    : GNUNET_CONFIGURATION_serialize_diagnostics (cfg);
     fprintf (stdout,
              "%s",
              serialization);

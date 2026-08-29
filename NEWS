@@ -1,4 +1,7 @@
 v0.29.0:
+  - util: Added GNUNET_CONFIGURATION_serialize_diagnostics_verbose and
+    repeatable gnunet-config diagnostics (-dd) to report all definitions of
+    each configuration value in precedence order.
   - curl: Added GNUNET_CURL_job_add_stream, which delivers a response body
     to a GNUNET_CURL_StreamCallback as it arrives instead of buffering it,
     and GNUNET_CURL_job_set_paused, which says which directions of a

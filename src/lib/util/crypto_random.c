@@ -149,6 +149,7 @@ GNUNET_CRYPTO_random_u64 (uint64_t max)
   /* randombytes_uniform() only supports 32-bit bounds.  Reject the
      incomplete residue range before reducing a full 64-bit value modulo
      max, so every possible result has the same probability. */
+  /* threshold = 2^{64} \bmod max */
   threshold = (-max) % max;
   do
   {

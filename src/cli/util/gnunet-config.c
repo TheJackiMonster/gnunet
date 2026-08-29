@@ -218,6 +218,8 @@ main (int argc,
     struct GNUNET_CONFIGURATION_Handle *cfg;
 
     cfg = GNUNET_CONFIGURATION_create (pd);
+    if (0 != cs.diagnostics)
+      GNUNET_CONFIGURATION_enable_diagnostics (cfg);
 
     if (NULL != ram_config)
     {

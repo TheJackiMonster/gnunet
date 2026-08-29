@@ -55,6 +55,228 @@ struct DiffsCBData
 };
 
 
+/**
+ * Test basic and verbose diagnostics rendering.
+ */
+static int
+testDiagnostics (void)
+{
+  static const char low[] =
+    "[DIAGNOSTICS]\n"
+    "VALUE = old\n"
+    "SINGLE = only\n";
+  static const char middle[] =
+    "[diagnostics]\n"
+    "value = final\n";
+  static const char high[] =
+    "[DIAGNOSTICS]\n"
+    "VALUE = final\n";
+  struct GNUNET_CONFIGURATION_Handle *diag_cfg;
+  char *basic;
+  char *verbose;
+  const char *high_pos;
+  const char *middle_pos;
+  const char *low_pos;
+  int ret = 0;
+
+  diag_cfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  GNUNET_CONFIGURATION_enable_diagnostics (diag_cfg);
+  if ( (GNUNET_OK !=
+        GNUNET_CONFIGURATION_deserialize (diag_cfg,
+                                          low,
+                                          strlen (low),
+                                          "low.conf")) ||
+       (GNUNET_OK !=
+        GNUNET_CONFIGURATION_deserialize (diag_cfg,
+                                          middle,
+                                          strlen (middle),
+                                          "middle.conf")) ||
+       (GNUNET_OK !=
+        GNUNET_CONFIGURATION_deserialize (diag_cfg,
+                                          high,
+                                          strlen (high),
+                                          "high.conf")) )
+  {
+    GNUNET_break (0);
+    GNUNET_CONFIGURATION_destroy (diag_cfg);
+    return 1;
+  }
+  basic = GNUNET_CONFIGURATION_serialize_diagnostics (diag_cfg);
+  if ( (NULL == strstr (basic,
+                        "# high.conf:2\nVALUE = final\n")) ||
+       (NULL != strstr (basic,
+                        "duplicate definitions")) ||
+       (NULL != strstr (basic,
+                        "middle.conf:2")) ||
+       (NULL != strstr (basic,
+                        "low.conf:2")) )
+  {
+    GNUNET_break (0);
+    ret = 2;
+  }
+  GNUNET_free (basic);
+
+  verbose = GNUNET_CONFIGURATION_serialize_diagnostics_verbose (diag_cfg);
+  high_pos = strstr (verbose,
+                     "#   high.conf:2 (effective)\n");
+  middle_pos = strstr (verbose,
+                       "#   middle.conf:2 (same value)\n");
+  low_pos = strstr (verbose,
+                    "#   low.conf:2 (different value)\n");
+  if ( (NULL == strstr (verbose,
+                        "# duplicate definitions (highest precedence first):\n")) ||
+       (NULL == high_pos) ||
+       (NULL == middle_pos) ||
+       (NULL == low_pos) ||
+       (! (high_pos < middle_pos)) ||
+       (! (middle_pos < low_pos)) ||
+       (NULL == strstr (verbose,
+                        "# low.conf:3\nSINGLE = only\n")) )
+  {
+    GNUNET_break (0);
+    ret = 3;
+  }
+  GNUNET_free (verbose);
+  GNUNET_CONFIGURATION_destroy (diag_cfg);
+  return ret;
+}
+
+
+/**
+ * Overwrite a temporary test file.
+ */
+static enum GNUNET_GenericReturnValue
+write_test_file (const char *filename,
+                 const char *contents)
+{
+  struct GNUNET_DISK_FileHandle *fh;
+  size_t size = strlen (contents);
+
+  fh = GNUNET_DISK_file_open (filename,
+                              GNUNET_DISK_OPEN_WRITE
+                              | GNUNET_DISK_OPEN_TRUNCATE,
+                              GNUNET_DISK_PERM_USER_READ
+                              | GNUNET_DISK_PERM_USER_WRITE);
+  if (NULL == fh)
+    return GNUNET_SYSERR;
+  if ( ((ssize_t) size) !=
+       GNUNET_DISK_file_write (fh,
+                               contents,
+                               size) )
+  {
+    GNUNET_DISK_file_close (fh);
+    return GNUNET_SYSERR;
+  }
+  return GNUNET_DISK_file_close (fh);
+}
+
+
+/**
+ * Test that \@inline-secret\@ preserves all source definitions.
+ */
+static int
+testDiagnosticsInlineSecret (void)
+{
+  static const char secret[] =
+    "[SECRET]\n"
+    "VALUE = secret-old\n"
+    "VALUE = final\n";
+  struct GNUNET_CONFIGURATION_Handle *diag_cfg = NULL;
+  char *secret_filename;
+  char *main_filename;
+  char *main_contents = NULL;
+  char *verbose = NULL;
+  char *secret_old_location = NULL;
+  char *secret_final_location = NULL;
+  char *main_before_location = NULL;
+  char *main_final_location = NULL;
+  int ret = 0;
+
+  secret_filename = GNUNET_DISK_mktemp (
+    "gnunet-test-configuration-secret.conf");
+  main_filename = GNUNET_DISK_mktemp (
+    "gnunet-test-configuration-main.conf");
+  if ( (NULL == secret_filename) ||
+       (NULL == main_filename) )
+  {
+    ret = 1;
+    goto cleanup;
+  }
+  GNUNET_asprintf (&main_contents,
+                   "[SECRET]\n"
+                   "VALUE = before\n"
+                   "@INLINE-SECRET@ SECRET %s\n"
+                   "VALUE = final\n",
+                   secret_filename);
+  if ( (GNUNET_OK !=
+        write_test_file (secret_filename,
+                         secret)) ||
+       (GNUNET_OK !=
+        write_test_file (main_filename,
+                         main_contents)) )
+  {
+    ret = 2;
+    goto cleanup;
+  }
+
+  diag_cfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  GNUNET_CONFIGURATION_enable_diagnostics (diag_cfg);
+  if (GNUNET_OK !=
+      GNUNET_CONFIGURATION_parse (diag_cfg,
+                                  main_filename))
+  {
+    ret = 3;
+    goto cleanup;
+  }
+  verbose = GNUNET_CONFIGURATION_serialize_diagnostics_verbose (diag_cfg);
+  GNUNET_asprintf (&main_final_location,
+                   "#   %s:4 (effective)\n",
+                   main_filename);
+  GNUNET_asprintf (&secret_final_location,
+                   "#   %s:3 (same value)\n",
+                   secret_filename);
+  GNUNET_asprintf (&secret_old_location,
+                   "#   %s:2 (different value)\n",
+                   secret_filename);
+  GNUNET_asprintf (&main_before_location,
+                   "#   %s:2 (different value)\n",
+                   main_filename);
+  if ( (NULL == strstr (verbose,
+                        main_final_location)) ||
+       (NULL == strstr (verbose,
+                        secret_final_location)) ||
+       (NULL == strstr (verbose,
+                        secret_old_location)) ||
+       (NULL == strstr (verbose,
+                        main_before_location)) )
+  {
+    GNUNET_break (0);
+    ret = 4;
+  }
+
+cleanup:
+  GNUNET_free (main_final_location);
+  GNUNET_free (secret_final_location);
+  GNUNET_free (secret_old_location);
+  GNUNET_free (main_before_location);
+  GNUNET_free (verbose);
+  if (NULL != diag_cfg)
+    GNUNET_CONFIGURATION_destroy (diag_cfg);
+  GNUNET_free (main_contents);
+  if (NULL != secret_filename)
+  {
+    (void) unlink (secret_filename);
+    GNUNET_free (secret_filename);
+  }
+  if (NULL != main_filename)
+  {
+    (void) unlink (main_filename);
+    GNUNET_free (main_filename);
+  }
+  return ret;
+}
+
+
 static void
 initDiffsCBData (struct DiffsCBData *cbData)
 {
@@ -527,6 +749,11 @@ main (int argc, char *argv[])
   char *c;
 
   GNUNET_log_setup ("test_configuration", "WARNING", NULL);
+  failureCount += testDiagnostics ();
+  failureCount += testDiagnosticsInlineSecret ();
+  if (failureCount > 0)
+    goto error;
+
   cfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
   GNUNET_assert (cfg != NULL);
   if (GNUNET_OK !=

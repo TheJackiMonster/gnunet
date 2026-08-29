@@ -168,6 +168,20 @@ GNUNET_CONFIGURATION_serialize_diagnostics (
 
 
 /**
+ * Serializes the given configuration with verbose diagnostics information,
+ * including all source definitions of each value. Diagnostics information
+ * will only be available if diagnostics have been enabled before parsing.
+ *
+ * @param cfg configuration to serialize
+ * @return the memory block where the serialized configuration is
+ *           present. This memory should be freed by the caller
+ */
+char *
+GNUNET_CONFIGURATION_serialize_diagnostics_verbose (
+  const struct GNUNET_CONFIGURATION_Handle *cfg);
+
+
+/**
  * De-serializes configuration
  *
  * @param cfg configuration to update
@@ -736,9 +750,10 @@ struct GNUNET_CONFIGURATION_ConfigSettings
   int rewrite;
 
   /**
-   * Should we give extra diagnostics?
+   * Diagnostics verbosity. Zero disables diagnostics, one reports the
+   * effective source and two or more report all sources.
    */
-  int diagnostics;
+  unsigned int diagnostics;
 
   /**
    * Should the generated configuration file contain the whole configuration?
@@ -786,11 +801,11 @@ struct GNUNET_CONFIGURATION_ConfigSettings
           gettext_noop ( \
             "rewrite the configuration file, even if nothing changed"), \
           &(cs)->rewrite), \
-        GNUNET_GETOPT_option_flag ( \
+        GNUNET_GETOPT_option_increment_uint ( \
           'd', \
           "diagnostics", \
           gettext_noop ( \
-            "output extra diagnostics"), \
+            "output extra diagnostics; repeat to show all definitions"), \
           &(cs)->diagnostics), \
         GNUNET_GETOPT_option_flag ('S', \
                                    "list-sections", \
