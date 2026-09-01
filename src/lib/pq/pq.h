@@ -183,4 +183,14 @@ GNUNET_PQ_event_reconnect_ (struct GNUNET_PQ_Context *db,
                             int fd);
 
 
+/**
+ * Schedule polling for notifications that libpq may have queued while
+ * executing a synchronous query.
+ *
+ * @param db the DB handle
+ */
+void
+GNUNET_PQ_event_poll_ (struct GNUNET_PQ_Context *db);
+
+
 #endif

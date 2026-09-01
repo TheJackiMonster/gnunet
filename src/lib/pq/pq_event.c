@@ -324,6 +324,18 @@ do_poll (void *cls)
 }
 
 
+void
+GNUNET_PQ_event_poll_ (struct GNUNET_PQ_Context *db)
+{
+  if ( (NULL == db->conn) ||
+       (0 == GNUNET_CONTAINER_multishortmap_size (db->channel_map)) ||
+       (NULL != db->poller_task) )
+    return;
+  db->poller_task = GNUNET_SCHEDULER_add_now (&do_poll,
+                                               db);
+}
+
+
 /**
  * Function called when the Postgres FD changes and we need
  * to update the scheduler event loop task.
@@ -604,12 +616,7 @@ GNUNET_PQ_event_notify (struct GNUNET_PQ_Context *db,
      Just waiting for the db socket to be readable won't work,
      as postgres only queues notifications we triggered for
      ourselves in an internal data structure. */
-  if (NULL == db->poller_task)
-  {
-    db->poller_task
-      = GNUNET_SCHEDULER_add_now (&do_poll,
-                                  db);
-  }
+  GNUNET_PQ_event_poll_ (db);
 }
 
 

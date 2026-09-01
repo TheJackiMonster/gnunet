@@ -84,9 +84,11 @@ GNUNET_PQ_exec_statements (struct GNUNET_PQ_Context *db,
                        PQresStatus (PQresultStatus (result)),
                        PQerrorMessage (db->conn));
       PQclear (result);
+      GNUNET_PQ_event_poll_ (db);
       return GNUNET_SYSERR;
     }
     PQclear (result);
+    GNUNET_PQ_event_poll_ (db);
   }
   return GNUNET_OK;
 }

@@ -114,6 +114,7 @@ GNUNET_PQ_exec_prepared (struct GNUNET_PQ_Context *db,
       GNUNET_PQ_reconnect_ (db);
       res = NULL;
     }
+    GNUNET_PQ_event_poll_ (db);
 
     for (off = 0; off < soff; off++)
       GNUNET_free (scratch[off]);

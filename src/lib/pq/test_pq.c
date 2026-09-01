@@ -27,6 +27,7 @@
 #include "gnunet_pq_lib.h"
 #include "gnunet_time_lib.h"
 #include "pq.h"
+#include <pthread.h>
 
 /**
  * Database handle.
@@ -47,6 +48,16 @@ static struct GNUNET_DB_EventHandler *eh;
  * Timeout task.
  */
 static struct GNUNET_SCHEDULER_Task *tt;
+
+/**
+ * Stage of the event notification test.
+ */
+static unsigned int event_stage;
+
+/**
+ * Event used by the notification tests.
+ */
+static struct GNUNET_DB_EventHeaderP event_spec;
 
 
 /**
@@ -154,7 +165,6 @@ postgres_prepare (struct GNUNET_PQ_Context *db_)
                             ",arr_var_bytes"
                             " FROM test_pq_struct_arrays"
                             " WHERE id = $1;"),
-
     GNUNET_PQ_PREPARED_STATEMENT_END
   };
 
@@ -1604,21 +1614,115 @@ timeout_cb (void *cls)
 
 
 /**
- * Task called on expected event
+ * Context for the notification thread.
+ */
+struct NotifyThreadContext
+{
+  /**
+   * Postgres notification channel.
+   */
+  char *channel;
+
+  /**
+   * Set to true on success.
+   */
+  bool success;
+};
+
+
+/**
+ * Send a notification while the main connection is busy in a synchronous
+ * query.
  *
- * @param cls NULL
+ * @param cls a `struct NotifyThreadContext *`
+ * @return NULL
+ */
+static void *
+notify_during_query (void *cls)
+{
+  struct NotifyThreadContext *ntc = cls;
+  PGconn *conn;
+  PGresult *result;
+  char *sql;
+
+  usleep (50 * 1000);
+  conn = PQconnectdb ("postgres:///gnunetcheck");
+  if (CONNECTION_OK != PQstatus (conn))
+  {
+    PQfinish (conn);
+    return NULL;
+  }
+  GNUNET_asprintf (&sql,
+                   "NOTIFY %s",
+                   ntc->channel);
+  result = PQexec (conn,
+                   sql);
+  ntc->success = (PGRES_COMMAND_OK == PQresultStatus (result));
+  PQclear (result);
+  GNUNET_free (sql);
+  PQfinish (conn);
+  return NULL;
+}
+
+
+/**
+ * Run a synchronous query while another connection sends a notification.
+ *
+ * @param cls a `struct GNUNET_DB_EventHeaderP *`
+ */
+static void
+test_event_during_query (void *cls)
+{
+  const struct GNUNET_DB_EventHeaderP *es = cls;
+  struct NotifyThreadContext ntc;
+  struct GNUNET_PQ_ExecuteStatement statements[] = {
+    GNUNET_PQ_make_execute (
+      "DO $$ BEGIN PERFORM pg_sleep(0.25); END $$;"),
+    GNUNET_PQ_EXECUTE_STATEMENT_END
+  };
+  pthread_t thread;
+
+  ntc.channel = GNUNET_PQ_get_event_notify_channel (es);
+  ntc.success = false;
+  GNUNET_assert (0 ==
+                 pthread_create (&thread,
+                                 NULL,
+                                 &notify_during_query,
+                                 &ntc));
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_PQ_exec_statements (db,
+                                            statements));
+  GNUNET_assert (0 ==
+                 pthread_join (thread,
+                               NULL));
+  GNUNET_assert (ntc.success);
+  GNUNET_free (ntc.channel);
+}
+
+
+/**
+ * Task called on expected event.
+ *
+ * @param cls a `struct GNUNET_DB_EventHeaderP *`
  */
 static void
 event_sched_cb (void *cls,
                 const void *extra,
                 size_t extra_size)
 {
-  (void) cls;
-  GNUNET_assert (5 == extra_size);
-  GNUNET_assert (0 ==
-                 memcmp ("hello",
-                         extra,
-                         5));
+  if (0 == event_stage)
+  {
+    GNUNET_assert (5 == extra_size);
+    GNUNET_assert (0 ==
+                   memcmp ("hello",
+                           extra,
+                           5));
+    event_stage++;
+    GNUNET_SCHEDULER_add_now (&test_event_during_query,
+                              cls);
+    return;
+  }
+  GNUNET_assert (0 == extra_size);
   GNUNET_SCHEDULER_shutdown ();
 }
 
@@ -1631,25 +1735,24 @@ event_sched_cb (void *cls,
 static void
 sched_tests (void *cls)
 {
-  struct GNUNET_DB_EventHeaderP es = {
-    .size = htons (sizeof (es)),
-    .type = htons (42)
-  };
-
   (void) cls;
-  tt = GNUNET_SCHEDULER_add_delayed (GNUNET_TIME_UNIT_SECONDS,
+  event_spec.size = htons (sizeof (event_spec));
+  event_spec.type = htons (42);
+  tt = GNUNET_SCHEDULER_add_delayed (
+    GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_SECONDS,
+                                   2),
                                      &timeout_cb,
                                      NULL);
   eh = GNUNET_PQ_event_listen (db,
-                               &es,
+                               &event_spec,
                                GNUNET_TIME_UNIT_FOREVER_REL,
                                &event_sched_cb,
-                               NULL);
+                               &event_spec);
   GNUNET_PQ_reconnect_ (db);
   GNUNET_SCHEDULER_add_shutdown (&event_end,
                                  NULL);
   GNUNET_PQ_event_notify (db,
-                          &es,
+                          &event_spec,
                           "hello",
                           5);
 }
