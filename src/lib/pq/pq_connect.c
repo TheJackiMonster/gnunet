@@ -159,7 +159,7 @@ check_versioning_ok (struct GNUNET_PQ_Context *db)
   {
     PQclear (res);
     db->versioning_ok = GNUNET_NO;
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+    GNUNET_log (GNUNET_ERROR_TYPE_INFO,
                 "_v schema not found\n");
     return GNUNET_NO;
   }
