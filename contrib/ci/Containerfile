@@ -5,6 +5,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -yqq
 RUN apt-get upgrade -yqq
 RUN apt-get install -yqq \
+           python3 \
            git \
            libextractor-dev \
            libjansson-dev \

@@ -6,6 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -yqq && \
   apt-get upgrade -yqq && \
   apt-get install -yqq \
+    python3 \
     git \
     autoconf \
     libextractor-dev \
