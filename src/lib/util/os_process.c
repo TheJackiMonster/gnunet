@@ -533,7 +533,7 @@ map_std (struct GNUNET_Process *proc,
           safe_dup2 (me->parent_fd,
                      fd))
         return GNUNET_SYSERR;
-      if (me->owned)
+      if (me->owned && (me->parent_fd != fd))
         GNUNET_break (0 == close (me->parent_fd));
       me->parent_fd = -1;
       return GNUNET_OK;

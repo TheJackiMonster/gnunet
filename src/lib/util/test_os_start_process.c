@@ -347,6 +347,78 @@ check_instant_kill (void)
 
 
 /**
+ * Map a standard stream from a descriptor already at its target number.
+ * This must preserve the descriptor and clear its close-on-exec flag.
+ *
+ * @param fd standard stream to map
+ * @return 0 on success
+ */
+static int
+check_same_fd (int fd)
+{
+  const char *commands[] = {
+    "read line && test \"$line\" = 'HELLO WORLD'",
+    "printf 'HELLO WORLD'",
+    "printf 'HELLO WORLD' >&2"
+  };
+  FILE *file = tmpfile ();
+  int saved = dup (fd);
+  struct GNUNET_Process *child;
+  enum GNUNET_GenericReturnValue launched;
+  enum GNUNET_GenericReturnValue waited = GNUNET_SYSERR;
+  enum GNUNET_OS_ProcessStatusType type = GNUNET_OS_PROCESS_UNKNOWN;
+  unsigned long code = 0;
+  int ret = 0;
+
+  GNUNET_assert (NULL != file);
+  GNUNET_assert (-1 != saved);
+  if (STDIN_FILENO == fd)
+  {
+    fprintf (file, "%s\n", test_phrase);
+    fflush (file);
+    rewind (file);
+  }
+  fflush (stdout);
+  fflush (stderr);
+  GNUNET_assert (-1 != dup2 (fileno (file), fd));
+  GNUNET_assert (-1 != fcntl (fd, F_SETFD, FD_CLOEXEC));
+  child = GNUNET_process_create (GNUNET_OS_INHERIT_STD_NONE);
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_process_set_options (
+                   child,
+                   GNUNET_process_option_inherit_fd (fd, fd)));
+  launched = GNUNET_process_run_command_va (child,
+                                            "sh", "sh", "-c", commands[fd],
+                                            NULL);
+  if (GNUNET_OK == launched)
+    waited = GNUNET_process_wait (child, true, &type, &code);
+  GNUNET_process_destroy (child);
+  /* Restore after destroying the process, which owns the mapped fd even
+     when starting the command failed. */
+  GNUNET_assert (-1 != dup2 (saved, fd));
+  close (saved);
+  if ( (GNUNET_OK != launched) || (GNUNET_OK != waited) ||
+       (GNUNET_OS_PROCESS_EXITED != type) || (0 != code) )
+    ret = 1;
+  if (STDIN_FILENO != fd)
+  {
+    char buf[64];
+    size_t size;
+
+    rewind (file);
+    size = fread (buf, 1, sizeof (buf), file);
+    if ( (strlen (test_phrase) != size) ||
+         (0 != memcmp (buf, test_phrase, size)) )
+      ret = 1;
+  }
+  fclose (file);
+  if (ret)
+    fprintf (stderr, "Mapping standard descriptor %d onto itself failed\n", fd);
+  return ret;
+}
+
+
+/**
  * Signal handler called for SIGPIPE.
  */
 static void
@@ -373,6 +445,8 @@ main (int argc,
   ret |= check_run ();
   ret |= check_kill ();
   ret |= check_instant_kill ();
+  for (int fd = STDIN_FILENO; fd <= STDERR_FILENO; fd++)
+    ret |= check_same_fd (fd);
   GNUNET_SIGNAL_handler_uninstall (shc_pipe);
   return ret;
 }
