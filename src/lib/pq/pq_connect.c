@@ -25,7 +25,15 @@
  */
 #include "platform.h"
 #include "pq.h"
+#include <poll.h>
 #include <pthread.h>
+
+
+/** Maximum stderr tail retained from one psql invocation. */
+#define PSQL_OUTPUT_BYTES (64 * 1024)
+
+/** Maximum number of retained stderr lines emitted on failure. */
+#define PSQL_OUTPUT_LINES 250
 
 
 /**
@@ -384,6 +392,59 @@ find_next_patch (const struct GNUNET_PQ_Context *db,
 }
 
 
+/**
+ * Log the last lines of captured psql stderr through the component logger.
+ *
+ * @param output captured bytes, modified in place, with room for a terminator
+ * @param size number of captured bytes
+ * @param truncated whether earlier bytes have already been discarded
+ */
+static void
+log_psql_output (char *output,
+                 size_t size,
+                 bool truncated)
+{
+  size_t start = 0;
+  unsigned int lines = 0;
+
+  for (size_t i = size; i > 0; i--)
+  {
+    /* A trailing newline terminates the last line, not an extra empty one. */
+    if ( ('\n' == output[i - 1]) &&
+         (i < size) &&
+         (PSQL_OUTPUT_LINES == ++lines) )
+    {
+      start = i;
+      truncated = true;
+      break;
+    }
+  }
+  if (truncated)
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "psql stderr truncated to the last %u lines and %u bytes; earlier output omitted\n",
+                PSQL_OUTPUT_LINES,
+                PSQL_OUTPUT_BYTES);
+  output[size] = '\0';
+  for (size_t i = start; i < size; i++)
+  {
+    /* Do not let an embedded NUL hide the remaining diagnostics. */
+    if ('\0' == output[i])
+      output[i] = '?';
+    if ('\n' != output[i])
+      continue;
+    output[i] = '\0';
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "psql: %s\n",
+                &output[start]);
+    start = i + 1;
+  }
+  if (start < size)
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "psql: %s\n",
+                &output[start]);
+}
+
+
 enum GNUNET_GenericReturnValue
 GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
                     const char *buf)
@@ -392,6 +453,16 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
   enum GNUNET_OS_ProcessStatusType type;
   unsigned long code;
   char *fn;
+  struct GNUNET_DISK_PipeHandle *errors;
+  char *output;
+  size_t used = 0;
+  bool truncated = false;
+  bool capture_failed = false;
+  bool child_exited = false;
+  int queued = 0;
+  const struct GNUNET_DISK_FileHandle *reader;
+  struct pollfd ready;
+  enum GNUNET_GenericReturnValue ret = GNUNET_SYSERR;
 
   fn = get_sql_file_name (db,
                           buf);
@@ -405,7 +476,34 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
               "Applying SQL file `%s' on database %s\n",
               fn,
               db->config_str);
+  errors = GNUNET_DISK_pipe (GNUNET_DISK_PF_BLOCKING_WRITE);
+  if (NULL == errors)
+  {
+    GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_ERROR,
+                              "pipe for psql stderr",
+                              fn);
+    GNUNET_free (fn);
+    return GNUNET_SYSERR;
+  }
+  output = GNUNET_malloc (PSQL_OUTPUT_BYTES + 1);
+  reader = GNUNET_DISK_pipe_handle (errors,
+                                    GNUNET_DISK_PIPE_END_READ);
+  ready = (struct pollfd) {
+    .fd = GNUNET_DISK_internal_file_handle (reader),
+    .events = POLLIN
+  };
   psql = GNUNET_process_create (GNUNET_OS_INHERIT_STD_NONE);
+  if (GNUNET_OK !=
+      GNUNET_process_set_options (
+        psql,
+        GNUNET_process_option_inherit_wpipe (errors,
+                                             STDERR_FILENO)))
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "Failed to configure psql stderr capture for SQL file `%s'\n",
+                fn);
+    goto cleanup;
+  }
   if (GNUNET_OK !=
       GNUNET_process_run_command_va (psql,
                                      "psql",
@@ -421,28 +519,157 @@ GNUNET_PQ_exec_sql (struct GNUNET_PQ_Context *db,
     GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_ERROR,
                               "exec",
                               "psql");
-    GNUNET_process_destroy (psql);
-    GNUNET_free (fn);
-    return GNUNET_SYSERR;
+    goto cleanup;
   }
-  GNUNET_assert (GNUNET_OK ==
-                 GNUNET_process_wait (psql,
-                                      true,
-                                      &type,
-                                      &code));
-  GNUNET_process_destroy (psql);
+  /* Drain while psql is running so verbose scripts cannot fill the pipe.
+     Descendants may inherit stderr: once psql exits, drain only the bytes
+     already queued instead of waiting for every inherited writer to close. */
+  while (true)
+  {
+    char chunk[4096];
+    ssize_t count;
+    size_t wanted = sizeof (chunk);
+
+    if (! child_exited)
+    {
+      enum GNUNET_GenericReturnValue status;
+
+      status = GNUNET_process_wait (psql,
+                                     false,
+                                     &type,
+                                     &code);
+      if (GNUNET_SYSERR == status)
+        goto wait_failed;
+      if (GNUNET_OK == status)
+      {
+        child_exited = true;
+        while (0 > ioctl (ready.fd, FIONREAD, &queued))
+        {
+          if (EINTR == errno)
+            continue;
+          GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_ERROR,
+                                    "inspect queued psql stderr",
+                                    fn);
+          capture_failed = true;
+          break;
+        }
+        if (capture_failed)
+          break;
+      }
+    }
+    if (child_exited)
+    {
+      if (0 == queued)
+        break;
+      wanted = GNUNET_MIN (wanted, (size_t) queued);
+    }
+    count = GNUNET_DISK_file_read (reader,
+                                   chunk,
+                                   wanted);
+    if (0 == count)
+      break;
+    if (0 > count)
+    {
+      if (EINTR == errno)
+        continue;
+      if ( (EAGAIN == errno) || (EWOULDBLOCK == errno) )
+      {
+        if (child_exited)
+          break;
+        /* Periodically recheck the child even if an inherited writer keeps
+           the pipe open without producing output. */
+        if ( (0 > poll (&ready, 1, 100)) && (EINTR != errno) )
+        {
+          GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_ERROR,
+                                    "poll psql stderr",
+                                    fn);
+          capture_failed = true;
+          break;
+        }
+        continue;
+      }
+      GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_ERROR,
+                                "read psql stderr",
+                                fn);
+      capture_failed = true;
+      break;
+    }
+    if (child_exited)
+      queued -= count;
+    if (used + count > PSQL_OUTPUT_BYTES)
+    {
+      size_t discard = used + count - PSQL_OUTPUT_BYTES;
+
+      memmove (output,
+               output + discard,
+               used - discard);
+      used -= discard;
+      truncated = true;
+    }
+    memcpy (output + used,
+            chunk,
+            count);
+    used += count;
+  }
+  if (capture_failed && (! child_exited))
+    (void) GNUNET_process_kill (psql,
+                                SIGKILL);
+  if (GNUNET_OK !=
+      GNUNET_process_wait (psql,
+                           true,
+                           &type,
+                           &code))
+    goto wait_failed;
   if ( (GNUNET_OS_PROCESS_EXITED != type) ||
        (0 != code) )
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                "Could not run PSQL on file %s: psql exit code was %d\n",
-                fn,
-                (int) code);
-    GNUNET_free (fn);
-    return GNUNET_SYSERR;
+    if (GNUNET_OS_PROCESS_SIGNALED == type)
+      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                  "Failed to execute SQL file `%s': psql terminated by signal %lu\n",
+                  fn,
+                  code);
+    else
+      GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                  "Failed to execute SQL file `%s': psql exit code was %lu\n",
+                  fn,
+                  code);
+    capture_failed = true;
   }
+  if (capture_failed)
+    log_psql_output (output,
+                     used,
+                     truncated);
+  else
+    ret = GNUNET_OK;
+  goto cleanup;
+wait_failed:
+  /* ECHILD means another reaper already collected the process; its PID
+     must not be signalled since it could have been reused. */
+  {
+    int eno = errno;
+
+    GNUNET_log_strerror_file (GNUNET_ERROR_TYPE_ERROR,
+                              "wait for psql",
+                              fn);
+    if (ECHILD != eno)
+    {
+      (void) GNUNET_process_kill (psql,
+                                  SIGKILL);
+      (void) GNUNET_process_wait (psql,
+                                  true,
+                                  NULL,
+                                  NULL);
+    }
+  }
+  log_psql_output (output,
+                   used,
+                   truncated);
+cleanup:
+  GNUNET_process_destroy (psql);
+  GNUNET_DISK_pipe_close (errors);
+  GNUNET_free (output);
   GNUNET_free (fn);
-  return GNUNET_OK;
+  return ret;
 }
 
 

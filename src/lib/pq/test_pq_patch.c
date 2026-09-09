@@ -123,6 +123,7 @@ cleanup_db (void)
     GNUNET_PQ_make_execute ("DROP TABLE IF EXISTS test_pq_patch_0002"),
     GNUNET_PQ_make_execute ("DROP TABLE IF EXISTS test_pq_patch_0003"),
     GNUNET_PQ_make_execute ("DROP TABLE IF EXISTS test_pq_patch_0004"),
+    GNUNET_PQ_make_execute ("DROP TABLE IF EXISTS test_pq_patch_after_error"),
     GNUNET_PQ_make_execute ("DELETE FROM _v.patches"
                             " WHERE patch_name LIKE 'test-%'"),
     GNUNET_PQ_EXECUTE_STATEMENT_END
@@ -274,6 +275,336 @@ test_patch_gap (void)
 }
 
 
+/** Captured component log messages from one SQL invocation. */
+struct SQLLog
+{
+  char messages[128 * 1024];
+  size_t used;
+  unsigned int lines;
+};
+
+
+/**
+ * Collect logger output, independently of raw stderr, to verify routing.
+ */
+static void
+capture_sql_log (void *cls,
+                 enum GNUNET_ErrorType kind,
+                 const char *component,
+                 const char *date,
+                 const char *message)
+{
+  struct SQLLog *log = cls;
+  size_t size = strlen (message);
+
+  (void) component;
+  (void) date;
+  GNUNET_assert (GNUNET_ERROR_TYPE_ERROR == kind);
+  GNUNET_assert (log->used + size < sizeof (log->messages));
+  memcpy (log->messages + log->used, message, size + 1);
+  log->used += size;
+  if (0 == strncmp (message, "psql: ", 6))
+    log->lines++;
+}
+
+
+/**
+ * Check that SQL failures expose PostgreSQL diagnostics, stop execution,
+ * and leave SQL result output suppressed.
+ *
+ * @return 0 on success
+ */
+static int
+test_sql_diagnostics (void)
+{
+  FILE *errors;
+  FILE *output;
+  int saved_stderr;
+  int saved_stdout;
+  enum GNUNET_GenericReturnValue failed;
+  enum GNUNET_GenericReturnValue succeeded;
+  char diagnostics[8192];
+  size_t size;
+  PGresult *result;
+  int ret = 0;
+  struct SQLLog *log = GNUNET_new (struct SQLLog);
+
+  GNUNET_assert (GNUNET_OK ==
+                 write_sql (
+                   "diagnostic-failure",
+                   "DO $$ BEGIN RAISE EXCEPTION 'migration diagnostic test' "
+                   "USING DETAIL = 'migration diagnostic detail', "
+                   "HINT = 'migration diagnostic hint'; END $$;\n"
+                   "CREATE TABLE test_pq_patch_after_error (n INT);\n"));
+  GNUNET_assert (GNUNET_OK ==
+                 write_sql ("diagnostic-success",
+                            "DO $$ BEGIN RAISE WARNING 'successful script noise'; END $$;\n"
+                            "SELECT 'SQL result must remain suppressed';\n"));
+
+  /* Files avoid pipe-buffer deadlocks while waiting for psql to finish. */
+  errors = tmpfile ();
+  output = tmpfile ();
+  GNUNET_assert (NULL != errors);
+  GNUNET_assert (NULL != output);
+  fflush (stderr);
+  fflush (stdout);
+  saved_stderr = dup (STDERR_FILENO);
+  saved_stdout = dup (STDOUT_FILENO);
+  GNUNET_assert (-1 != saved_stderr);
+  GNUNET_assert (-1 != saved_stdout);
+  GNUNET_assert (-1 != dup2 (fileno (errors), STDERR_FILENO));
+  GNUNET_assert (-1 != dup2 (fileno (output), STDOUT_FILENO));
+  GNUNET_logger_add (&capture_sql_log,
+                     log);
+  succeeded = GNUNET_PQ_exec_sql (db,
+                                  "diagnostic-success");
+  GNUNET_assert (0 == log->used);
+  failed = GNUNET_PQ_exec_sql (db,
+                               "diagnostic-failure");
+  GNUNET_logger_remove (&capture_sql_log,
+                        log);
+  fflush (stderr);
+  fflush (stdout);
+  GNUNET_assert (-1 != dup2 (saved_stderr, STDERR_FILENO));
+  GNUNET_assert (-1 != dup2 (saved_stdout, STDOUT_FILENO));
+  close (saved_stderr);
+  close (saved_stdout);
+
+  rewind (errors);
+  size = fread (diagnostics, 1, sizeof (diagnostics) - 1, errors);
+  diagnostics[size] = '\0';
+  fclose (errors);
+  rewind (output);
+  if ( (GNUNET_SYSERR != failed) ||
+       (GNUNET_OK != succeeded) ||
+       (EOF != fgetc (output)) ||
+       (0 != size) ||
+       (NULL == strstr (log->messages, "diagnostic-failure.sql:1:")) ||
+       (NULL == strstr (log->messages, "migration diagnostic test")) ||
+       (NULL == strstr (log->messages, "migration diagnostic detail")) ||
+       (NULL == strstr (log->messages, "migration diagnostic hint")) ||
+       (NULL == strstr (log->messages, "PL/pgSQL")) )
+  {
+    fprintf (stderr,
+             "SQL diagnostics or output handling failed:\n%s\nRaw stderr:\n%s",
+             log->messages,
+             diagnostics);
+    ret = 1;
+  }
+  fclose (output);
+  GNUNET_free (log);
+
+  result = PQexec (db->conn,
+                   "SELECT to_regclass('test_pq_patch_after_error') IS NULL");
+  if ( (NULL == result) ||
+       (PGRES_TUPLES_OK != PQresultStatus (result)) ||
+       (1 != PQntuples (result)) ||
+       (0 != strcmp ("t", PQgetvalue (result, 0, 0))) )
+  {
+    fprintf (stderr,
+             "SQL execution did not stop at the first error\n");
+    ret = 1;
+  }
+  PQclear (result);
+  return ret;
+}
+
+
+/**
+ * Exercise exact output boundaries with a temporary psql stand-in. The real
+ * PostgreSQL error format and ON_ERROR_STOP are covered above.
+ *
+ * @return 0 on success
+ */
+static int
+test_sql_output_tail (void)
+{
+  const char script[] =
+    "#!/bin/sh\n"
+    "case \"$3\" in\n"
+    "  *tail-background-*.sql) sleep 10 & echo \"$!\" > \"$3.pid\";;\n"
+    "esac\n"
+    "cat \"$3\" >&2\n"
+    "printf 'suppressed query result\\n'\n"
+    "case \"$3\" in\n"
+    "  *success.sql) exit 0;;\n"
+    "  *tail-signal.sql) kill -TERM \"$$\";;\n"
+    "esac\n"
+    "exit 3\n";
+  char *psql_path;
+  char *test_path;
+  char *saved_path = GNUNET_strdup (getenv ("PATH"));
+  struct SQLLog *log = GNUNET_new (struct SQLLog);
+  char *content = GNUNET_malloc (128 * 1024);
+  FILE *errors = tmpfile ();
+  FILE *output = tmpfile ();
+  int saved_stderr;
+  int saved_stdout;
+
+  GNUNET_asprintf (&psql_path, "%s/psql", sql_home);
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_DISK_fn_write (psql_path,
+                                       script,
+                                       sizeof (script) - 1,
+                                       GNUNET_DISK_PERM_USER_READ
+                                       | GNUNET_DISK_PERM_USER_WRITE
+                                       | GNUNET_DISK_PERM_USER_EXEC));
+  GNUNET_asprintf (&test_path, "%s:%s", sql_home, saved_path);
+  GNUNET_assert (0 == setenv ("PATH", test_path, 1));
+  GNUNET_assert (NULL != errors);
+  GNUNET_assert (NULL != output);
+  fflush (stderr);
+  fflush (stdout);
+  saved_stderr = dup (STDERR_FILENO);
+  saved_stdout = dup (STDOUT_FILENO);
+  GNUNET_assert (-1 != saved_stderr);
+  GNUNET_assert (-1 != saved_stdout);
+  GNUNET_assert (-1 != dup2 (fileno (errors), STDERR_FILENO));
+  GNUNET_assert (-1 != dup2 (fileno (output), STDOUT_FILENO));
+  GNUNET_logger_add (&capture_sql_log, log);
+
+  /* Exact line boundary, followed by one extra line. */
+  for (unsigned int n = 250; n <= 251; n++)
+  {
+    size_t used = 0;
+
+    memset (log, 0, sizeof (*log));
+    for (unsigned int i = 1; i <= n; i++)
+      used += sprintf (content + used, "line-%03u\n", i);
+    GNUNET_assert (GNUNET_OK == write_sql ("tail-lines", content));
+    GNUNET_assert (GNUNET_SYSERR == GNUNET_PQ_exec_sql (db, "tail-lines"));
+    GNUNET_assert (250 == log->lines);
+    GNUNET_assert (NULL != strstr (log->messages, "psql: line-250\n"));
+    GNUNET_assert ((250 == n) ==
+                   (NULL != strstr (log->messages, "psql: line-001\n")));
+    GNUNET_assert ((251 == n) ==
+                   (NULL != strstr (log->messages, "stderr truncated")));
+  }
+
+  /* More than both the pipe capacity and byte limit, with a final partial
+     line. This must drain to EOF on success as well as on failure. */
+  memset (content, 'x', 100000);
+  strcpy (content + 100000, "final-fragment");
+  memset (log, 0, sizeof (*log));
+  GNUNET_assert (GNUNET_OK == write_sql ("tail-success", content));
+  GNUNET_assert (GNUNET_OK == GNUNET_PQ_exec_sql (db, "tail-success"));
+  GNUNET_assert (0 == log->used);
+  memset (log, 0, sizeof (*log));
+  GNUNET_assert (GNUNET_OK == write_sql ("tail-long", content));
+  GNUNET_assert (GNUNET_SYSERR == GNUNET_PQ_exec_sql (db, "tail-long"));
+  GNUNET_assert (1 == log->lines);
+  GNUNET_assert (NULL != strstr (log->messages, "stderr truncated"));
+  {
+    const char *line = strstr (log->messages, "psql: ");
+
+    GNUNET_assert (NULL != line);
+    GNUNET_assert (64 * 1024 + 7 == strlen (line));
+    GNUNET_assert (NULL != strstr (line, "final-fragment\n"));
+  }
+
+  /* Many lines must be bounded by both limits, retaining the latest ones. */
+  {
+    size_t used = 0;
+
+    for (unsigned int i = 1; i <= 10000; i++)
+      used += sprintf (content + used, "line-%05u\n", i);
+    memset (log, 0, sizeof (*log));
+    GNUNET_assert (GNUNET_OK == write_sql ("tail-many", content));
+    GNUNET_assert (GNUNET_SYSERR == GNUNET_PQ_exec_sql (db, "tail-many"));
+    GNUNET_assert (250 == log->lines);
+    GNUNET_assert (NULL == strstr (log->messages, "line-09750"));
+    GNUNET_assert (NULL != strstr (log->messages, "psql: line-09751\n"));
+    GNUNET_assert (NULL != strstr (log->messages, "psql: line-10000\n"));
+  }
+
+  memset (log, 0, sizeof (*log));
+  GNUNET_assert (GNUNET_OK == write_sql ("tail-empty", ""));
+  GNUNET_assert (GNUNET_SYSERR == GNUNET_PQ_exec_sql (db, "tail-empty"));
+  GNUNET_assert (0 == log->lines);
+  GNUNET_assert (NULL != strstr (log->messages, "psql exit code was 3"));
+  GNUNET_assert (NULL == strstr (log->messages, "stderr truncated"));
+
+  memset (log, 0, sizeof (*log));
+  GNUNET_assert (GNUNET_OK == write_sql ("tail-signal", "before signal"));
+  GNUNET_assert (GNUNET_SYSERR == GNUNET_PQ_exec_sql (db, "tail-signal"));
+  GNUNET_assert (1 == log->lines);
+  GNUNET_assert (NULL != strstr (log->messages, "terminated by signal"));
+  GNUNET_assert (NULL != strstr (log->messages, "psql: before signal\n"));
+
+  /* Daemon callers may use only a custom logger and have both standard
+     output descriptors closed. The pipe writer then occupies fd 2. */
+  {
+    enum GNUNET_GenericReturnValue result;
+
+    memset (log, 0, sizeof (*log));
+    GNUNET_assert (GNUNET_OK == write_sql ("tail-closed", "closed-fd error\n"));
+    close (STDOUT_FILENO);
+    close (STDERR_FILENO);
+    result = GNUNET_PQ_exec_sql (db, "tail-closed");
+    GNUNET_assert (-1 != dup2 (fileno (errors), STDERR_FILENO));
+    GNUNET_assert (-1 != dup2 (fileno (output), STDOUT_FILENO));
+    GNUNET_assert (GNUNET_SYSERR == result);
+    GNUNET_assert (NULL != strstr (log->messages, "psql: closed-fd error\n"));
+  }
+
+  /* An inherited writer must not keep capture waiting after psql exits.
+     Kill the background sleep ourselves so successful tests leave no
+     long-lived child behind. Allow ample scheduling slack in CI. */
+  for (unsigned int success = 0; success < 2; success++)
+  {
+    const char *name = success ? "tail-background-success"
+                              : "tail-background-failure";
+    struct GNUNET_TIME_Absolute start;
+    struct GNUNET_TIME_Relative elapsed;
+    enum GNUNET_GenericReturnValue result;
+    char *pid_path;
+    FILE *pid_file;
+    long child;
+
+    memset (log, 0, sizeof (*log));
+    GNUNET_assert (GNUNET_OK == write_sql (name, "background-fd error\n"));
+    start = GNUNET_TIME_absolute_get ();
+    result = GNUNET_PQ_exec_sql (db, name);
+    elapsed = GNUNET_TIME_absolute_get_duration (start);
+    GNUNET_asprintf (&pid_path, "%s%s.sql.pid", sql_dir, name);
+    pid_file = fopen (pid_path, "r");
+    GNUNET_assert (NULL != pid_file);
+    GNUNET_assert (1 == fscanf (pid_file, "%ld", &child));
+    fclose (pid_file);
+    GNUNET_assert (child > 0);
+    (void) kill ((pid_t) child, SIGTERM);
+    GNUNET_free (pid_path);
+    GNUNET_assert (elapsed.rel_value_us < 5000000);
+    GNUNET_assert ((success ? GNUNET_OK : GNUNET_SYSERR) == result);
+    if (success)
+      GNUNET_assert (0 == log->used);
+    else
+      GNUNET_assert (NULL != strstr (log->messages, "psql: background-fd error\n"));
+  }
+
+  GNUNET_logger_remove (&capture_sql_log, log);
+  fflush (stderr);
+  fflush (stdout);
+  GNUNET_assert (-1 != dup2 (saved_stderr, STDERR_FILENO));
+  GNUNET_assert (-1 != dup2 (saved_stdout, STDOUT_FILENO));
+  close (saved_stderr);
+  close (saved_stdout);
+  rewind (output);
+  GNUNET_assert (EOF == fgetc (output));
+  rewind (errors);
+  GNUNET_assert (EOF == fgetc (errors));
+  fclose (output);
+  fclose (errors);
+  GNUNET_assert (0 == setenv ("PATH", saved_path, 1));
+  GNUNET_free (saved_path);
+  GNUNET_free (test_path);
+  GNUNET_free (psql_path);
+  GNUNET_free (content);
+  GNUNET_free (log);
+  return 0;
+}
+
+
 int
 main (int argc,
       const char *const argv[])
@@ -365,6 +696,14 @@ main (int argc,
     GNUNET_break (GNUNET_OK ==
                   cleanup_db ());
   }
+  if (0 == global_ret)
+  {
+    global_ret = test_sql_diagnostics ();
+    GNUNET_break (GNUNET_OK ==
+                  cleanup_db ());
+  }
+  if (0 == global_ret)
+    global_ret = test_sql_output_tail ();
   GNUNET_PQ_disconnect (db);
   GNUNET_DISK_directory_remove (sql_home);
   GNUNET_free (sql_dir);
