@@ -218,6 +218,13 @@
 #define MAX_DV_HOPS_ALLOWED 16
 
 /**
+ * How often #pick_random_dv_hops() may redraw before settling for the paths
+ * it has.  Weighted rejection sampling converges in a handful of draws;
+ * past this it is a set it cannot sample distinctly.
+ */
+#define MAX_DV_PICK_TRIES 1000
+
+/**
  * Maximum number of DV learning activities we may
  * have pending at the same time.
  */
@@ -5177,6 +5184,15 @@ pick_random_dv_hops (const struct DistanceVector *dv,
         (GNUNET_TIME_absolute_get_remaining (pos->path_valid_until)
          .rel_value_us == 0))
       continue;   /* pos unconfirmed and confirmed required */
+    /* A hop at (or past) the limit has weight zero -- past it, unsigned
+       arithmetic makes the weight huge.  Either way it can never be picked
+       below, so it must not be counted: the sampling loop draws
+       @a hops_array_length distinct values out of @e num_dv, and counting a
+       hop that contributes nothing to @e num_dv can leave it with fewer
+       values than draws, which never terminates.  #learn_dv_path() caps
+       @e distance well below the limit today, so this is defence in depth. */
+    if (pos->distance >= MAX_DV_HOPS_ALLOWED)
+      continue;
     num_dv += MAX_DV_HOPS_ALLOWED - pos->distance;
     dv_count++;
   }
@@ -5193,6 +5209,8 @@ pick_random_dv_hops (const struct DistanceVector *dv,
   for (unsigned int i = 0; i < hops_array_length; i++)
   {
     int ok = GNUNET_NO;
+    unsigned int tries = 0;
+
     while (GNUNET_NO == ok)
     {
       choices[i] =
@@ -5204,6 +5222,18 @@ pick_random_dv_hops (const struct DistanceVector *dv,
           ok = GNUNET_NO;
           break;
         }
+      /* Give up rather than spin: with weight >= 2 per hop the expected
+         number of draws per pick is below four, so this many failures is a
+         set we cannot sample distinctly.  Returning fewer paths is a routing
+         nuisance, hanging here is a deaf service; and a duplicated choice
+         would at worst repeat a path, so stopping is safe. */
+      if (MAX_DV_PICK_TRIES < ++tries)
+        break;
+    }
+    if (GNUNET_NO == ok)
+    {
+      hops_array_length = i;
+      break;
     }
   }
   dv_count = 0;
@@ -5211,12 +5241,15 @@ pick_random_dv_hops (const struct DistanceVector *dv,
   for (struct DistanceVectorHop *pos = dv->dv_head; NULL != pos;
        pos = pos->next_dv)
   {
-    uint32_t delta = MAX_DV_HOPS_ALLOWED - pos->distance;
+    uint64_t delta;
 
     if ((0 == (options & RMO_UNCONFIRMED_ALLOWED)) &&
         (GNUNET_TIME_absolute_get_remaining (pos->path_valid_until)
          .rel_value_us == 0))
       continue;   /* pos unconfirmed and confirmed required */
+    if (pos->distance >= MAX_DV_HOPS_ALLOWED)
+      continue;   /* zero weight: not counted in @e num_dv above either */
+    delta = MAX_DV_HOPS_ALLOWED - pos->distance;
     for (unsigned int i = 0; i < hops_array_length; i++)
       if ((num_dv <= choices[i]) && (num_dv + delta > choices[i]))
         hops_array[dv_count++] = pos;
