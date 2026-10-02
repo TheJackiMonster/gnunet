@@ -10583,6 +10583,31 @@ update_next_challenge_time (struct ValidationState *vs,
 
 
 /**
+ * Speed the next challenge for @a vs up because we heard something about
+ * that address again -- but never faster than #FAST_VALIDATION_CHALLENGE_FREQ.
+ *
+ * The callers used to write min (FAST, backoff / 2), which is ZERO whenever
+ * @e challenge_backoff is zero -- and #handle_validation_response() clears it
+ * after every successful validation, while #update_next_challenge_time() then
+ * arms the global #validation_task for "now".  Since
+ * #send_t_validation_response() ends in #try_to_bring_link_up() for every
+ * challenge we answer on an unconfirmed link, two peers that cannot confirm
+ * each other then challenge each other once per round trip -- two EdDSA
+ * signatures, two verifications and a PEERSTORE store per exchange, per
+ * peer, forever.  FAST is documented as the fastest rate at which we
+ * challenge an address we keep hearing about, so it is both cap and floor
+ * here; the first challenge for a new address is still immediate.
+ *
+ * @param vs address validation state to speed up
+ */
+static void
+speed_up_challenge (struct ValidationState *vs)
+{
+  vs->challenge_backoff = FAST_VALIDATION_CHALLENGE_FREQ;
+}
+
+
+/**
  * Pull @a value's next challenge forward: the link to that peer is not up.
  * Touches only #validation_heap, so it is safe to run while iterating
  * #validation_map.
@@ -10605,11 +10630,7 @@ revalidate_now_cb (void *cls,
   (void) pid;
   /* What #start_address_validation() does for an address it hears about
      again, but without needing the address string. */
-  vs->challenge_backoff =
-    GNUNET_TIME_relative_min (FAST_VALIDATION_CHALLENGE_FREQ,
-                              GNUNET_TIME_relative_divide (
-                                vs->challenge_backoff,
-                                2));
+  speed_up_challenge (vs);
   if (GNUNET_TIME_absolute_cmp (vs->first_challenge_use, >, now))
     vs->first_challenge_use = now;
   update_next_challenge_time (vs,
@@ -10654,11 +10675,7 @@ start_address_validation (const struct GNUNET_PeerIdentity *pid,
         (GNUNET_NO == vl->confirmed))
     {
       /* reduce backoff as we got a fresh advertisement */
-      vs->challenge_backoff =
-        GNUNET_TIME_relative_min (FAST_VALIDATION_CHALLENGE_FREQ,
-                                  GNUNET_TIME_relative_divide (
-                                    vs->challenge_backoff,
-                                    2));
+      speed_up_challenge (vs);
       /* A successful validation parks @e first_challenge_use just before
          @e validated_until, so that the *next* challenge is not used before
          the current validation is about to expire.  #validation_start_cb()
