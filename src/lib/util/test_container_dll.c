@@ -1,6 +1,6 @@
 /*
    This file is part of GNUnet.
-   Copyright (C) 2017 GNUnet e.V.
+   Copyright (C) 2017, 2026 GNUnet e.V.
 
    GNUnet is free software: you can redistribute it and/or modify it
    under the terms of the GNU Affero General Public License as published
@@ -51,6 +51,24 @@ struct Element
 
 
 /**
+ * Element in the MDLL "a".  It deliberately has no plain prev and
+ * next fields, so the MDLL macros must use the suffixed ones.
+ */
+struct MElement
+{
+  /**
+   * Previous element in MDLL "a".
+   */
+  struct MElement *prev_a;
+
+  /**
+   * Next element in MDLL "a".
+   */
+  struct MElement *next_a;
+};
+
+
+/**
  * Compare two elements.
  *
  * @param cls closure, NULL
@@ -66,6 +84,42 @@ cmp_elem (void *cls,
   if (e1->value == e2->value)
     return 0;
   return (e1->value < e2->value) ? 1 : -1;
+}
+
+
+/**
+ * Check #GNUNET_CONTAINER_MDLL_insert_before(), which appends the
+ * element at the tail when the other element is NULL.
+ */
+static void
+check_mdll_insert_before (void)
+{
+  struct MElement elems[3];
+  struct MElement *head = NULL;
+  struct MElement *tail = NULL;
+  /* the macro dereferences 'other' in its non-NULL branch, so a
+     plain NULL would not compile */
+  struct MElement *none = NULL;
+
+  memset (elems,
+          0,
+          sizeof (elems));
+  /* build the list 0, 1, 2: 1 into the empty list, 0 before 1,
+     then 2 at the tail of a non-empty list */
+  GNUNET_CONTAINER_MDLL_insert_before (a, head, tail, none, &elems[1]);
+  GNUNET_CONTAINER_MDLL_insert_before (a, head, tail, &elems[1], &elems[0]);
+  GNUNET_CONTAINER_MDLL_insert_before (a, head, tail, none, &elems[2]);
+  GNUNET_assert (&elems[0] == head);
+  GNUNET_assert (&elems[2] == tail);
+  for (unsigned int i = 0; i < 3; i++)
+  {
+    GNUNET_assert (elems[i].prev_a == ((0 == i) ? NULL : &elems[i - 1]));
+    GNUNET_assert (elems[i].next_a == ((2 == i) ? NULL : &elems[i + 1]));
+  }
+  for (unsigned int i = 0; i < 3; i++)
+    GNUNET_CONTAINER_MDLL_remove (a, head, tail, &elems[i]);
+  GNUNET_assert ( (NULL == head) &&
+                  (NULL == tail) );
 }
 
 
@@ -107,6 +161,7 @@ main (int argc, char **argv)
     GNUNET_free (e);
     want++;
   }
+  check_mdll_insert_before ();
   return 0;
 }
 

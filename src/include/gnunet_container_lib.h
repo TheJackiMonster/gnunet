@@ -647,7 +647,7 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
           (element)->next_ ## mdll = (other);                                 \
           if (NULL == other)                                                  \
           {                                                                   \
-            (element)->prev = (tail);                                         \
+            (element)->prev_ ## mdll = (tail);                                \
             (tail) = (element);                                               \
           }                                                                   \
           else                                                                \
