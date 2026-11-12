@@ -39,7 +39,8 @@
  * @see [Documentation](https://gnunet.org/util_multihashmap)
  *
  * @defgroup heap  Heap
- * Min- or max-heap with arbitrary element removal
+ * Min- or max-heap with arbitrary element removal.  Insertion, removal
+ * and cost updates take O(log n) time, peeking takes O(1).
  *
  * @defgroup bloomfilter  Bloom filter
  * Probabilistic set tests
@@ -53,7 +54,7 @@
  */
 
 #include "gnunet_common.h"
-#if !defined (__GNUNET_UTIL_LIB_H_INSIDE__)
+#if ! defined (__GNUNET_UTIL_LIB_H_INSIDE__)
 #error "Only <gnunet_util_lib.h> can be included directly."
 #endif
 
@@ -334,7 +335,6 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
                                      unsigned int k);
 
 
-
 /* ******************************* HashMap **************************** */
 
 #include "gnunet_hashmap_lib.h"
@@ -352,20 +352,24 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param tail pointer to the tail of the DLL
  * @param element element to insert
  */
-#define GNUNET_CONTAINER_DLL_insert(head, tail, element)                \
-  do                                                                    \
-  {                                                                     \
-    GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
-    GNUNET_assert ((NULL == (element)->prev) && ((head) != (element))); \
-    GNUNET_assert ((NULL == (element)->next) && ((tail) != (element))); \
-    (element)->next = (head);                                           \
-    (element)->prev = NULL;                                             \
-    if (NULL == (tail))                                                 \
-      (tail) = element;                                                 \
-    else                                                                \
-      (head)->prev = element;                                           \
-    (head) = (element);                                                 \
-  } while (0)
+#define GNUNET_CONTAINER_DLL_insert(head, tail, element)                      \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
+          GNUNET_assert ((NULL == (element)->prev) && ((head) != (element))); \
+          GNUNET_assert ((NULL == (element)->next) && ((tail) != (element))); \
+          (element)->next = (head);                                           \
+          (element)->prev = NULL;                                             \
+          if (NULL == (tail))                                                 \
+          {                                                                   \
+            (tail) = element;                                                 \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (head)->prev = element;                                           \
+          }                                                                   \
+          (head) = (element);                                                 \
+        } while (0)
 
 
 /**
@@ -377,20 +381,24 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param tail pointer to the tail of the DLL
  * @param element element to insert
  */
-#define GNUNET_CONTAINER_DLL_insert_tail(head, tail, element)           \
-  do                                                                    \
-  {                                                                     \
-    GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
-    GNUNET_assert ((NULL == (element)->prev) && ((head) != (element))); \
-    GNUNET_assert ((NULL == (element)->next) && ((tail) != (element))); \
-    (element)->prev = (tail);                                           \
-    (element)->next = NULL;                                             \
-    if (NULL == (head))                                                 \
-      (head) = element;                                                 \
-    else                                                                \
-      (tail)->next = element;                                           \
-    (tail) = (element);                                                 \
-  } while (0)
+#define GNUNET_CONTAINER_DLL_insert_tail(head, tail, element)                 \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
+          GNUNET_assert ((NULL == (element)->prev) && ((head) != (element))); \
+          GNUNET_assert ((NULL == (element)->next) && ((tail) != (element))); \
+          (element)->prev = (tail);                                           \
+          (element)->next = NULL;                                             \
+          if (NULL == (head))                                                 \
+          {                                                                   \
+            (head) = element;                                                 \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (tail)->next = element;                                           \
+          }                                                                   \
+          (tail) = (element);                                                 \
+        } while (0)
 
 
 /**
@@ -403,28 +411,32 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param other prior element, NULL for insertion at head of DLL
  * @param element element to insert
  */
-#define GNUNET_CONTAINER_DLL_insert_after(head, tail, other, element)   \
-  do                                                                    \
-  {                                                                     \
-    GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
-    GNUNET_assert ((NULL == (element)->prev) && ((head) != (element))); \
-    GNUNET_assert ((NULL == (element)->next) && ((tail) != (element))); \
-    (element)->prev = (other);                                          \
-    if (NULL == other)                                                  \
-    {                                                                   \
-      (element)->next = (head);                                         \
-      (head) = (element);                                               \
-    }                                                                   \
-    else                                                                \
-    {                                                                   \
-      (element)->next = (other)->next;                                  \
-      (other)->next = (element);                                        \
-    }                                                                   \
-    if (NULL == (element)->next)                                        \
-      (tail) = (element);                                               \
-    else                                                                \
-      (element)->next->prev = (element);                                \
-  } while (0)
+#define GNUNET_CONTAINER_DLL_insert_after(head, tail, other, element)         \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
+          GNUNET_assert ((NULL == (element)->prev) && ((head) != (element))); \
+          GNUNET_assert ((NULL == (element)->next) && ((tail) != (element))); \
+          (element)->prev = (other);                                          \
+          if (NULL == other)                                                  \
+          {                                                                   \
+            (element)->next = (head);                                         \
+            (head) = (element);                                               \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->next = (other)->next;                                  \
+            (other)->next = (element);                                        \
+          }                                                                   \
+          if (NULL == (element)->next)                                        \
+          {                                                                   \
+            (tail) = (element);                                               \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->next->prev = (element);                                \
+          }                                                                   \
+        } while (0)
 
 
 /**
@@ -437,28 +449,32 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param other prior element, NULL for insertion at head of DLL
  * @param element element to insert
  */
-#define GNUNET_CONTAINER_DLL_insert_before(head, tail, other, element)  \
-  do                                                                    \
-  {                                                                     \
-    GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
-    GNUNET_assert ((NULL == (element)->prev) && ((head) != (element))); \
-    GNUNET_assert ((NULL == (element)->next) && ((tail) != (element))); \
-    (element)->next = (other);                                          \
-    if (NULL == other)                                                  \
-    {                                                                   \
-      (element)->prev = (tail);                                         \
-      (tail) = (element);                                               \
-    }                                                                   \
-    else                                                                \
-    {                                                                   \
-      (element)->prev = (other)->prev;                                  \
-      (other)->prev = (element);                                        \
-    }                                                                   \
-    if (NULL == (element)->prev)                                        \
-      (head) = (element);                                               \
-    else                                                                \
-      (element)->prev->next = (element);                                \
-  } while (0)
+#define GNUNET_CONTAINER_DLL_insert_before(head, tail, other, element)        \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
+          GNUNET_assert ((NULL == (element)->prev) && ((head) != (element))); \
+          GNUNET_assert ((NULL == (element)->next) && ((tail) != (element))); \
+          (element)->next = (other);                                          \
+          if (NULL == other)                                                  \
+          {                                                                   \
+            (element)->prev = (tail);                                         \
+            (tail) = (element);                                               \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->prev = (other)->prev;                                  \
+            (other)->prev = (element);                                        \
+          }                                                                   \
+          if (NULL == (element)->prev)                                        \
+          {                                                                   \
+            (head) = (element);                                               \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->prev->next = (element);                                \
+          }                                                                   \
+        } while (0)
 
 
 /**
@@ -475,22 +491,30 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param tail pointer to the tail of the DLL
  * @param element element to remove
  */
-#define GNUNET_CONTAINER_DLL_remove(head, tail, element)                \
-  do                                                                    \
-  {                                                                     \
-    GNUNET_assert ((NULL != (element)->prev) || ((head) == (element))); \
-    GNUNET_assert ((NULL != (element)->next) || ((tail) == (element))); \
-    if (NULL == (element)->prev)                                        \
-      (head) = (element)->next;                                         \
-    else                                                                \
-      (element)->prev->next = (element)->next;                          \
-    if (NULL == (element)->next)                                        \
-      (tail) = (element)->prev;                                         \
-    else                                                                \
-      (element)->next->prev = (element)->prev;                          \
-    (element)->next = NULL;                                             \
-    (element)->prev = NULL;                                             \
-  } while (0)
+#define GNUNET_CONTAINER_DLL_remove(head, tail, element)                      \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL != (element)->prev) || ((head) == (element))); \
+          GNUNET_assert ((NULL != (element)->next) || ((tail) == (element))); \
+          if (NULL == (element)->prev)                                        \
+          {                                                                   \
+            (head) = (element)->next;                                         \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->prev->next = (element)->next;                          \
+          }                                                                   \
+          if (NULL == (element)->next)                                        \
+          {                                                                   \
+            (tail) = (element)->prev;                                         \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->next->prev = (element)->prev;                          \
+          }                                                                   \
+          (element)->next = NULL;                                             \
+          (element)->prev = NULL;                                             \
+        } while (0)
 
 
 /* ************ Multi-DLL interface, allows DLL elements to be
@@ -506,20 +530,26 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param tail pointer to the tail of the MDLL
  * @param element element to insert
  */
-#define GNUNET_CONTAINER_MDLL_insert(mdll, head, tail, element)                  \
-  do                                                                             \
-  {                                                                              \
-    GNUNET_assert ((NULL == (head)) == (NULL == (tail)));                        \
-    GNUNET_assert ((NULL == (element)->prev_ ## mdll) && ((head) != (element))); \
-    GNUNET_assert ((NULL == (element)->next_ ## mdll) && ((tail) != (element))); \
-    (element)->next_ ## mdll = (head);                                           \
-    (element)->prev_ ## mdll = NULL;                                             \
-    if (NULL == (tail))                                                          \
-      (tail) = element;                                                          \
-    else                                                                         \
-      (head)->prev_ ## mdll = element;                                           \
-    (head) = (element);                                                          \
-  } while (0)
+#define GNUNET_CONTAINER_MDLL_insert(mdll, head, tail, element)               \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
+          GNUNET_assert ((NULL == (element)->prev_ ## mdll) &&                \
+                         ((head) != (element)));                              \
+          GNUNET_assert ((NULL == (element)->next_ ## mdll) &&                \
+                         ((tail) != (element)));                              \
+          (element)->next_ ## mdll = (head);                                  \
+          (element)->prev_ ## mdll = NULL;                                    \
+          if (NULL == (tail))                                                 \
+          {                                                                   \
+            (tail) = element;                                                 \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (head)->prev_ ## mdll = element;                                  \
+          }                                                                   \
+          (head) = (element);                                                 \
+        } while (0)
 
 
 /**
@@ -532,20 +562,26 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param tail pointer to the tail of the MDLL
  * @param element element to insert
  */
-#define GNUNET_CONTAINER_MDLL_insert_tail(mdll, head, tail, element)             \
-  do                                                                             \
-  {                                                                              \
-    GNUNET_assert ((NULL == (head)) == (NULL == (tail)));                        \
-    GNUNET_assert ((NULL == (element)->prev_ ## mdll) && ((head) != (element))); \
-    GNUNET_assert ((NULL == (element)->next_ ## mdll) && ((tail) != (element))); \
-    (element)->prev_ ## mdll = (tail);                                           \
-    (element)->next_ ## mdll = NULL;                                             \
-    if (NULL == (head))                                                          \
-      (head) = element;                                                          \
-    else                                                                         \
-      (tail)->next_ ## mdll = element;                                           \
-    (tail) = (element);                                                          \
-  } while (0)
+#define GNUNET_CONTAINER_MDLL_insert_tail(mdll, head, tail, element)          \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
+          GNUNET_assert ((NULL == (element)->prev_ ## mdll) &&                \
+                         ((head) != (element)));                              \
+          GNUNET_assert ((NULL == (element)->next_ ## mdll) &&                \
+                         ((tail) != (element)));                              \
+          (element)->prev_ ## mdll = (tail);                                  \
+          (element)->next_ ## mdll = NULL;                                    \
+          if (NULL == (head))                                                 \
+          {                                                                   \
+            (head) = element;                                                 \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (tail)->next_ ## mdll = element;                                  \
+          }                                                                   \
+          (tail) = (element);                                                 \
+        } while (0)
 
 
 /**
@@ -559,28 +595,34 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param other prior element, NULL for insertion at head of MDLL
  * @param element element to insert
  */
-#define GNUNET_CONTAINER_MDLL_insert_after(mdll, head, tail, other, element)     \
-  do                                                                             \
-  {                                                                              \
-    GNUNET_assert ((NULL == (head)) == (NULL == (tail)));                        \
-    GNUNET_assert ((NULL == (element)->prev_ ## mdll) && ((head) != (element))); \
-    GNUNET_assert ((NULL == (element)->next_ ## mdll) && ((tail) != (element))); \
-    (element)->prev_ ## mdll = (other);                                          \
-    if (NULL == other)                                                           \
-    {                                                                            \
-      (element)->next_ ## mdll = (head);                                         \
-      (head) = (element);                                                        \
-    }                                                                            \
-    else                                                                         \
-    {                                                                            \
-      (element)->next_ ## mdll = (other)->next_ ## mdll;                         \
-      (other)->next_ ## mdll = (element);                                        \
-    }                                                                            \
-    if (NULL == (element)->next_ ## mdll)                                        \
-      (tail) = (element);                                                        \
-    else                                                                         \
-      (element)->next_ ## mdll->prev_ ## mdll = (element);                       \
-  } while (0)
+#define GNUNET_CONTAINER_MDLL_insert_after(mdll, head, tail, other, element)  \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
+          GNUNET_assert ((NULL == (element)->prev_ ## mdll) &&                \
+                         ((head) != (element)));                              \
+          GNUNET_assert ((NULL == (element)->next_ ## mdll) &&                \
+                         ((tail) != (element)));                              \
+          (element)->prev_ ## mdll = (other);                                 \
+          if (NULL == other)                                                  \
+          {                                                                   \
+            (element)->next_ ## mdll = (head);                                \
+            (head) = (element);                                               \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->next_ ## mdll = (other)->next_ ## mdll;                \
+            (other)->next_ ## mdll = (element);                               \
+          }                                                                   \
+          if (NULL == (element)->next_ ## mdll)                               \
+          {                                                                   \
+            (tail) = (element);                                               \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->next_ ## mdll->prev_ ## mdll = (element);              \
+          }                                                                   \
+        } while (0)
 
 
 /**
@@ -594,28 +636,34 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param other prior element, NULL for insertion at head of MDLL
  * @param element element to insert
  */
-#define GNUNET_CONTAINER_MDLL_insert_before(mdll, head, tail, other, element)    \
-  do                                                                             \
-  {                                                                              \
-    GNUNET_assert ((NULL == (head)) == (NULL == (tail)));                        \
-    GNUNET_assert (((element)->prev_ ## mdll == NULL) && ((head) != (element))); \
-    GNUNET_assert (((element)->next_ ## mdll == NULL) && ((tail) != (element))); \
-    (element)->next_ ## mdll = (other);                                          \
-    if (NULL == other)                                                           \
-    {                                                                            \
-      (element)->prev = (tail);                                                  \
-      (tail) = (element);                                                        \
-    }                                                                            \
-    else                                                                         \
-    {                                                                            \
-      (element)->prev_ ## mdll = (other)->prev_ ## mdll;                         \
-      (other)->prev_ ## mdll = (element);                                        \
-    }                                                                            \
-    if (NULL == (element)->prev_ ## mdll)                                        \
-      (head) = (element);                                                        \
-    else                                                                         \
-      (element)->prev_ ## mdll->next_ ## mdll = (element);                       \
-  } while (0)
+#define GNUNET_CONTAINER_MDLL_insert_before(mdll, head, tail, other, element) \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL == (head)) == (NULL == (tail)));               \
+          GNUNET_assert (((element)->prev_ ## mdll == NULL) &&                \
+                         ((head) != (element)));                              \
+          GNUNET_assert (((element)->next_ ## mdll == NULL) &&                \
+                         ((tail) != (element)));                              \
+          (element)->next_ ## mdll = (other);                                 \
+          if (NULL == other)                                                  \
+          {                                                                   \
+            (element)->prev = (tail);                                         \
+            (tail) = (element);                                               \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->prev_ ## mdll = (other)->prev_ ## mdll;                \
+            (other)->prev_ ## mdll = (element);                               \
+          }                                                                   \
+          if (NULL == (element)->prev_ ## mdll)                               \
+          {                                                                   \
+            (head) = (element);                                               \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->prev_ ## mdll->next_ ## mdll = (element);              \
+          }                                                                   \
+        } while (0)
 
 
 /**
@@ -629,22 +677,34 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param tail pointer to the tail of the MDLL
  * @param element element to remove
  */
-#define GNUNET_CONTAINER_MDLL_remove(mdll, head, tail, element)                  \
-  do                                                                             \
-  {                                                                              \
-    GNUNET_assert ((NULL != (element)->prev_ ## mdll) || ((head) == (element))); \
-    GNUNET_assert ((NULL != (element)->next_ ## mdll) || ((tail) == (element))); \
-    if (NULL == (element)->prev_ ## mdll)                                        \
-      (head) = (element)->next_ ## mdll;                                         \
-    else                                                                         \
-      (element)->prev_ ## mdll->next_ ## mdll = (element)->next_ ## mdll;        \
-    if (NULL == (element)->next_ ## mdll)                                        \
-      (tail) = (element)->prev_ ## mdll;                                         \
-    else                                                                         \
-      (element)->next_ ## mdll->prev_ ## mdll = (element)->prev_ ## mdll;        \
-    (element)->next_ ## mdll = NULL;                                             \
-    (element)->prev_ ## mdll = NULL;                                             \
-  } while (0)
+#define GNUNET_CONTAINER_MDLL_remove(mdll, head, tail, element)               \
+        do                                                                    \
+        {                                                                     \
+          GNUNET_assert ((NULL != (element)->prev_ ## mdll) ||                \
+                         ((head) == (element)));                              \
+          GNUNET_assert ((NULL != (element)->next_ ## mdll) ||                \
+                         ((tail) == (element)));                              \
+          if (NULL == (element)->prev_ ## mdll)                               \
+          {                                                                   \
+            (head) = (element)->next_ ## mdll;                                \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->prev_ ## mdll->next_ ## mdll =                         \
+              (element)->next_ ## mdll;                                       \
+          }                                                                   \
+          if (NULL == (element)->next_ ## mdll)                               \
+          {                                                                   \
+            (tail) = (element)->prev_ ## mdll;                                \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            (element)->next_ ## mdll->prev_ ## mdll =                         \
+              (element)->prev_ ## mdll;                                       \
+          }                                                                   \
+          (element)->next_ ## mdll = NULL;                                    \
+          (element)->prev_ ## mdll = NULL;                                    \
+        } while (0)
 
 
 /**
@@ -660,36 +720,44 @@ GNUNET_CONTAINER_bloomfilter_resize (struct GNUNET_CONTAINER_BloomFilter *bf,
  * @param[in,out] tail tail of DLL
  * @param element element to insert
  */
-#define GNUNET_CONTAINER_DLL_insert_sorted(TYPE,                            \
-                                           comparator,                      \
-                                           comparator_cls,                  \
-                                           head,                            \
-                                           tail,                            \
-                                           element)                         \
-  do                                                                        \
-  {                                                                         \
-    if ((NULL == head) || (0 < comparator (comparator_cls, element, head))) \
-    {                                                                       \
-      /* insert at head, element < head */                                  \
-      GNUNET_CONTAINER_DLL_insert (head, tail, element);                    \
-    }                                                                       \
-    else                                                                    \
-    {                                                                       \
-      TYPE *pos;                                                            \
-                                                                            \
-      for (pos = head; NULL != pos; pos = pos->next)                        \
-        if (0 < comparator (comparator_cls, element, pos))                  \
-          break;     /* element < pos */                                    \
-      if (NULL == pos)     /* => element > tail */                          \
-      {                                                                     \
-        GNUNET_CONTAINER_DLL_insert_tail (head, tail, element);             \
-      }                                                                     \
-      else     /* prev < element < pos */                                   \
-      {                                                                     \
-        GNUNET_CONTAINER_DLL_insert_after (head, tail, pos->prev, element); \
-      }                                                                     \
-    }                                                                       \
-  } while (0)
+#define GNUNET_CONTAINER_DLL_insert_sorted(TYPE,                              \
+                                           comparator,                        \
+                                           comparator_cls,                    \
+                                           head,                              \
+                                           tail,                              \
+                                           element)                           \
+        do                                                                    \
+        {                                                                     \
+          if ((NULL == head) ||                                               \
+              (0 < comparator (comparator_cls, element, head)))               \
+          {                                                                   \
+            /* insert at head, element < head */                              \
+            GNUNET_CONTAINER_DLL_insert (head, tail, element);                \
+          }                                                                   \
+          else                                                                \
+          {                                                                   \
+            TYPE *pos;                                                        \
+                                                                              \
+            for (pos = head; NULL != pos; pos = pos->next)                    \
+            {                                                                 \
+              if (0 < comparator (comparator_cls, element, pos))              \
+              {                                                               \
+                break; /* element < pos */                                    \
+              }                                                               \
+            }                                                                 \
+            if (NULL == pos) /* => element > tail */                          \
+            {                                                                 \
+              GNUNET_CONTAINER_DLL_insert_tail (head, tail, element);         \
+            }                                                                 \
+            else /* prev < element < pos */                                   \
+            {                                                                 \
+              GNUNET_CONTAINER_DLL_insert_after (head,                        \
+                                                 tail,                        \
+                                                 pos->prev,                   \
+                                                 element);                    \
+            }                                                                 \
+          }                                                                   \
+        } while (0)
 
 
 /* ******************** Heap *************** */
@@ -828,7 +896,8 @@ typedef enum GNUNET_GenericReturnValue
 
 /**
  * @ingroup heap
- * Iterate over all entries in the heap.
+ * Iterate over all entries in the heap, in no particular order.
+ * The @a iterator must not modify the heap.
  *
  * @param heap the heap
  * @param iterator function to call on each entry
@@ -875,7 +944,7 @@ GNUNET_CONTAINER_heap_insert (struct GNUNET_CONTAINER_Heap *heap,
  * Remove root of the heap.
  *
  * @param heap heap to modify
- * @return element data stored at the root node
+ * @return element data stored at the root node, NULL if heap is empty
  */
 void *
 GNUNET_CONTAINER_heap_remove_root (struct GNUNET_CONTAINER_Heap *heap);
@@ -886,7 +955,7 @@ GNUNET_CONTAINER_heap_remove_root (struct GNUNET_CONTAINER_Heap *heap);
  * Removes a node from the heap.
  *
  * @param node node to remove
- * @return element data stored at the node, NULL if heap is empty
+ * @return element data stored at the node
  */
 void *
 GNUNET_CONTAINER_heap_remove_node (struct GNUNET_CONTAINER_HeapNode *node);
