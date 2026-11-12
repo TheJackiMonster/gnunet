@@ -946,6 +946,7 @@ testutil_perf = [
     'perf_crypto_paillier',
     'perf_crypto_rsa',
     'perf_crypto_symmetric',
+    'perf_container_multimap',
     'perf_malloc',
     'perf_mq',
     'perf_scheduler',
