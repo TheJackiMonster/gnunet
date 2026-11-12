@@ -128,7 +128,9 @@ report (const char *label,
  * passed by pointer, together with the iterator callback it uses.
  *
  * The map is filled and drained repeatedly to time insertion and
- * removal, and timed for hits, misses and iteration when full.
+ * removal, and timed for hits, misses and iteration when full.  The
+ * keys are random, or, to show the effect of hash flooding, only
+ * differ after their first 8 bytes.
  *
  * @param prefix function prefix of the map, e.g. GNUNET_CONTAINER_multihashmap
  * @param MapType struct name of the map
@@ -151,7 +153,8 @@ report (const char *label,
                           unsigned int n,                                     \
                           struct MapType *(*create)(unsigned int len,         \
                                                     int do_not_copy_keys),    \
-                          int do_not_copy_keys)                               \
+                          int do_not_copy_keys,                               \
+                          bool same_prefix)                                   \
         {                                                                     \
           struct MapType *m = NULL;                                           \
           KeyType *keys = GNUNET_new_array (n, KeyType);                      \
@@ -165,6 +168,14 @@ report (const char *label,
                                                                               \
           GNUNET_CRYPTO_random_block (keys, n * sizeof (KeyType));            \
           GNUNET_CRYPTO_random_block (misses, n * sizeof (KeyType));          \
+          if (same_prefix)                                                    \
+          {                                                                   \
+            for (unsigned int i = 0; i < n; i++)                              \
+            {                                                                 \
+              memset (&keys[i], 0, sizeof (uint64_t));                        \
+              memset (&misses[i], 0, sizeof (uint64_t));                      \
+            }                                                                 \
+          }                                                                   \
           for (unsigned int c = 0; c < cycles; c++)                           \
           {                                                                   \
             if (NULL != m)                                                    \
@@ -369,32 +380,67 @@ main (int argc,
       "hashmap (64 B, copied)",
       n,
       &GNUNET_CONTAINER_multihashmap_create,
-      GNUNET_NO);
+      GNUNET_NO,
+      false);
     bench_GNUNET_CONTAINER_multihashmap (
       "hashmap (64 B, not copied)",
       n,
       &GNUNET_CONTAINER_multihashmap_create,
-      GNUNET_YES);
+      GNUNET_YES,
+      false);
+    bench_GNUNET_CONTAINER_multihashmap (
+      "hashmap (64 B, copied, unprot.)",
+      n,
+      &GNUNET_CONTAINER_multihashmap_create_unprotected,
+      GNUNET_NO,
+      false);
     bench_GNUNET_CONTAINER_multipeermap (
       "peermap (32 B, copied)",
       n,
       &GNUNET_CONTAINER_multipeermap_create,
-      GNUNET_NO);
+      GNUNET_NO,
+      false);
+    bench_GNUNET_CONTAINER_multipeermap (
+      "peermap (32 B, copied, unprot.)",
+      n,
+      &GNUNET_CONTAINER_multipeermap_create_unprotected,
+      GNUNET_NO,
+      false);
     bench_GNUNET_CONTAINER_multishortmap (
       "shortmap (32 B, copied)",
       n,
       &GNUNET_CONTAINER_multishortmap_create,
-      GNUNET_NO);
+      GNUNET_NO,
+      false);
     bench_GNUNET_CONTAINER_multiuuidmap (
       "uuidmap (16 B, copied)",
       n,
       &GNUNET_CONTAINER_multiuuidmap_create,
-      GNUNET_NO);
+      GNUNET_NO,
+      false);
     bench_hashmap32 (
       "hashmap32 (sequential keys)",
       n,
       &GNUNET_CONTAINER_multihashmap32_create);
+    bench_hashmap32 (
+      "hashmap32 (sequential, unprot.)",
+      n,
+      &GNUNET_CONTAINER_multihashmap32_create_unprotected);
   }
+  /* What hash flooding does: keys that only differ after their first
+     8 bytes all go into one bucket of an unprotected map. */
+  bench_GNUNET_CONTAINER_multihashmap (
+    "hashmap, flooded",
+    256,
+    &GNUNET_CONTAINER_multihashmap_create,
+    GNUNET_NO,
+    true);
+  bench_GNUNET_CONTAINER_multihashmap (
+    "hashmap, flooded, unprot.",
+    256,
+    &GNUNET_CONTAINER_multihashmap_create_unprotected,
+    GNUNET_NO,
+    true);
   return 0;
 }
 

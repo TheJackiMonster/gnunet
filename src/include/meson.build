@@ -48,6 +48,7 @@ install_headers(
     'gnunet_gnsrecord_lib.h',
     'gnunet_gnsrecord_json_lib.h',
     'gnunet_gnsrecord_plugin.h',
+    'gnunet_hashmap_lib.h',
     'gnu_name_system_protocols.h',
     'gnu_name_system_service_ports.h',
     'gnu_name_system_record_types.h',

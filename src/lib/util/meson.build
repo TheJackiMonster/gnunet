@@ -13,11 +13,7 @@ libgnunetutil_src = [
     'consttime_memcmp.c',
     'container_bloomfilter.c',
     'container_heap.c',
-    'container_multihashmap.c',
-    'container_multishortmap.c',
-    'container_multiuuidmap.c',
-    'container_multipeermap.c',
-    'container_multihashmap32.c',
+    'container_multimap.c',
     'crypto_blind_sign.c',
     'crypto_symmetric.c',
     'crypto_crc.c',
@@ -305,6 +301,21 @@ testcontainermhm32 = executable(
 test(
     'test_container_multihashmap32',
     testcontainermhm32,
+    workdir: meson.current_build_dir(),
+    suite: ['util', 'util-container'],
+)
+
+testcontainermm = executable(
+    'test_container_multimap',
+    ['test_container_multimap.c'],
+    dependencies: [libgnunetutil_dep],
+    include_directories: [incdir, configuration_inc],
+    build_by_default: false,
+    install: false,
+)
+test(
+    'test_container_multimap',
+    testcontainermm,
     workdir: meson.current_build_dir(),
     suite: ['util', 'util-container'],
 )

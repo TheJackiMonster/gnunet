@@ -34,6 +34,23 @@ v0.29.0:
     arrive and that act on GNUNET_NO themselves; transport used the logging
     variant that way and printed one line per message it passed to CORE.
   - namecache: Add API to drop cache entries (e.g. from the CLI).
+  - util: The five multi hash maps (hashmap, hashmap32, peermap, shortmap,
+    uuidmap) now share one implementation and moved to gnunet_hashmap_lib.h,
+    which gnunet_container_lib.h includes. Apart from the removal below,
+    their API is unchanged, but their functions are now static inline
+    wrappers in the header, so code using them must be recompiled
+    (libgnunetutil soversion 26). All of them now have _clear().
+    GNUNET_CONTAINER_MULTIMAP_DEFINE_PTRKEY and
+    GNUNET_CONTAINER_MULTIMAP_DEFINE_VALKEY define maps for other key
+    types, or with typed values instead of void *.
+  - util: Removed GNUNET_CONTAINER_multihashmap_get_random() and its
+    multipeermap, multishortmap and multiuuidmap counterparts, which
+    nothing used.
+  - util: Hash maps are now protected against hash flooding: the bucket of
+    a key is chosen by SipHash-1-3 under a random key of the map, so that
+    peers cannot make their keys collide. Where no one but the local peer
+    chooses the keys and speed matters, the new _create_unprotected()
+    functions create maps without that protection.
 
 v0.28.0:
   - util:

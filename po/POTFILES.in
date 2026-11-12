@@ -161,11 +161,7 @@ src/lib/util/configuration.c
 src/lib/util/consttime_memcmp.c
 src/lib/util/container_bloomfilter.c
 src/lib/util/container_heap.c
-src/lib/util/container_multihashmap.c
-src/lib/util/container_multihashmap32.c
-src/lib/util/container_multipeermap.c
-src/lib/util/container_multishortmap.c
-src/lib/util/container_multiuuidmap.c
+src/lib/util/container_multimap.c
 src/lib/util/crypto_blind_sign.c
 src/lib/util/crypto_crc.c
 src/lib/util/crypto_cs.c
