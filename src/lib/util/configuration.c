@@ -873,6 +873,14 @@ GNUNET_CONFIGURATION_deserialize (struct GNUNET_CONFIGURATION_Handle *cfg,
     line = line_orig;
     /* increment line number */
     nr++;
+    if (strlen (line_orig) != line_size)
+    {
+      LOG (GNUNET_ERROR_TYPE_WARNING,
+           "NUL byte in line %u\n",
+           nr);
+      ret = GNUNET_SYSERR;
+      break;
+    }
     /* tabs and '\r' are whitespace */
     emptyline = GNUNET_YES;
     for (size_t i = 0; i < line_size; i++)
@@ -897,6 +905,7 @@ GNUNET_CONFIGURATION_deserialize (struct GNUNET_CONFIGURATION_Handle *cfg,
     /* remove leading whitespace */
     for (; line[0] != '\0' && (isspace ((unsigned char) line[0])); line++)
       ;
+    line_size = strlen (line);
 
     /* ignore comments */
     if ( ('#' == line[0]) ||

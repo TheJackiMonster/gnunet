@@ -1108,6 +1108,75 @@ testSerializeInaccessible (void)
 }
 
 
+/**
+ * Check that a section header line in @a data is accepted.
+ */
+static int
+check_section_header (const char *data,
+                      size_t size)
+{
+  struct GNUNET_CONFIGURATION_Handle *pcfg;
+  char *v = NULL;
+  int ret = 0;
+
+  pcfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  if ( (GNUNET_OK !=
+        GNUNET_CONFIGURATION_deserialize (pcfg,
+                                          data,
+                                          size,
+                                          NULL)) ||
+       (GNUNET_OK !=
+        GNUNET_CONFIGURATION_get_value_string (pcfg,
+                                               "b",
+                                               "Y",
+                                               &v)) ||
+       (0 != strcmp (v,
+                     "2")) )
+  {
+    fprintf (stderr,
+             "Failed to parse section header in `%s'\n",
+             data);
+    ret = 1;
+  }
+  GNUNET_free (v);
+  GNUNET_CONFIGURATION_destroy (pcfg);
+  return ret;
+}
+
+
+/**
+ * Test parsing lines with whitespace around section headers and with
+ * NUL bytes.
+ */
+static int
+testParseLines (void)
+{
+  static const char nul[] = "[a]\nX = 1\0\t\t\t\t\n";
+  struct GNUNET_CONFIGURATION_Handle *pcfg;
+  int ret = 0;
+
+  ret += check_section_header ("[a]\nX = 1\n  [b]\nY = 2\n",
+                               strlen ("[a]\nX = 1\n  [b]\nY = 2\n"));
+  ret += check_section_header ("[b] \nY = 2\n",
+                               strlen ("[b] \nY = 2\n"));
+  ret += check_section_header ("[b]\r\nY = 2\r\n",
+                               strlen ("[b]\r\nY = 2\r\n"));
+  pcfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  if (GNUNET_SYSERR !=
+      GNUNET_CONFIGURATION_deserialize (pcfg,
+                                        nul,
+                                        sizeof (nul) - 1,
+                                        NULL))
+  {
+    fprintf (stderr,
+             "Accepted a NUL byte in a line\n");
+    ret++;
+  }
+  GNUNET_CONFIGURATION_destroy (pcfg);
+  return ret;
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -1121,6 +1190,7 @@ main (int argc, char *argv[])
   failureCount += testExpandEmpty ();
   failureCount += testExpandRecursive ();
   failureCount += testSerializeInaccessible ();
+  failureCount += testParseLines ();
   if (failureCount > 0)
     goto error;
 
