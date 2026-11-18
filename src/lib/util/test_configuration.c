@@ -1177,6 +1177,52 @@ testParseLines (void)
 }
 
 
+/**
+ * Test that parsing a float option leaves the thread's locale alone.
+ */
+static int
+testFloatLocale (void)
+{
+  struct GNUNET_CONFIGURATION_Handle *fcfg;
+  locale_t before = uselocale ((locale_t) 0);
+  float f;
+  int ret = 0;
+
+  fcfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  GNUNET_CONFIGURATION_set_value_float (fcfg,
+                                        "f",
+                                        "set",
+                                        1.5f);
+  GNUNET_CONFIGURATION_set_value_string (fcfg,
+                                         "f",
+                                         "bad",
+                                         "1.5x");
+  if ( (GNUNET_OK !=
+        GNUNET_CONFIGURATION_get_value_float (fcfg,
+                                              "f",
+                                              "set",
+                                              &f)) ||
+       (1.5f != f) ||
+       (GNUNET_SYSERR !=
+        GNUNET_CONFIGURATION_get_value_float (fcfg,
+                                              "f",
+                                              "bad",
+                                              &f)) )
+  {
+    GNUNET_break (0);
+    ret = 1;
+  }
+  if (before != uselocale ((locale_t) 0))
+  {
+    fprintf (stderr,
+             "Parsing a float option changed the thread's locale\n");
+    ret = 1;
+  }
+  GNUNET_CONFIGURATION_destroy (fcfg);
+  return ret;
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -1191,6 +1237,7 @@ main (int argc, char *argv[])
   failureCount += testExpandRecursive ();
   failureCount += testSerializeInaccessible ();
   failureCount += testParseLines ();
+  failureCount += testFloatLocale ();
   if (failureCount > 0)
     goto error;
 

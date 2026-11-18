@@ -2479,12 +2479,16 @@ GNUNET_CONFIGURATION_set_value_float (struct GNUNET_CONFIGURATION_Handle *cfg,
   const locale_t cl = newlocale (LC_NUMERIC_MASK,
                                  "C",
                                  (locale_t) 0);
-  locale_t old_locale = uselocale (cl);
+  locale_t old_locale;
+
+  GNUNET_assert ((locale_t) 0 != cl);
+  old_locale = uselocale (cl);
   GNUNET_snprintf (s,
                    64,
                    "%f",
                    (double) number);
   uselocale (old_locale);
+  freelocale (cl);
   GNUNET_CONFIGURATION_set_value_string (cfg,
                                          section,
                                          option,
@@ -2513,14 +2517,19 @@ GNUNET_CONFIGURATION_get_value_float (
     const locale_t cl = newlocale (LC_NUMERIC_MASK,
                                    "C",
                                    (locale_t) 0);
-    locale_t old_locale = uselocale (cl);
+    locale_t old_locale;
+    int n;
 
-    if (1 != sscanf (e->val,
-                     "%f%1s",
-                     number,
-                     dummy))
-      return GNUNET_SYSERR;
+    GNUNET_assert ((locale_t) 0 != cl);
+    old_locale = uselocale (cl);
+    n = sscanf (e->val,
+                "%f%1s",
+                number,
+                dummy);
     uselocale (old_locale);
+    freelocale (cl);
+    if (1 != n)
+      return GNUNET_SYSERR;
   }
   return GNUNET_OK;
 }
