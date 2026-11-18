@@ -1329,6 +1329,9 @@ GNUNET_CONFIGURATION_serialize (const struct GNUNET_CONFIGURATION_Handle *cfg,
   {
     int len;
 
+    /* skipped in pass 1 */
+    if (sec->inaccessible && (NULL == sec->entries))
+      continue;
     len = GNUNET_asprintf (&cbuf,
                            "[%s]\n",
                            sec->name);

@@ -1061,6 +1061,53 @@ testExpandRecursive (void)
 }
 
 
+/**
+ * Test serializing a configuration with a section whose
+ * \@inline-secret\@ file cannot be read.
+ */
+static int
+testSerializeInaccessible (void)
+{
+  static const char data[] =
+    "[a]\n"
+    "X = 1\n"
+    "@inline-secret@ secret /nonexistent/gnunet-test-secret.conf\n";
+  struct GNUNET_CONFIGURATION_Handle *scfg;
+  char *mem;
+  size_t size;
+  int ret = 0;
+
+  scfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  if (GNUNET_OK !=
+      GNUNET_CONFIGURATION_deserialize (scfg,
+                                        data,
+                                        strlen (data),
+                                        "test_configuration_data.conf"))
+  {
+    GNUNET_break (0);
+    GNUNET_CONFIGURATION_destroy (scfg);
+    return 1;
+  }
+  mem = GNUNET_CONFIGURATION_serialize (scfg,
+                                        &size);
+  if ( (NULL != memmem (mem,
+                        size,
+                        "[secret]",
+                        strlen ("[secret]"))) ||
+       (NULL == memmem (mem,
+                        size,
+                        "X = 1",
+                        strlen ("X = 1"))) )
+  {
+    GNUNET_break (0);
+    ret = 1;
+  }
+  GNUNET_free (mem);
+  GNUNET_CONFIGURATION_destroy (scfg);
+  return ret;
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -1073,6 +1120,7 @@ main (int argc, char *argv[])
   failureCount += testClean ();
   failureCount += testExpandEmpty ();
   failureCount += testExpandRecursive ();
+  failureCount += testSerializeInaccessible ();
   if (failureCount > 0)
     goto error;
 
