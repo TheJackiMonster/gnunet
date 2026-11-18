@@ -1015,6 +1015,52 @@ testExpandEmpty (void)
 }
 
 
+/**
+ * Test $-expansion of definitions that refer to themselves.
+ */
+static int
+testExpandRecursive (void)
+{
+  struct GNUNET_CONFIGURATION_Handle *ecfg;
+  int ret = 0;
+
+  ecfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  GNUNET_CONFIGURATION_set_value_string (ecfg,
+                                         "PATHS",
+                                         "SELF",
+                                         "$SELF/x");
+  GNUNET_CONFIGURATION_set_value_string (ecfg,
+                                         "PATHS",
+                                         "A",
+                                         "$B/a");
+  GNUNET_CONFIGURATION_set_value_string (ecfg,
+                                         "PATHS",
+                                         "B",
+                                         "$A/b");
+  GNUNET_CONFIGURATION_set_value_string (ecfg,
+                                         "PATHS",
+                                         "D",
+                                         "${D:-dflt}/d");
+  GNUNET_CONFIGURATION_set_value_string (ecfg,
+                                         "PATHS",
+                                         "TWICE",
+                                         "${TWICE}:${TWICE}");
+  GNUNET_assert (0 == setenv ("GNUNET_TEST_SELF_ENV",
+                              "$GNUNET_TEST_SELF_ENV/e",
+                              1));
+  ret += check_expansion (ecfg, "$SELF", "$SELF/x");
+  ret += check_expansion (ecfg, "$A", "$A/b/a");
+  ret += check_expansion (ecfg, "$D", "dflt/d");
+  ret += check_expansion (ecfg, "$TWICE", "${TWICE}:${TWICE}");
+  ret += check_expansion (ecfg,
+                          "$GNUNET_TEST_SELF_ENV",
+                          "$GNUNET_TEST_SELF_ENV/e");
+  GNUNET_assert (0 == unsetenv ("GNUNET_TEST_SELF_ENV"));
+  GNUNET_CONFIGURATION_destroy (ecfg);
+  return ret;
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -1026,6 +1072,7 @@ main (int argc, char *argv[])
   failureCount += testDiagnosticsInlineSecret ();
   failureCount += testClean ();
   failureCount += testExpandEmpty ();
+  failureCount += testExpandRecursive ();
   if (failureCount > 0)
     goto error;
 

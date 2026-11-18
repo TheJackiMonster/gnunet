@@ -2681,6 +2681,30 @@ GNUNET_CONFIGURATION_have_value (const struct GNUNET_CONFIGURATION_Handle *cfg,
 
 
 /**
+ * A [PATHS] option or environment variable whose value is being
+ * $-expanded, used to detect definitions that refer to themselves.
+ */
+struct ExpansionFrame
+{
+  /**
+   * The expansion this one is part of, or NULL.
+   */
+  const struct ExpansionFrame *parent;
+
+  /**
+   * Name of the variable whose value is being expanded.
+   */
+  const char *name;
+};
+
+
+static char *
+expand_all (const struct GNUNET_CONFIGURATION_Handle *cfg,
+            char *orig,
+            const struct ExpansionFrame *frame);
+
+
+/**
  * Expand an expression of the form "$FOO/BAR" to "DIRECTORY/BAR"
  * where either in the "PATHS" section or the environment "FOO" is
  * set to "DIRECTORY".  We also support default expansion,
@@ -2693,6 +2717,8 @@ GNUNET_CONFIGURATION_have_value (const struct GNUNET_CONFIGURATION_Handle *cfg,
  * @param cfg configuration to use for path expansion
  * @param orig string to $-expand (will be freed!)
  * @param depth recursion depth, used to detect recursive expansions
+ * @param frame variables whose values are being expanded, a variable
+ *        among them is treated as undefined
  * @param[out] skip set to the length of the expanded term at the start
  *        of the result, or to 1 if the term was not expanded, so that the
  *        caller can continue after it
@@ -2702,6 +2728,7 @@ static char *
 expand_dollar (const struct GNUNET_CONFIGURATION_Handle *cfg,
                char *orig,
                unsigned int depth,
+               const struct ExpansionFrame *frame,
                size_t *skip)
 {
   char *prefix;
@@ -2716,6 +2743,8 @@ expand_dollar (const struct GNUNET_CONFIGURATION_Handle *cfg,
   char *erased_pos;
   size_t len;
   size_t def_skip;
+  bool recursive = false;
+  struct ExpansionFrame inner;
 
   *skip = 1;
   if (NULL == orig)
@@ -2809,18 +2838,35 @@ expand_dollar (const struct GNUNET_CONFIGURATION_Handle *cfg,
        start,
        post,
        def);
-  if (GNUNET_OK !=
-      GNUNET_CONFIGURATION_get_value_string (cfg,
-                                             "PATHS",
-                                             start,
-                                             &prefix))
+  for (const struct ExpansionFrame *pos = frame;
+       NULL != pos;
+       pos = pos->parent)
   {
-    if (NULL == (env = getenv (start)))
+    if (0 == strcmp (pos->name,
+                     start))
+    {
+      LOG (GNUNET_ERROR_TYPE_WARNING,
+           "The definition of `%s' refers to itself, not expanding it\n",
+           start);
+      recursive = true;
+      break;
+    }
+  }
+  if (recursive ||
+      (GNUNET_OK !=
+       GNUNET_CONFIGURATION_get_value_string (cfg,
+                                              "PATHS",
+                                              start,
+                                              &prefix)))
+  {
+    if (recursive ||
+        (NULL == (env = getenv (start))))
     {
       /* try default */
       def = expand_dollar (cfg,
                            def,
                            depth + 1,
+                           frame,
                            &def_skip);
       env = def;
     }
@@ -2838,8 +2884,11 @@ expand_dollar (const struct GNUNET_CONFIGURATION_Handle *cfg,
     }
     prefix = GNUNET_strdup (env);
   }
-  prefix = GNUNET_CONFIGURATION_expand_dollar (cfg,
-                                               prefix);
+  inner.parent = frame;
+  inner.name = start;
+  prefix = expand_all (cfg,
+                       prefix,
+                       &inner);
   if ((erased_pos) && ('}' != erased_char))
   {
     len = strlen (prefix) + 1;
@@ -2858,10 +2907,18 @@ expand_dollar (const struct GNUNET_CONFIGURATION_Handle *cfg,
 }
 
 
-char *
-GNUNET_CONFIGURATION_expand_dollar (
-  const struct GNUNET_CONFIGURATION_Handle *cfg,
-  char *orig)
+/**
+ * $-expand all terms in a string.
+ *
+ * @param cfg configuration to use for path expansion
+ * @param orig string to $-expand (will be freed!)
+ * @param frame variables whose values are being expanded
+ * @return $-expanded string
+ */
+static char *
+expand_all (const struct GNUNET_CONFIGURATION_Handle *cfg,
+            char *orig,
+            const struct ExpansionFrame *frame)
 {
   char *dup;
   size_t i;
@@ -2877,7 +2934,7 @@ GNUNET_CONFIGURATION_expand_dollar (
       continue;
     }
     dup = GNUNET_strdup (orig + i);
-    dup = expand_dollar (cfg, dup, 0, &skip);
+    dup = expand_dollar (cfg, dup, 0, frame, &skip);
     GNUNET_assert (NULL != dup); /* make compiler happy */
     len = strlen (dup) + 1;
     orig = GNUNET_realloc (orig, i + len);
@@ -2888,6 +2945,17 @@ GNUNET_CONFIGURATION_expand_dollar (
     i += skip;
   }
   return orig;
+}
+
+
+char *
+GNUNET_CONFIGURATION_expand_dollar (
+  const struct GNUNET_CONFIGURATION_Handle *cfg,
+  char *orig)
+{
+  return expand_all (cfg,
+                     orig,
+                     NULL);
 }
 
 
