@@ -244,11 +244,11 @@ GNUNET_STRINGS_fancy_size_to_bytes (const char *fancy_size,
     { "GiB", 1024 * 1024 * 1024 },
     { "GB", 1000 * 1000 * 1000 },
     { "TiB", 1024LL * 1024LL * 1024LL * 1024LL },
-    { "TB", 1000LL * 1000LL * 1000LL * 1024LL },
+    { "TB", 1000LL * 1000LL * 1000LL * 1000LL },
     { "PiB", 1024LL * 1024LL * 1024LL * 1024LL * 1024LL },
-    { "PB", 1000LL * 1000LL * 1000LL * 1024LL * 1000LL },
+    { "PB", 1000LL * 1000LL * 1000LL * 1000LL * 1000LL },
     { "EiB", 1024LL * 1024LL * 1024LL * 1024LL * 1024LL * 1024LL },
-    { "EB", 1000LL * 1000LL * 1000LL * 1024LL * 1000LL * 1000LL },
+    { "EB", 1000LL * 1000LL * 1000LL * 1000LL * 1000LL * 1000LL },
     { NULL, 0 } };
 
   return convert_with_table (fancy_size, table, size);

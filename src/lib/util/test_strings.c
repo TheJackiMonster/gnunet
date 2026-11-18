@@ -154,6 +154,28 @@ main (int argc, char *argv[])
                  GNUNET_STRINGS_fancy_time_to_relative ("15 m", &rtx));
   GNUNET_assert (rt.rel_value_us == rtx.rel_value_us);
 
+  {
+    unsigned long long size;
+
+    GNUNET_assert (GNUNET_OK ==
+                   GNUNET_STRINGS_fancy_size_to_bytes ("1 GB", &size));
+    GNUNET_assert (1000ULL * 1000ULL * 1000ULL == size);
+    GNUNET_assert (GNUNET_OK ==
+                   GNUNET_STRINGS_fancy_size_to_bytes ("1 TB", &size));
+    GNUNET_assert (1000ULL * 1000ULL * 1000ULL * 1000ULL == size);
+    GNUNET_assert (GNUNET_OK ==
+                   GNUNET_STRINGS_fancy_size_to_bytes ("2 PB", &size));
+    GNUNET_assert (2ULL * 1000ULL * 1000ULL * 1000ULL * 1000ULL * 1000ULL ==
+                   size);
+    GNUNET_assert (GNUNET_OK ==
+                   GNUNET_STRINGS_fancy_size_to_bytes ("3 EB", &size));
+    GNUNET_assert (3ULL * 1000ULL * 1000ULL * 1000ULL * 1000ULL * 1000ULL
+                   * 1000ULL == size);
+    GNUNET_assert (GNUNET_OK ==
+                   GNUNET_STRINGS_fancy_size_to_bytes ("1 TiB", &size));
+    GNUNET_assert (1ULL << 40 == size);
+  }
+
   GNUNET_assert (0 != GNUNET_STRINGS_urlencode (strlen (
                                                   URLENCODE_TEST_VECTOR_PLAIN),
                                                 URLENCODE_TEST_VECTOR_PLAIN,
