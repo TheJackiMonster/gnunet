@@ -276,6 +276,75 @@ testDirMani ()
 }
 
 
+/**
+ * Check how many files in "test-glob" match a pattern.
+ */
+static int
+check_glob (const char *pattern,
+            int want)
+{
+  int found = 0;
+  int ret;
+
+  ret = GNUNET_DISK_glob (pattern,
+                          &iter_callback,
+                          &found);
+  if ( (want != ret) ||
+       (want != found) )
+  {
+    fprintf (stderr,
+             "Glob `%s' matched %d files (%d callbacks), wanted %d\n",
+             pattern,
+             ret,
+             found,
+             want);
+    return 1;
+  }
+  return 0;
+}
+
+
+static int
+testGlob ()
+{
+  static const char *files[] = {
+    "test0", "test1", "a", "abc", "a.conf", NULL
+  };
+  int ret = 0;
+
+  if (GNUNET_OK != GNUNET_DISK_directory_create ("test-glob"))
+  {
+    GNUNET_break (0);
+    return 1;
+  }
+  for (unsigned int i = 0; NULL != files[i]; i++)
+  {
+    char *fn;
+
+    GNUNET_asprintf (&fn,
+                     "test-glob" DIR_SEPARATOR_STR "%s",
+                     files[i]);
+    GNUNET_assert (GNUNET_OK ==
+                   GNUNET_DISK_fn_write (fn,
+                                         "x",
+                                         1,
+                                         GNUNET_DISK_PERM_USER_READ
+                                         | GNUNET_DISK_PERM_USER_WRITE));
+    GNUNET_free (fn);
+  }
+  ret += check_glob ("test-glob/test*", 2);
+  ret += check_glob ("test-glob/*", 5);
+  ret += check_glob ("test-glob/*.conf", 1);
+  ret += check_glob ("test-glob/a*", 3);
+  ret += check_glob ("test-glob/abc*", 1);
+  ret += check_glob ("test-glob/a*c", 1);
+  ret += check_glob ("test-glob/*b*", 1);
+  ret += check_glob ("test-glob/x*", 0);
+  GNUNET_assert (GNUNET_OK == GNUNET_DISK_directory_remove ("test-glob"));
+  return ret;
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -289,6 +358,7 @@ main (int argc, char *argv[])
   failureCount += testCanonicalize ();
   failureCount += testChangeOwner ();
   failureCount += testDirMani ();
+  failureCount += testGlob ();
   if (0 != failureCount)
   {
     fprintf (stderr,

@@ -994,13 +994,12 @@ glob_match (const char *pattern, const char *str)
     }
     else
     {
-      if (NULL == str_bt)
+      if ( (NULL == str_bt) ||
+           ('\0' == *str_bt) )
         return false;
       /* Backtrack to match one more
          character as part of the asterisk. */
       str_pos = str_bt + 1;
-      if ('\0' == *str_pos)
-        return false;
       pat_pos = pat_bt;
     }
   }
