@@ -960,6 +960,61 @@ testConfigFilenames ()
 }
 
 
+/**
+ * Check one $-expansion.
+ */
+static int
+check_expansion (const struct GNUNET_CONFIGURATION_Handle *ecfg,
+                 const char *in,
+                 const char *want)
+{
+  char *out = GNUNET_CONFIGURATION_expand_dollar (ecfg,
+                                                  GNUNET_strdup (in));
+  int ret = 0;
+
+  if (0 != strcmp (out,
+                   want))
+  {
+    fprintf (stderr,
+             "Expanding `%s' gave `%s', wanted `%s'\n",
+             in,
+             out,
+             want);
+    ret = 1;
+  }
+  GNUNET_free (out);
+  return ret;
+}
+
+
+/**
+ * Test $-expansion of terms that expand to the empty string.
+ */
+static int
+testExpandEmpty (void)
+{
+  struct GNUNET_CONFIGURATION_Handle *ecfg;
+  int ret = 0;
+
+  ecfg = GNUNET_CONFIGURATION_create (GNUNET_OS_project_data_gnunet ());
+  GNUNET_CONFIGURATION_set_value_string (ecfg,
+                                         "PATHS",
+                                         "EMPTY",
+                                         "");
+  GNUNET_CONFIGURATION_set_value_string (ecfg,
+                                         "PATHS",
+                                         "B",
+                                         "/b");
+  ret += check_expansion (ecfg, "abc${EMPTY}", "abc");
+  ret += check_expansion (ecfg, "$EMPTY", "");
+  ret += check_expansion (ecfg, "${EMPTY}$B", "/b");
+  ret += check_expansion (ecfg, "x${EMPTY}${EMPTY}y$B/z", "xy/b/z");
+  ret += check_expansion (ecfg, "$NOT_SET_ANYWHERE/$B", "$NOT_SET_ANYWHERE//b");
+  GNUNET_CONFIGURATION_destroy (ecfg);
+  return ret;
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -970,6 +1025,7 @@ main (int argc, char *argv[])
   failureCount += testDiagnostics ();
   failureCount += testDiagnosticsInlineSecret ();
   failureCount += testClean ();
+  failureCount += testExpandEmpty ();
   if (failureCount > 0)
     goto error;
 

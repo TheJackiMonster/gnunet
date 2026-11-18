@@ -2693,12 +2693,16 @@ GNUNET_CONFIGURATION_have_value (const struct GNUNET_CONFIGURATION_Handle *cfg,
  * @param cfg configuration to use for path expansion
  * @param orig string to $-expand (will be freed!)
  * @param depth recursion depth, used to detect recursive expansions
+ * @param[out] skip set to the length of the expanded term at the start
+ *        of the result, or to 1 if the term was not expanded, so that the
+ *        caller can continue after it
  * @return $-expanded string, never NULL unless @a orig was NULL
  */
 static char *
 expand_dollar (const struct GNUNET_CONFIGURATION_Handle *cfg,
                char *orig,
-               unsigned int depth)
+               unsigned int depth,
+               size_t *skip)
 {
   char *prefix;
   char *result;
@@ -2711,7 +2715,9 @@ expand_dollar (const struct GNUNET_CONFIGURATION_Handle *cfg,
   char erased_char;
   char *erased_pos;
   size_t len;
+  size_t def_skip;
 
+  *skip = 1;
   if (NULL == orig)
     return NULL;
   if (depth > 128)
@@ -2814,7 +2820,8 @@ expand_dollar (const struct GNUNET_CONFIGURATION_Handle *cfg,
       /* try default */
       def = expand_dollar (cfg,
                            def,
-                           depth + 1);
+                           depth + 1,
+                           &def_skip);
       env = def;
     }
     if (NULL == env)
@@ -2840,6 +2847,7 @@ expand_dollar (const struct GNUNET_CONFIGURATION_Handle *cfg,
     prefix[len - 1] = erased_char;
     prefix[len] = '\0';
   }
+  *skip = strlen (prefix);
   result = GNUNET_malloc (strlen (prefix) + strlen (post) + 1);
   strcpy (result, prefix);
   strcat (result, post);
@@ -2858,18 +2866,26 @@ GNUNET_CONFIGURATION_expand_dollar (
   char *dup;
   size_t i;
   size_t len;
+  size_t skip;
 
-  for (i = 0; '\0' != orig[i]; i++)
+  i = 0;
+  while ('\0' != orig[i])
   {
     if ('$' != orig[i])
+    {
+      i++;
       continue;
+    }
     dup = GNUNET_strdup (orig + i);
-    dup = expand_dollar (cfg, dup, 0);
+    dup = expand_dollar (cfg, dup, 0, &skip);
     GNUNET_assert (NULL != dup); /* make compiler happy */
     len = strlen (dup) + 1;
     orig = GNUNET_realloc (orig, i + len);
     GNUNET_memcpy (orig + i, dup, len);
     GNUNET_free (dup);
+    /* The expansion is final; continue right after it, which may well be
+       the end of the string or another '$' if it expanded to "". */
+    i += skip;
   }
   return orig;
 }
