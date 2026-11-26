@@ -34,69 +34,53 @@
  */
 struct GSC_KeyExchangeInfo;
 
-struct InitiatorHelloPayload
-{
-  /**
-   * Sender Peer ID
-   *
-   */
-  struct GNUNET_PeerIdentity pk_I;
-
-  /**
-   * The peer class of the sending peer
-   * TODO part of services info?
-   */
-  uint16_t peer_class;
-
-  /**
-   * Followed by services_info (may be absent)
-   */
-};
-
-/** TODO */
 /**
- * InitiatorHello
- *   - EphemeralKey
- *   - InitiatorKemChallenge
- *   - ResponderPeerIDHash
- *   - Nonce
- *   - {PeerID (initiator)}
- *   - {ServicesInfo}
+ * InitiatorHello (flight 1, plaintext).
+ *
+ * The initiator's ephemeral X25519 public key, a nonce, and the hash of the
+ * responder's peer identity (so the responder can cheaply reject a hello not
+ * meant for it).  Flight 1 is not encrypted: with a signed ephemeral key
+ * exchange there is no static secret to protect it with, and the fields it
+ * carries are not secret (the peer identity is known to the transport).
+ * The initiator is authenticated by sig_I in the InitiatorDone, which covers
+ * the transcript up to and including the ResponderHello.
  */
+GNUNET_NETWORK_STRUCT_BEGIN
 struct InitiatorHello
 {
   /**
-   * Message type is #GNUNET_MESSAGE_TYPE_CORE_PONG.
+   * Message type is #GNUNET_MESSAGE_TYPE_CORE_INITIATOR_HELLO.
    */
   struct GNUNET_MessageHeader header;
 
   /**
-   * Random number to make replay attacks harder.
+   * Reserved, MUST be zero when sent and is ignored on receipt (it is
+   * covered by the transcript).  Keeps @e r_I 8-byte aligned.
    */
-  uint64_t r_I;
+  uint32_t reserved GNUNET_PACKED;
 
   /**
-   * Ephemeral public edx25519 key.
-   * TODO is this the proper key type?
+   * Random number to make replay attacks harder.
+   */
+  uint64_t r_I GNUNET_PACKED;
+
+  /**
+   * Ephemeral X25519 public key of the initiator.
    */
   struct GNUNET_CRYPTO_EcdhePublicKey pk_e;
 
   /**
-   * Key encapsulation.
-   * c_R
-   */
-  struct GNUNET_CRYPTO_HpkeEncapsulation c_R;
-
-  /**
-   * Hash of the responder peer id
+   * Hash of the responder peer identity, H(pk_R).
    */
   struct GNUNET_HashCode h_pk_R;
-
-  /* Followed by encrypted InitiatorHelloPayload */
 };
+GNUNET_NETWORK_STRUCT_END
+
 
 /**
- * The ACK
+ * The ACK.  A record-layer message: it only ever appears inside an
+ * EncryptedMessage.  It acknowledges the InitiatorDone (the responder's
+ * first record under RATS_0) or answers a Heartbeat.
  */
 struct ConfirmationAck
 {
@@ -106,83 +90,105 @@ struct ConfirmationAck
   struct GNUNET_MessageHeader header;
 };
 
+
 /**
- * ResponderHello
- *   - HandshakeKemCiphertext
- *   - Nonce
- *   - {ServicesInfo}
- *   - {ResponderKemCiphertext}
- *   - {Finished}
- *   - [Application Payload]
- * TODO services_info and c_I are encrypted together, separately from finished,
- *      both have space for mac/tag afterwards
+ * Plaintext of the encrypted part of the ResponderHello.  Encrypted with
+ * RHTS, sequence number 0.
+ */
+GNUNET_NETWORK_STRUCT_BEGIN
+struct ResponderHelloPayload
+{
+  /**
+   * The peer class of the sending (responder) peer.
+   */
+  uint16_t peer_class GNUNET_PACKED;
+
+  /* Followed by svcinfo_R (may be absent) */
+};
+
+
+/**
+ * ResponderHello (flight 2).
  *
+ * Carries the responder's ephemeral X25519 public key and sig_R, an Ed25519
+ * signature by the responder over Transcript-Hash(T(pk_e)) of this exchange.
+ * The encrypted payload (pc_R, svcinfo_R) and finished_R follow, each
+ * encrypted individually with RHTS (sequence numbers 0 and 1).
  */
 struct ResponderHello
 {
   /**
-   * Message type is #GNUNET_MESSAGE_TYPE_CORE_PONG.
+   * Message type is #GNUNET_MESSAGE_TYPE_CORE_RESPONDER_HELLO.
    */
   struct GNUNET_MessageHeader header;
+
+  /**
+   * Reserved, as in #InitiatorHello.
+   */
+  uint32_t reserved GNUNET_PACKED;
 
   /**
    * Random number to make replay attacks harder.
    */
-  uint64_t r_R;
+  uint64_t r_R GNUNET_PACKED;
 
   /**
-   * Ephemeral key encapsulation
-   * c_e
+   * Ephemeral X25519 public key of the responder.
    */
-  struct GNUNET_CRYPTO_HpkeEncapsulation c_e;
+  struct GNUNET_CRYPTO_EcdhePublicKey pk_e;
 
-  /* Followed by encrypted ResponderHelloPayload */
+  /**
+   * Responder signature over Transcript-Hash(T(pk_e)) of this exchange.
+   * Authenticates the responder's ephemeral key with its long-term Ed25519
+   * identity key (the analogue of the server CertificateVerify of TLS 1.3).
+   */
+  struct GNUNET_CRYPTO_EddsaSignature sig_R;
 
+  /* Followed by {ResponderHelloPayload}RHTS (seq 0) and
+   * {finished_R}RHTS (seq 1), each with its own AEAD tag. */
 };
+GNUNET_NETWORK_STRUCT_END
 
-struct ResponderHelloPayload
-{
-  /**
-   * Challenge encapsulation
-   * c_I
-   */
-  struct GNUNET_CRYPTO_HpkeEncapsulation c_I;
-
-  /**
-   * The peer class of the sending peer
-   * TODO is it correct to send an enum like this?
-   * TODO part of services info?
-   * TODO encrypted
-   */
-  uint16_t peer_class;
-
-  /**
-   * Followed by services_info (may be absent)
-   */
-};
 
 /**
- * InitiatorDone
- *   - InitiatorFinished
+ * InitiatorDone (flight 3).
+ *
+ * Carries sig_I, an Ed25519 signature by the initiator over
+ * Transcript-Hash(T(finished_R)) (the whole ResponderHello), and finished_I
+ * encrypted with IHTS (sequence number 0).  The responder answers with an
+ * ACK record under RATS_0.
  */
+  GNUNET_NETWORK_STRUCT_BEGIN
 struct InitiatorDone
 {
   /**
-   * Message type is #GNUNET_MESSAGE_TYPE_CORE_PONG.
+   * Message type is #GNUNET_MESSAGE_TYPE_CORE_INITIATOR_DONE.
    */
   struct GNUNET_MessageHeader header;
 
   /**
-   * TODO {Finished} - encrypted
+   * Reserved, as in #InitiatorHello.
+   */
+  uint32_t reserved GNUNET_PACKED;
+
+  /**
+   * Initiator signature over Transcript-Hash(T(finished_R)) of this exchange.
+   * Authenticates the initiator with its long-term Ed25519 identity key (the
+   * analogue of the client CertificateVerify of TLS 1.3).
+   */
+  struct GNUNET_CRYPTO_EddsaSignature sig_I;
+
+  /**
+   * finished_I, encrypted with IHTS (sequence number 0).
    */
   struct GNUNET_HashCode finished;
 
   /**
-   * The following is the additional space needed for the mac.
+   * AEAD tag for @e finished.
    */
-  unsigned char reserved[crypto_aead_xchacha20poly1305_ietf_ABYTES];
-
+  unsigned char tag[crypto_aead_xchacha20poly1305_ietf_ABYTES];
 };
+GNUNET_NETWORK_STRUCT_END
 
 /**
  * EncryptedMessage

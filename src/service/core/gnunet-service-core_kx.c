@@ -158,10 +158,20 @@
         GNUNET_TIME_relative_multiply (GNUNET_TIME_UNIT_MINUTES, 5)
 
 /**
- * String for expanding early transport secret
- * (See https://lsd.gnunet.org/lsd0012/draft-schanzen-cake.html)
+ * Context string for the responder's ephemeral key signature (sig_R).
+ * The signed content is 64 zero bytes || SIG_R_CONTEXT_STR || 0x00 ||
+ * Transcript-Hash(T(pk_e)), the analogue of the server CertificateVerify of
+ * TLS 1.3 (RFC 8446 §4.4.3).  See #sign_ephemeral.
  */
-#define EARLY_DATA_STR "early data"
+#define SIG_R_CONTEXT_STR "CAKE responder signed ephemeral"
+
+/**
+ * Context string for the initiator's ephemeral key signature (sig_I).
+ * The signed content is 64 zero bytes || SIG_I_CONTEXT_STR || 0x00 ||
+ * Transcript-Hash(T(finished_R)), the analogue of the client CertificateVerify
+ * of TLS 1.3 (RFC 8446 §4.4.3).  See #sign_ephemeral.
+ */
+#define SIG_I_CONTEXT_STR "CAKE initiator signed ephemeral"
 
 /**
  * String for expanding RHTS
@@ -277,32 +287,22 @@ struct GSC_KeyExchangeInfo
    */
   struct GNUNET_MessageStreamTokenizer *mst;
 
-  // TODO check ordering - might make it less confusing
-  // TODO consistent naming: ss_e, shared_secret_e or ephemeral_shared_secret?
-  // TODO consider making all the structs here pointers
-  //        - they can be checked to be NULL
-  //        - valgrind can detect memory issues better (I guess?)
-
   /**
    * Own role in the key exchange. Are we supposed to initiate or receive the
    * handshake?
    */
   enum GSC_KX_Role role;
 
-  // TODO
-  struct GNUNET_ShortHashCode ss_R;
-  struct GNUNET_ShortHashCode ss_e;
-  struct GNUNET_ShortHashCode ss_I;
+  /**
+   * Our ephemeral X25519 private key for this handshake.  Fresh for every
+   * exchange; erased in #cleanup_handshake_secrets().
+   */
+  struct GNUNET_CRYPTO_EcdhePrivateKey sk_e;
 
   /**
-   * Initiator secret key
+   * Our ephemeral X25519 public key for this handshake.
    */
-  struct GNUNET_CRYPTO_HpkePrivateKey sk_e;
-
-  /**
-   * Initiator ephemeral key
-   */
-  struct GNUNET_CRYPTO_HpkePublicKey pk_e;
+  struct GNUNET_CRYPTO_EcdhePublicKey pk_e;
 
   /**
    * Hash over the entire InitiatorHello we are currently answering, or all
@@ -328,20 +328,7 @@ struct GSC_KeyExchangeInfo
   struct GNUNET_HashContext *transcript_hash_ctx;
 
   /**
-   * ES - Early Secret Key
-   * TODO uniform naming: _key?
-   */
-  struct GNUNET_ShortHashCode early_secret_key;
-
-  /**
-   * ETS - Early traffic secret
-   * TODO
-   */
-  struct GNUNET_ShortHashCode early_traffic_secret; /* Decrypts InitiatorHello */
-
-  /**
    * HS - Handshake secret
-   * TODO
    */
   struct GNUNET_ShortHashCode handshake_secret;
 
@@ -537,18 +524,10 @@ cleanup_handshake_secrets (struct GSC_KeyExchangeInfo *kx)
                 sizeof kx->rhts);
   buffer_clear (&kx->sk_e,
                 sizeof kx->sk_e);
-  buffer_clear (&kx->ss_I,
-                sizeof kx->ss_I);
-  buffer_clear (&kx->ss_R,
-                sizeof kx->ss_R);
-  buffer_clear (&kx->ss_e,
-                sizeof kx->ss_e);
+  buffer_clear (&kx->pk_e,
+                sizeof kx->pk_e);
   buffer_clear (&kx->master_secret,
                 sizeof kx->master_secret);
-  buffer_clear (&kx->early_secret_key,
-                sizeof kx->early_secret_key);
-  buffer_clear (&kx->early_traffic_secret,
-                sizeof kx->early_traffic_secret);
   buffer_clear (&kx->handshake_secret,
                 sizeof kx->handshake_secret);
 }
@@ -1066,22 +1045,22 @@ handle_transport_notify_connect (void *cls,
  *
  * Forwarding:                   Deriving               Messages
  * -> pk_e
- * -> c_R
  * -> r_I
  * -> H(pk_R)
- *                               -> ETS
- * -> {pk_I, svcinfo_I}ETS
+ *                               -> ES, HS, *HTS
+ *                               -> sig_R
  * ---------------------------------------------------- send InitiatorHello
- * -> c_e
+ * -> pk_e_R
  * -> r_R
+ *                               -> sig_R
  *                               -> *HTS
- * -> {svcinfo_R, c_I}RHTS
+ * -> {pc_R, svcinfo_R}RHTS
  *                               -> finished_R
  * -> {finished_R}RHTS
- *                               -> finished_I
- *                               -> RATS_0
- * -> [{payload}RATS]
+ *                               -> MS, RATS_0
  * ---------------------------------------------------- send ResponderHello
+ * -> sig_I
+ *                               -> finished_I
  * -> {finished_I}IHTS
  *                               -> IATS_0
  * ---------------------------------------------------- send InitiatorDone
@@ -1089,48 +1068,38 @@ handle_transport_notify_connect (void *cls,
 
 // TODO find a way to assert that a key is not yet existing before generating
 // TODO find a way to assert that a key is not already existing before using
-/*
- * Derive early secret and transport secret.
- * @param kx the key exchange info
+/**
+ * ES = HKDF-Extract(0, 0).
+ *
+ * There is no PSK and no 0-RTT in CAKE, so the Early Secret is extracted
+ * from zero IKM (a string of Hash.length zero bytes), as in TLS 1.3
+ * (RFC 8446 §7.1).  ES is only used to derive HS; it is not a traffic
+ * secret and is not stored in the key exchange.
+ *
+ * @param[out] es the Early Secret (ES)
  */
 static void
-derive_es_ets (const struct GNUNET_HashCode *transcript,
-               const struct GNUNET_ShortHashCode *ss_R,
-               struct GNUNET_ShortHashCode *es,
-               struct GNUNET_ShortHashCode *ets)
+derive_es (struct GNUNET_ShortHashCode *es)
 {
-  uint64_t ret;
+  struct GNUNET_ShortHashCode zero;
 
-  ret = GNUNET_CRYPTO_hkdf_extract (es, // prk
-                                    0,                     // salt
-                                    0,                     // salt_len
-                                    ss_R,  // ikm - initial key material
-                                    sizeof (*ss_R));
-  if (GNUNET_OK != ret)
+  memset (&zero, 0, sizeof zero);
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_hkdf_extract (es,
+                                  &zero, sizeof zero,   /* salt = 0 */
+                                  &zero, sizeof zero))  /* ikm  = 0 */
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR, "Something went wrong extracting ES\n")
-    ;
-    GNUNET_assert (0);
-  }
-  ret = GNUNET_CRYPTO_hkdf_expand (
-    ets,
-    sizeof (*ets),
-    es,
-    GNUNET_CRYPTO_kdf_arg_string (CAKE_LABEL),
-    GNUNET_CRYPTO_kdf_arg_string (EARLY_DATA_STR),
-    GNUNET_CRYPTO_kdf_arg_auto (transcript));
-  if (GNUNET_OK != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR, "Something went wrong expanding ETS\n")
-    ;
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "Something went wrong extracting ES\n");
     GNUNET_assert (0);
   }
 }
 
 
 /*
- * Derive early secret and transport secret.
- * @param kx the key exchange info
+ * Derive the per-epoch sequence number encryption key.
+ * sn_key = HKDF-Expand-Label(TS, "sn", "", 32), used to encrypt the
+ * sequence number of records protected with the traffic secret TS.
  */
 static void
 derive_sn (const struct GNUNET_ShortHashCode *secret,
@@ -1148,46 +1117,43 @@ derive_sn (const struct GNUNET_ShortHashCode *secret,
 
 
 /**
- * Derive the handshake secret
- * @param kx key exchange info
+ * HS = HKDF-Extract(Derive-Secret(ES, "derived", ""), DHE)
+ *
+ * The Handshake Secret is extracted from the single ephemeral X25519 shared
+ * secret DHE, as in TLS 1.3 (RFC 8446 §7.1).  There is no second KEM.
+ *
+ * @param es the Early Secret
+ * @param dhe the ephemeral X25519 shared secret (DHE), as produced by
+ *            #GNUNET_CRYPTO_ecc_ecdh
+ * @param[out] handshake_secret the Handshake Secret (HS)
  */
 static void
 derive_hs (const struct GNUNET_ShortHashCode *es,
-           const struct GNUNET_ShortHashCode *ss_e,
+           const struct GNUNET_HashCode *dhe,
            struct GNUNET_ShortHashCode *handshake_secret)
 {
-  uint64_t ret;
   struct GNUNET_ShortHashCode derived_early_secret;
 
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Deriving HS\n");
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "ES: %s\n", GNUNET_B2S (es)
-              );
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "ss_e: %s\n", GNUNET_B2S (ss_e));
-  ret = GNUNET_CRYPTO_hkdf_expand (
-    &derived_early_secret,
-    sizeof (derived_early_secret),
-    es,
-    GNUNET_CRYPTO_kdf_arg_string (CAKE_LABEL),
-    GNUNET_CRYPTO_kdf_arg_string (DERIVED_STR));
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "dES: %s\n", GNUNET_B2S (&
-                                                                derived_early_secret));
-  if (GNUNET_OK != ret)
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "ES: %s\n", GNUNET_B2S (es));
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "DHE: %s\n", GNUNET_B2S (dhe));
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_CRYPTO_hkdf_expand (
+                   &derived_early_secret,
+                   sizeof (derived_early_secret),
+                   es,
+                   GNUNET_CRYPTO_kdf_arg_string (CAKE_LABEL),
+                   GNUNET_CRYPTO_kdf_arg_string (DERIVED_STR)));
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "dES: %s\n",
+              GNUNET_B2S (&derived_early_secret));
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_hkdf_extract (handshake_secret,
+                                  &derived_early_secret,
+                                  sizeof (derived_early_secret),
+                                  dhe, sizeof (*dhe)))
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR, "Something went wrong expanding dES\n")
-    ;
-    GNUNET_assert (0);
-  }
-  // Handshake secret
-  // TODO check: are dES the salt and ss_e the ikm or other way round?
-  ret = GNUNET_CRYPTO_hkdf_extract (handshake_secret,     // prk
-                                    &derived_early_secret,         // salt - dES
-                                    sizeof (derived_early_secret), // salt_len
-                                    ss_e,          // ikm - initial key material
-                                    sizeof (*ss_e));
-  if (GNUNET_OK != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR, "Something went wrong extracting HS\n")
-    ;
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "Something went wrong extracting HS\n");
     GNUNET_assert (0);
   }
 }
@@ -1234,39 +1200,38 @@ derive_rhts (const struct GNUNET_HashCode *transcript,
 
 
 /**
- * Derive the master secret
- * @param kx key exchange info
+ * MS = HKDF-Extract(Derive-Secret(HS, "derived", ""), 0)
+ *
+ * There is no second KEM in the signed ephemeral key exchange, so the IKM to
+ * the Master Secret is zero (a string of Hash.length zero bytes), as in TLS
+ * 1.3 (RFC 8446 §7.1).
+ *
+ * @param hs the Handshake Secret
+ * @param[out] ms the Master Secret (MS)
  */
 static void
 derive_ms (const struct GNUNET_ShortHashCode *hs,
-           const struct GNUNET_ShortHashCode *ss_I,
            struct GNUNET_ShortHashCode *ms)
 {
-  uint64_t ret;
   struct GNUNET_ShortHashCode derived_handshake_secret;
+  struct GNUNET_ShortHashCode zero;
 
-  ret = GNUNET_CRYPTO_hkdf_expand (
-    &derived_handshake_secret,
-    sizeof (derived_handshake_secret),
-    hs,
-    GNUNET_CRYPTO_kdf_arg_string (CAKE_LABEL),
-    GNUNET_CRYPTO_kdf_arg_string (DERIVED_STR));
-  if (GNUNET_OK != ret)
+  memset (&zero, 0, sizeof zero);
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_CRYPTO_hkdf_expand (
+                   &derived_handshake_secret,
+                   sizeof (derived_handshake_secret),
+                   hs,
+                   GNUNET_CRYPTO_kdf_arg_string (CAKE_LABEL),
+                   GNUNET_CRYPTO_kdf_arg_string (DERIVED_STR)));
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_hkdf_extract (ms,
+                                  &derived_handshake_secret,
+                                  sizeof (derived_handshake_secret),
+                                  &zero, sizeof zero))
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR, "Something went wrong expanding dHS\n")
-    ;
-    GNUNET_assert (0);
-  }
-  // TODO check: are dHS the salt and ss_I the ikm or other way round?
-  ret = GNUNET_CRYPTO_hkdf_extract (ms,            // prk
-                                    &derived_handshake_secret,         // salt - dHS
-                                    sizeof (derived_handshake_secret), // salt_len
-                                    ss_I,              // ikm - initial key material
-                                    sizeof (*ss_I));
-  if (GNUNET_OK != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR, "Something went wrong extracting MS\n")
-    ;
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "Something went wrong extracting MS\n");
     GNUNET_assert (0);
   }
 }
@@ -1387,32 +1352,31 @@ derive_initial_ats (const struct GNUNET_HashCode *transcript,
 
 
 /**
- * Generate the responder finished field
- * @param kx key exchange info
- * @param result location to which the responder finished field will be written
- *               to
+ * finished_R = HMAC(fk_R, Transcript-Hash(svcinfo_R))
+ *
+ * As in TLS 1.3 (RFC 8446 §4.4.4), the finished key is derived from the
+ * responder handshake traffic secret (RHTS), not from MS: sig_R authenticates
+ * the responder, and finished_R provides key confirmation over the transcript
+ * up to svcinfo_R.
+ *
+ * @param transcript Transcript-Hash(svcinfo_R)
+ * @param rhts the responder handshake traffic secret
+ * @param[out] result the responder finished field
  */
 static void
 generate_responder_finished (const struct GNUNET_HashCode *transcript,
-                             const struct GNUNET_ShortHashCode *ms,
+                             const struct GNUNET_ShortHashCode *rhts,
                              struct GNUNET_HashCode *result)
 {
-  enum GNUNET_GenericReturnValue ret;
-  struct GNUNET_CRYPTO_AuthKey fk_R; // We might want to save this in kx?
+  struct GNUNET_CRYPTO_AuthKey fk_R;
 
-  ret = GNUNET_CRYPTO_hkdf_expand (
-    &fk_R,                                // result
-    sizeof (fk_R),
-    ms,
-    GNUNET_CRYPTO_kdf_arg_string (CAKE_LABEL),
-    GNUNET_CRYPTO_kdf_arg_string (R_FINISHED_STR));
-  if (GNUNET_OK != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Something went wrong expanding fk_R\n");
-    GNUNET_assert (0);
-  }
-
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_CRYPTO_hkdf_expand (
+                   &fk_R,
+                   sizeof (fk_R),
+                   rhts,
+                   GNUNET_CRYPTO_kdf_arg_string (CAKE_LABEL),
+                   GNUNET_CRYPTO_kdf_arg_string (R_FINISHED_STR)));
   GNUNET_CRYPTO_hmac (&fk_R,
                       transcript,
                       sizeof (*transcript),
@@ -1421,35 +1385,111 @@ generate_responder_finished (const struct GNUNET_HashCode *transcript,
 
 
 /**
- * Generate the initiator finished field
- * @param kx key exchange info
- * @param result location to which the initiator finished field will be written
- *               to
+ * finished_I = HMAC(fk_I, Transcript-Hash(sig_I))
+ *
+ * As in TLS 1.3 (RFC 8446 §4.4.4), the finished key is derived from the
+ * initiator handshake traffic secret (IHTS), not from MS: sig_I authenticates
+ * the initiator, and finished_I provides key confirmation over the transcript
+ * up to sig_I.
+ *
+ * @param transcript Transcript-Hash(sig_I)
+ * @param ihts the initiator handshake traffic secret
+ * @param[out] result the initiator finished field
  */
 static void
 generate_initiator_finished (const struct GNUNET_HashCode *transcript,
-                             const struct GNUNET_ShortHashCode *ms,
+                             const struct GNUNET_ShortHashCode *ihts,
                              struct GNUNET_HashCode *result)
 {
-  enum GNUNET_GenericReturnValue ret;
-  struct GNUNET_CRYPTO_AuthKey fk_I; // We might want to save this in kx?
+  struct GNUNET_CRYPTO_AuthKey fk_I;
 
-  ret = GNUNET_CRYPTO_hkdf_expand (
-    &fk_I,                                      // result
-    sizeof (fk_I),
-    ms,
-    GNUNET_CRYPTO_kdf_arg_string (CAKE_LABEL),
-    GNUNET_CRYPTO_kdf_arg_string (I_FINISHED_STR));
-  if (GNUNET_OK != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Something went wrong expanding fk_I\n");
-    GNUNET_assert (0);
-  }
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_CRYPTO_hkdf_expand (
+                   &fk_I,
+                   sizeof (fk_I),
+                   ihts,
+                   GNUNET_CRYPTO_kdf_arg_string (CAKE_LABEL),
+                   GNUNET_CRYPTO_kdf_arg_string (I_FINISHED_STR)));
   GNUNET_CRYPTO_hmac (&fk_I,
                       transcript,
                       sizeof (*transcript),
                       result);
+}
+
+
+/**
+ * Sign the transcript hash with the peer's long-term Ed25519 identity key.
+ *
+ * The signed content is 64 zero bytes || context_str || 0x00 || hash,
+ * the analogue of the CertificateVerify of TLS 1.3 (RFC 8446 §4.4.3).
+ * The context strings (#SIG_R_CONTEXT_STR, #SIG_I_CONTEXT_STR) differ so
+ * that a signature over one transcript point cannot be reused for the
+ * other, and so that CAKE signatures are disjoint from any other use of
+ * the identity key.
+ *
+ * @param priv our long-term Ed25519 private key
+ * @param context_str the context string (#SIG_R_CONTEXT_STR or #SIG_I_CONTEXT_STR)
+ * @param transcript_hash Transcript-Hash at the appropriate point
+ * @param[out] sig the resulting Ed25519 signature
+ */
+static void
+sign_ephemeral (const struct GNUNET_CRYPTO_EddsaPrivateKey *priv,
+                const char *context_str,
+                const struct GNUNET_HashCode *transcript_hash,
+                struct GNUNET_CRYPTO_EddsaSignature *sig)
+{
+  size_t ctx_len = strlen (context_str);
+  size_t msg_len = 64 + ctx_len + 1 + sizeof (*transcript_hash);
+  unsigned char buf[msg_len];
+  unsigned char *p = buf;
+
+  memset (p, 0, 64);
+  p += 64;
+  GNUNET_memcpy (p, context_str, ctx_len);
+  p += ctx_len;
+  *p = 0x00;
+  p += 1;
+  GNUNET_memcpy (p, transcript_hash, sizeof (*transcript_hash));
+  GNUNET_assert (GNUNET_OK ==
+                 GNUNET_CRYPTO_eddsa_sign_raw (priv,
+                                               buf,
+                                               msg_len,
+                                               sig));
+}
+
+
+/**
+ * Verify an ephemeral-key signature against a peer's long-term Ed25519
+ * identity key.  Counterpart of #sign_ephemeral.
+ *
+ * @param transcript_hash Transcript-Hash at the appropriate point
+ * @param context_str the context string matching what was signed
+ * @param sig the signature to verify
+ * @param pub the peer's long-term Ed25519 public key
+ * @return #GNUNET_OK if the signature is valid
+ */
+static enum GNUNET_GenericReturnValue
+verify_ephemeral (const struct GNUNET_HashCode *transcript_hash,
+                  const char *context_str,
+                  const struct GNUNET_CRYPTO_EddsaSignature *sig,
+                  const struct GNUNET_CRYPTO_EddsaPublicKey *pub)
+{
+  size_t ctx_len = strlen (context_str);
+  size_t msg_len = 64 + ctx_len + 1 + sizeof (*transcript_hash);
+  unsigned char buf[msg_len];
+  unsigned char *p = buf;
+
+  memset (p, 0, 64);
+  p += 64;
+  GNUNET_memcpy (p, context_str, ctx_len);
+  p += ctx_len;
+  *p = 0x00;
+  p += 1;
+  GNUNET_memcpy (p, transcript_hash, sizeof (*transcript_hash));
+  return GNUNET_CRYPTO_eddsa_verify_raw (buf,
+                                         msg_len,
+                                         sig,
+                                         pub);
 }
 
 
@@ -1476,206 +1516,144 @@ resend_responder_hello (void *cls)
 
 
 void
-send_responder_hello (struct GSC_KeyExchangeInfo *kx)
+send_responder_hello (struct GSC_KeyExchangeInfo *kx,
+                      const struct GNUNET_HashCode *dhe)
 {
-  enum GNUNET_GenericReturnValue ret;
-  struct GNUNET_CRYPTO_HpkeEncapsulation c_I;
-  struct ResponderHello *rhm_e; /* responder hello message - encrypted pointer */
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *my_private_key;
+  struct ResponderHello *rhm;
   struct GNUNET_MQ_Envelope *env;
-  struct GNUNET_CRYPTO_HpkeEncapsulation ephemeral_kem_challenge;
+  struct GNUNET_HashContext *hc;
+  struct GNUNET_ShortHashCode es;
+  struct GNUNET_ShortHashCode hs;
   struct GNUNET_ShortHashCode rhts;
   struct GNUNET_ShortHashCode ihts;
-  struct GNUNET_ShortHashCode hs;
   struct GNUNET_ShortHashCode ms;
-  struct GNUNET_ShortHashCode ss_e;
-  struct GNUNET_ShortHashCode ss_I;
-  struct GNUNET_HashContext *hc;
+  struct GNUNET_HashCode transcript;
   unsigned char enc_key[AEAD_KEY_BYTES];
   unsigned char enc_nonce[AEAD_NONCE_BYTES];
 
-  //      4. encaps -> shared_secret_e, c_e (kemChallenge)
-  //         TODO potentially write this directly into rhm?
-  ret = GNUNET_CRYPTO_hpke_kem_encaps (&kx->pk_e, // public ephemeral key of initiator
-                                       &ephemeral_kem_challenge,    // encapsulated key
-                                       &ss_e); // key - ss_e
-  if (GNUNET_OK != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Something went wrong encapsulating ss_e\n");
-    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-    return;
-  }
-  hc = GNUNET_CRYPTO_hash_context_copy (kx->transcript_hash_ctx);
-  //      6. encaps -> shared_secret_I, c_I
-  ret = GNUNET_CRYPTO_eddsa_kem_encaps (&kx->peer.public_key, // public key of I
-                                        &c_I,                              // encapsulated key
-                                        &ss_I);             // where to write the key material
-  if (GNUNET_OK != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Something went wrong encapsulating ss_I\n");
-    GNUNET_CRYPTO_hash_context_abort (hc);
-    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-    return;
-  }
-  //      7. generate RHTS (responder_handshare_secret_key) and RATS (responder_application_traffic_secret_key) (section 5)
-  {
-    struct GNUNET_HashCode transcript;
-    snapshot_transcript (hc, &transcript);
-#if DEBUG_KX
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Transcript snapshot for derivation of HS, MS: `%s'\n",
-                GNUNET_h2s (&transcript));
-#endif
-    derive_hs (&kx->early_secret_key,
-               &ss_e,
-               &hs);
-    derive_ms (&hs, &ss_I, &ms);
-  }
-
-  // send ResponderHello
-  // TODO fill fields / services_info!
-  // 1. r_R <- random
+  /* Plaintext payload (pc_R, svcinfo_R), later encrypted with RHTS seq 0 */
   struct ResponderHelloPayload *rhp;
   size_t rhp_len = sizeof (*rhp) + strlen (my_services_info);
   unsigned char rhp_buf[rhp_len];
-  size_t ct_len;
+  size_t ct_len = rhp_len                       /* {pc_R, svcinfo_R}RHTS */
+                  + sizeof (struct GNUNET_HashCode)  /* finished_R */
+                  + AEAD_TAG_BYTES * 2;             /* two tags */
 
-  rhp = (struct ResponderHelloPayload*) rhp_buf;
-  ct_len = rhp_len // ResponderHelloPayload, fist PT msg
-           + sizeof (struct GNUNET_HashCode) // Finished hash, second PT msg
-           + AEAD_TAG_BYTES * 2; // Two tags;
-  env = GNUNET_MQ_msg_extra (rhm_e,
+  my_private_key = GNUNET_PILS_get_private_key (GSC_pils);
+  if (NULL == my_private_key)
+  {
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "No private key for our peer identity, cannot sign sig_R\n");
+    GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
+    kx->transcript_hash_ctx = NULL;
+    kx->status = GNUNET_CORE_KX_STATE_AWAIT_INITIATION;
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+    return;
+  }
+
+  env = GNUNET_MQ_msg_extra (rhm,
                              ct_len,
                              GNUNET_MESSAGE_TYPE_CORE_RESPONDER_HELLO);
+  rhm->r_R = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
+  GNUNET_memcpy (&rhm->pk_e, &kx->pk_e, sizeof (kx->pk_e));
 
-  rhm_e->r_R =
-    GNUNET_CRYPTO_random_u64 (UINT64_MAX);
+  hc = GNUNET_CRYPTO_hash_context_copy (kx->transcript_hash_ctx);
 
-  // c_e
-  GNUNET_memcpy (&rhm_e->c_e,
-                 &ephemeral_kem_challenge,
-                 sizeof (ephemeral_kem_challenge));
+  /* Feed the ResponderHello header through pk_e into the transcript.
+   * T(pk_e_R) is the InitiatorHello followed by the ResponderHello up to and
+   * including the responder's ephemeral key. */
   GNUNET_CRYPTO_hash_context_read (hc,
-                                   rhm_e,
-                                   sizeof (struct ResponderHello));
-  // 2. Encrypt ServicesInfo and c_I with RHTS
-  // derive RHTS
-  {
-    struct GNUNET_HashCode transcript;
-    snapshot_transcript (hc,
-                         &transcript);
+                                   rhm,
+                                   offsetof (struct ResponderHello, sig_R));
+  snapshot_transcript (hc, &transcript);
 #if DEBUG_KX
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Transcript snapshot for derivation of *HTS: `%s'\n",
-                GNUNET_h2s (&transcript));
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Transcript snapshot T(pk_e_R): `%s'\n",
+              GNUNET_h2s (&transcript));
 #endif
-    derive_rhts (&transcript,
-                 &hs,
-                 &rhts);
-    derive_ihts (&transcript,
-                 &hs,
-                 &ihts);
-    derive_per_message_secrets (&rhts,
-                                0,
-                                enc_key,
-                                enc_nonce);
-  }
-  // c_I
-  GNUNET_memcpy (&rhp->c_I, &c_I, sizeof (c_I));
-  // Services info empty for now.
+
+  /* Derive ES, HS, *HTS */
+  derive_es (&es);
+  derive_hs (&es, dhe, &hs);
+  derive_rhts (&transcript, &hs, &rhts);
+  derive_ihts (&transcript, &hs, &ihts);
+
+  /* sig_R = Sign(sk_R, context_R || Transcript-Hash(T(pk_e_R))) */
+  sign_ephemeral (my_private_key,
+                  SIG_R_CONTEXT_STR,
+                  &transcript,
+                  &rhm->sig_R);
+
+  /* Feed sig_R into the transcript → T(sig_R) */
+  GNUNET_CRYPTO_hash_context_read (hc,
+                                   &rhm->sig_R,
+                                   sizeof (rhm->sig_R));
+
+  /* Build plaintext payload: pc_R, svcinfo_R */
+  rhp = (struct ResponderHelloPayload *) rhp_buf;
+  rhp->peer_class = htons (GNUNET_CORE_CLASS_UNKNOWN);   /* TODO */
   GNUNET_memcpy (&rhp[1],
                  my_services_info,
                  strlen (my_services_info));
 
+  /* Encrypt {pc_R, svcinfo_R} with RHTS seq 0 */
+  derive_per_message_secrets (&rhts, 0, enc_key, enc_nonce);
   {
     unsigned long long out_ct_len;
-    struct GNUNET_HashCode finished;
-    struct GNUNET_HashCode transcript;
-    unsigned char *finished_buf;
     GNUNET_assert (0 == crypto_aead_xchacha20poly1305_ietf_encrypt (
-                     (unsigned char*) &rhm_e[1], /* c - ciphertext */
-                     &out_ct_len, /* clen_p */
-                     rhp_buf, /* rhm_p - plaintext message */
-                     rhp_len, // mlen
-                     NULL, 0, // ad, adlen // FIXME should this not be the other, unencrypted
-                              // fields?
-                     NULL, // nsec - unused
-                     enc_nonce, // npub - nonce // FIXME nonce can be reused
-                     enc_key)); // k - key RHTS
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Encrypted and wrote %llu bytes\n",
-                out_ct_len);
-    // 3. Create ResponderFinished (Section 6)
-    // Derive fk_I <- HKDF-Expand (MS, "r finished", NULL)
-    /* Forward the transcript */
-    /* {svcinfo, c_I}RHTS */
-    GNUNET_CRYPTO_hash_context_read (
-      hc,
-      &rhm_e[1],
-      out_ct_len);
-
-    finished_buf = ((unsigned char*) &rhm_e[1]) + out_ct_len;
-    snapshot_transcript (hc,
-                         &transcript);
-#if DEBUG_KX
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Transcript snapshot for derivation of Rfinished: `%s'\n",
-                GNUNET_h2s (&transcript));
-#endif
-    generate_responder_finished (&transcript,
-                                 &ms,
-                                 &finished);
-    // 4. Encrypt ResponderFinished
-    derive_per_message_secrets (&rhts,
-                                1,
-                                enc_key,
-                                enc_nonce);
-    GNUNET_assert (0 == crypto_aead_xchacha20poly1305_ietf_encrypt (
-                     finished_buf,                               /* c - ciphertext */
-                     &out_ct_len, /* clen_p */
-                     (unsigned char*) &finished, /* rhm_p - plaintext message */
-                     sizeof (finished), // mlen
-                     NULL, 0, // ad, adlen // FIXME should this not be the other, unencrypted
-                              // fields?
-                     NULL, // nsec - unused
-                     enc_nonce, // npub
-                     enc_key)); // k - key RHTS
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Encrypted and wrote %llu bytes\n",
-                out_ct_len);
-    /* Forward the transcript
-     * after responder finished,
-     * before deriving *ATS and generating finished_I
-     * (finished_I will be generated when receiving the InitiatorFinished message
-     * in order to check it) */
-    GNUNET_CRYPTO_hash_context_read (
-      hc,
-      finished_buf,
-      out_ct_len);
-    // 5. optionally send application data - encrypted with RATS
-    // We do not really have any application data, instead, we send the ACK
-    snapshot_transcript (hc,
-                         &transcript);
-#if DEBUG_KX
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-                "Transcript snapshot for derivation of *ATS: `%s'\n",
-                GNUNET_h2s (&transcript));
-#endif
-    derive_initial_ats (&transcript,
-                        &ms,
-                        ROLE_RESPONDER,
-                        &kx->current_ats);
+                     (unsigned char *) &rhm[1], &out_ct_len,
+                     rhp_buf, rhp_len,
+                     NULL, 0, NULL, enc_nonce, enc_key));
+    GNUNET_assert (out_ct_len == rhp_len + AEAD_TAG_BYTES);
   }
+
+  /* Feed pc_R + svcinfo_R (plaintext) into transcript → T(svcinfo_R) */
+  GNUNET_CRYPTO_hash_context_read (hc, rhp_buf, rhp_len);
+  snapshot_transcript (hc, &transcript);
+#if DEBUG_KX
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Transcript snapshot T(svcinfo_R): `%s'\n",
+              GNUNET_h2s (&transcript));
+#endif
+
+  /* finished_R = HMAC(fk_R, T(svcinfo_R)), fk_R from RHTS */
+  {
+    struct GNUNET_HashCode finished;
+    unsigned long long out_ct_len;
+    unsigned char *finished_buf = (unsigned char *) &rhm[1]
+                                  + rhp_len + AEAD_TAG_BYTES;
+    generate_responder_finished (&transcript, &rhts, &finished);
+
+    /* Encrypt {finished_R} with RHTS seq 1 */
+    derive_per_message_secrets (&rhts, 1, enc_key, enc_nonce);
+    GNUNET_assert (0 == crypto_aead_xchacha20poly1305_ietf_encrypt (
+                     finished_buf, &out_ct_len,
+                     (unsigned char *) &finished, sizeof (finished),
+                     NULL, 0, NULL, enc_nonce, enc_key));
+    GNUNET_assert (out_ct_len == sizeof (finished) + AEAD_TAG_BYTES);
+
+    /* Feed finished_R (plaintext) into transcript → T(finished_R) */
+    GNUNET_CRYPTO_hash_context_read (hc, &finished, sizeof (finished));
+  }
+
+  /* Derive MS and RATS_0 */
+  derive_ms (&hs, &ms);
+  snapshot_transcript (hc, &transcript);
+#if DEBUG_KX
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Transcript snapshot T(finished_R): `%s'\n",
+              GNUNET_h2s (&transcript));
+#endif
+  derive_initial_ats (&transcript, &ms, ROLE_RESPONDER, &kx->current_ats);
+
   /* Lock into struct */
   GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
   kx->transcript_hash_ctx = hc;
-  kx->master_secret = ms;
   kx->handshake_secret = hs;
-  kx->ss_e = ss_e;
   kx->ihts = ihts;
   kx->rhts = rhts;
-  kx->ss_I = ss_I;
+  kx->master_secret = ms;
   kx->current_epoch = 0;
   kx->current_sqn = 0;
   derive_per_message_secrets (&kx->current_ats,
@@ -1695,110 +1673,38 @@ send_responder_hello (struct GSC_KeyExchangeInfo *kx)
 
 
 /**
- * Finish handling the InitiatorHello @a ihm_e now that @a ss_R, the
- * shared secret decapsulated with our peer identity's private key, is
- * available.
+ * Finish handling the InitiatorHello @a ihm now that we are ready to
+ * answer it.  The InitiatorHello is plaintext: there is no KEM to
+ * decapsulate and no encrypted payload to decrypt.  We generate our
+ * ephemeral key, compute DHE, and call #send_responder_hello.
  *
  * @param kx key exchange the hello arrived on
- * @param ihm_e the InitiatorHello, still owned by the message handler
- * @param ss_R decapsulation of @a ihm_e's @e c_R
+ * @param ihm the InitiatorHello, still owned by the message handler
  */
 static void
 handle_initiator_hello_cont (struct GSC_KeyExchangeInfo *kx,
-                             const struct InitiatorHello *ihm_e,
-                             const struct GNUNET_ShortHashCode *ss_R)
+                             const struct InitiatorHello *ihm)
 {
   const struct GNUNET_HashCode *my_identity_hash;
-  uint32_t ihm_len = ntohs (ihm_e->header.size);
-  unsigned char enc_key[AEAD_KEY_BYTES];
-  unsigned char enc_nonce[AEAD_NONCE_BYTES];
-  struct GNUNET_PeerIdentity peer_before = kx->peer;
   struct GNUNET_HashCode h1;
-  struct GNUNET_HashCode transcript;
-  struct GNUNET_ShortHashCode es;
-  struct GNUNET_ShortHashCode ets;
-  enum GNUNET_GenericReturnValue ret;
+  struct GNUNET_HashCode dhe;
 
-  GNUNET_memcpy (&kx->pk_e.ecdhe_key,
-                 &ihm_e->pk_e,
-                 sizeof (ihm_e->pk_e));
-  //      5. generate ETS (early_traffic_secret_key, decrypt pk_i
-  //         expand ETS <- expand ES <- extract ss_R
-  //         use ETS to decrypt
+  /* Feed the InitiatorHello (plaintext) into the transcript. */
+  GNUNET_CRYPTO_hash_context_read (kx->transcript_hash_ctx,
+                                   ihm,
+                                   sizeof (*ihm));
 
-  /* Forward the transcript hash context over the unencrypted fields to get it
-   * to the same status that the initiator had when it needed to derive es and
-   * ets for the encryption */
-  GNUNET_CRYPTO_hash_context_read (
-    kx->transcript_hash_ctx,
-    ihm_e,
-    sizeof (struct InitiatorHello));
-  snapshot_transcript (kx->transcript_hash_ctx,
-                       &transcript);
-#if DEBUG_KX
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Transcript snapshot for derivation of ES, ETS: `%s'\n",
-              GNUNET_h2s (&transcript));
-#endif
-  derive_es_ets (&transcript, ss_R, &es, &ets);
-  derive_per_message_secrets (&ets,
-                              0,
-                              enc_key,
-                              enc_nonce);
+  /* Generate our ephemeral key pair */
+  GNUNET_CRYPTO_ecdhe_key_create (&kx->sk_e);
+  GNUNET_CRYPTO_ecdhe_key_get_public (&kx->sk_e, &kx->pk_e);
+
+  /* DHE <- ECDH(sk_e, pk_e_I) */
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_ecc_ecdh (&kx->sk_e, &ihm->pk_e, &dhe))
   {
-    struct InitiatorHelloPayload *ihmp;
-    size_t ct_len = ihm_len - sizeof (struct InitiatorHello);
-    unsigned char ihmp_buf[ct_len - AEAD_TAG_BYTES];
-    ihmp = (struct InitiatorHelloPayload*) ihmp_buf;
-    ret = crypto_aead_xchacha20poly1305_ietf_decrypt (
-      ihmp_buf,   // unsigned char *m
-      NULL,                                      // mlen_p message length
-      NULL,                                      // unsigned char *nsec       - unused: NULL
-      (unsigned char*) &ihm_e[1],   // const unsigned char *c    - ciphertext
-      ct_len,                                     // unsigned long long clen   - length of ciphertext
-      // mac,                                   // const unsigned char *mac  - authentication tag
-      NULL,                                      // const unsigned char *ad   - additional data (optional) TODO those should be used, right?
-      0,                                         // unsigned long long adlen
-      enc_nonce,      // const unsigned char *npub - nonce
-      enc_key   // const unsigned char *k    - key
-      );
-    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "pid_sender: %s\n",
-                GNUNET_i2s (&ihmp->pk_I));
-    if (0 != ret)
-    {
-      GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
-                  "Something went wrong decrypting: %d\n", ret);
-      GNUNET_break_op (0);
-      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-      restart_kx (kx);
-      return;
-    }
-    /* now forward it considering the encrypted messages that the initiator was
-     * able to send after deriving the es and ets */
-    GNUNET_CRYPTO_hash_context_read (kx->transcript_hash_ctx,
-                                     &ihm_e[1],
-                                     ct_len);
-    GNUNET_memcpy (&kx->peer,
-                   &ihmp->pk_I,
-                   sizeof (struct GNUNET_PeerIdentity));
-  }
-
-  /* @e pk_I is the initiator's *claim* about who it is, and nothing has
-     checked it.  It must be the peer transport handed us this @a kx for:
-     @e role was derived from that identity, GSC_SESSIONS_create() below
-     keys the session on it, and transport routes everything we send by it.
-     Letting the claim through means one peer can make us run a session
-     under another peer's identity, and -- via the role comparison right
-     below, which is computed over exactly this value -- can pick a @e pk_I
-     that sends us down the reject path at will. */
-  if (0 != GNUNET_memcmp (&kx->peer, &peer_before))
-  {
-    GNUNET_break_op (0);
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                "InitiatorHello from `%s' claims to be `%s'\n",
-                GNUNET_i2s (&peer_before),
-                GNUNET_i2s2 (&kx->peer));
-    kx->peer = peer_before;
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "ECDH failed for hello from `%s'\n",
+                GNUNET_i2s (&kx->peer));
     GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
     kx->transcript_hash_ctx = NULL;
     kx->status = GNUNET_CORE_KX_STATE_AWAIT_INITIATION;
@@ -1806,60 +1712,29 @@ handle_initiator_hello_cont (struct GSC_KeyExchangeInfo *kx,
     return;
   }
 
+  /* Check that we are actually in the receiving role.  The initiator
+   * identity is the peer the transport gave us this @a kx for; in the
+   * signed-ECDH design it is not carried in the InitiatorHello but
+   * authenticated later by sig_I in the InitiatorDone. */
   my_identity_hash = GNUNET_PILS_get_identity_hash (GSC_pils);
   GNUNET_assert (NULL != my_identity_hash);
-
-  // We could follow with the rest of the Key Schedule (dES, HS, ...) for now
-  /* Check that we are actually in the receiving role */
-  GNUNET_CRYPTO_hash (&kx->peer, sizeof(struct GNUNET_PeerIdentity), &h1);
+  GNUNET_CRYPTO_hash (&kx->peer, sizeof (struct GNUNET_PeerIdentity), &h1);
   if (0 < GNUNET_CRYPTO_hash_cmp (&h1, my_identity_hash))
   {
-    /* peer with "lower" identity starts KX, otherwise we typically end up
-       with both peers starting the exchange and transmit the 'set key'
-       message twice */
-    /* Something went wrong - we have the lower value and should have sent the
-     * InitiatorHello, but instead received it. TODO handle this case
-     * We might end up in this case if the initiator didn't initiate the
-     * handshake long enough and the 'responder' initiates the handshake */
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                "Something went wrong - we have the lower value and should have sent the InitiatorHello, but instead received it.\n");
+                "Something went wrong - we have the lower value and should have"
+                " sent the InitiatorHello, but instead received it.\n");
     GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
     kx->transcript_hash_ctx = NULL;
-    /* Same reason the three other reject paths in #handle_initiator_hello()
-       do this: that function set @e status to INITIATOR_HELLO_RECEIVED
-       before calling us, and leaving it there makes every *later* hello hit
-       the "Already received InitiatorHello" guard and be dropped, forever.
-       Rejecting this hello must not cost us the next one. */
     kx->status = GNUNET_CORE_KX_STATE_AWAIT_INITIATION;
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
 
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Peer ID of other peer: %s\n", GNUNET_i2s
-                (&kx->peer));
-  /* We update the monitoring peers here because now we know
-   * that we can decrypt the message AND know the PID
-   */
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Peer ID of other peer: %s\n",
+              GNUNET_i2s (&kx->peer));
   monitor_notify_all (kx);
-  kx->ss_R = *ss_R;
-  kx->early_secret_key = es;
-  kx->early_traffic_secret = ets;
-  send_responder_hello (kx);
-}
-
-
-static int
-check_initiator_hello (void *cls, const struct InitiatorHello *m)
-{
-  uint16_t size = ntohs (m->header.size);
-
-  if (size < sizeof (*m)
-      + sizeof (struct InitiatorHelloPayload)
-      + AEAD_TAG_BYTES)
-  {
-    return GNUNET_SYSERR;
-  }
-  return GNUNET_OK;
+  send_responder_hello (kx, &dhe);
 }
 
 
@@ -1875,15 +1750,11 @@ static void
 handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
 {
   const struct GNUNET_HashCode *my_identity_hash;
-  const struct GNUNET_CRYPTO_EddsaPrivateKey *my_private_key;
   struct GSC_KeyExchangeInfo *kx = cls;
   struct GNUNET_HashCode ih_hash;
-  struct GNUNET_ShortHashCode ss_R;
-  size_t ihm_len;
 
-  ihm_len = ntohs (ihm_e->header.size);
   GNUNET_CRYPTO_hash (ihm_e,
-                      ihm_len,
+                      ntohs (ihm_e->header.size),
                       &ih_hash);
   if (ROLE_INITIATOR == kx->role)
   {
@@ -1895,10 +1766,10 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
   }
   if (kx->status == GNUNET_CORE_KX_STATE_INITIATOR_HELLO_RECEIVED)
   {
-    /* Now that the decapsulation is synchronous nothing can observe this
-       state from the outside -- #handle_initiator_hello_cont() runs before
-       we return.  Keep the guard anyway: reaching it means the state
-       machine leaked a state, not that a peer did anything. */
+    /* #handle_initiator_hello_cont() runs synchronously before we return,
+       so nothing can observe this state from the outside.  Keep the guard
+       anyway: reaching it means the state machine leaked a state, not that
+       a peer did anything. */
     GNUNET_break (0);
     GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
                 "Already received InitiatorHello: %d %d\n", kx->role, kx->status
@@ -1917,21 +1788,21 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
          envelope, so a retransmission is byte-identical).
 
          Starting over here is what breaks the pair.  A fresh
-         #send_responder_hello() picks a new @e ss_e and feeds a new
-         ResponderHello into the transcript, and the transcript is what both
-         @e finished_R and @e finished_I are computed over.  The initiator
-         answers whichever ResponderHello reaches it first and binds its
-         InitiatorDone to *that* transcript, while we have moved on to the
-         transcript of our latest one -- so #handle_initiator_done() cannot
-         verify @e finished_I and drops it, every retransmission included.
-         Neither side can make progress and neither side sees an error: the
-         initiator sits in #GNUNET_CORE_KX_STATE_INITIATOR_DONE_SENT
-         reporting "Unexpected ResponderHello", we sit in
-         #GNUNET_CORE_KX_STATE_RESPONDER_HELLO_SENT, and both merely run out
-         of retries after RESEND_MAX_TRIES and start over -- with no reason
-         for the next attempt to be any luckier.  One InitiatorHello
-         retransmission, which any hiccup on the path produces, is enough to
-         lose the peer indefinitely.
+         #send_responder_hello() picks a new @e sk_e (and thus a new DHE)
+         and feeds a new ResponderHello into the transcript, and the
+         transcript is what both @e finished_R and @e finished_I are
+         computed over.  The initiator answers whichever ResponderHello
+         reaches it first and binds its InitiatorDone to *that*
+         transcript, while we have moved on to the transcript of our latest
+         one -- so #handle_initiator_done() cannot verify @e finished_I
+         and drops it, every retransmission included.  Neither side can
+         make progress and neither side sees an error: the initiator sits
+         in #GNUNET_CORE_KX_STATE_INITIATOR_DONE_SENT reporting "Unexpected
+         ResponderHello", we sit in #GNUNET_CORE_KX_STATE_RESPONDER_HELLO_SENT,
+         and both merely run out of retries after RESEND_MAX_TRIES and start
+         over -- with no reason for the next attempt to be any luckier.
+         One InitiatorHello retransmission, which any hiccup on the path
+         produces, is enough to lose the peer indefinitely.
 
          Retransmit our flight instead and leave the handshake state alone,
          per RFC 9147, Section 5.8: "implementations MUST retransmit their
@@ -1981,14 +1852,15 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
        delivering a verifiable Finished message."
 
        So only the handshake state goes.  An InitiatorHello is not
-       authenticated -- @e finished_I in the InitiatorDone is our Finished
-       -- and must not be able to cost us an association on its own.  What
-       we have keeps its traffic keys (@e association_up stays set, and the
-       record layer keys off that rather than off @e status), its
-       @e heartbeat_task and its @e timeout, and clients keep being told the
-       peer is connected.  #handle_initiator_done() does the swap once, and
-       only once, @e finished_I verifies.  If it never does, the old
-       association dies of its own idle timeout exactly as it would have. */
+       authenticated -- @e sig_I and @e finished_I in the InitiatorDone are
+       what authenticate the initiator -- and must not be able to cost us an
+       association on its own.  What we have keeps its traffic keys
+       (@e association_up stays set, and the record layer keys off that
+       rather than off @e status), its @e heartbeat_task and its @e timeout,
+       and clients keep being told the peer is connected.
+       #handle_initiator_done() does the swap once, and only once, @e sig_I
+       and @e finished_I verify.  If it never does, the old association dies
+       of its own idle timeout exactly as it would have. */
     GNUNET_log (GNUNET_ERROR_TYPE_INFO,
                 "Peer `%s' restarted the key exchange in state %d, following\n",
                 GNUNET_i2s (&kx->peer),
@@ -2012,10 +1884,7 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
   GNUNET_assert (NULL != my_identity_hash);
 
   //      1. verify type _INITIATOR_HELLO
-  //         - This is implicytly done by arriving within this handler
-  //         - or is this about verifying the 'additional data' part of aead?
-  //           should it check the encryption + mac? (is this implicitly done
-  //           while decrypting?)
+  //         - This is implicitly done by arriving within this handler
   //      2. verify H(pk_R) matches pk_R
   if (0 != memcmp (&ihm_e->h_pk_R,
                    my_identity_hash,
@@ -2032,81 +1901,17 @@ handle_initiator_hello (void *cls, const struct InitiatorHello *ihm_e)
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     return;
   }
-  // FIXME this sometimes triggers in the tests - why?
-  //      3. decaps -> shared_secret_R, c_R (kemChallenge)
   /* From here on this is the hello we answer, so a byte-identical one is a
      retransmission of it and must not restart the exchange. */
   kx->ih_hash = ih_hash;
-  my_private_key = GNUNET_PILS_get_private_key (GSC_pils);
-  if (NULL == my_private_key)
-  {
-    /* #GSC_KX_start() enables local key access before we ever talk to
-       TRANSPORT, so this means the key on disk does not match the identity
-       PILS announced.  We cannot answer any hello in that state. */
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "No private key for our peer identity, cannot answer hello"
-                " from `%s'\n",
-                GNUNET_i2s (&kx->peer));
-    GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
-    kx->transcript_hash_ctx = NULL;
-    kx->status = GNUNET_CORE_KX_STATE_AWAIT_INITIATION;
-    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-    return;
-  }
-  if (GNUNET_OK !=
-      GNUNET_CRYPTO_eddsa_kem_decaps (my_private_key,
-                                      &ihm_e->c_R,
-                                      &ss_R))
-  {
-    GNUNET_break_op (0);
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                "Failed to decapsulate c_R of hello from `%s'\n",
-                GNUNET_i2s (&kx->peer));
-    GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
-    kx->transcript_hash_ctx = NULL;
-    kx->status = GNUNET_CORE_KX_STATE_AWAIT_INITIATION;
-    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-    return;
-  }
+  /* The InitiatorHello is plaintext: no KEM to decapsulate, no encrypted
+   * payload to decrypt.  The initiator is authenticated later by sig_I
+   * in the InitiatorDone; its identity is the peer the transport gave us
+   * this @a kx for. */
   handle_initiator_hello_cont (kx,
-                               ihm_e,
-                               &ss_R);
+                               ihm_e);
 }
 
-
-struct ResponderHelloCls
-{
-  /* Current KX session */
-  struct GSC_KeyExchangeInfo *kx;
-
-  /* responder hello message - encrypted */
-  struct ResponderHello rhm_e;
-
-  /* responder hello message - plain/decrypted */
-  struct ResponderHelloPayload *rhp;
-
-  /* Decrypted finish hash */
-  struct GNUNET_HashCode decrypted_finish;
-
-  /* Encrypted finished CT (for transcript later) */
-  char finished_enc[sizeof (struct GNUNET_HashCode)
-                    + AEAD_TAG_BYTES];
-
-  /* Temporary transcript context */
-  struct GNUNET_HashContext *hc;
-
-  /* Temporary handshake secret */
-  struct GNUNET_ShortHashCode hs;
-
-  /* Temporary handshake secret */
-  struct GNUNET_ShortHashCode ss_e;
-
-  /* Temporary handshake secret */
-  struct GNUNET_ShortHashCode ihts;
-
-  /* Temporary handshake secret */
-  struct GNUNET_ShortHashCode rhts;
-};
 
 static void
 resend_initiator_done (void *cls)
@@ -2131,154 +1936,95 @@ resend_initiator_done (void *cls)
 
 
 /**
- * Finish handling a ResponderHello now that @a ss_I, the shared secret
- * decapsulated with our peer identity's private key, is available.
+ * Finish handling a ResponderHello: build and send the InitiatorDone.
  *
- * Takes ownership of @a rh_ctx.
+ * By the time this is called, #handle_responder_hello() has already
+ * verified sig_R and finished_R, derived HS/RHTS/IHTS/MS, and locked the
+ * transcript (at T(finished_R)) and the secrets into @a kx.  This function
+ * signs sig_I, creates finished_I, derives IATS_0, and sends the flight.
  *
- * @param rh_ctx state accumulated by #handle_responder_hello()
- * @param ss_I decapsulation of the ResponderHello's @e c_I
+ * @param kx key exchange context with handshake secrets and transcript
+ *            at T(finished_R)
  */
 static void
-handle_responder_hello_cont (struct ResponderHelloCls *rh_ctx,
-                             const struct GNUNET_ShortHashCode *ss_I)
+handle_responder_hello_cont (struct GSC_KeyExchangeInfo *kx)
 {
-  struct GSC_KeyExchangeInfo *kx = rh_ctx->kx;
-  struct InitiatorDone *idm_e; /* encrypted */
-  struct InitiatorDone idm_local;
-  struct InitiatorDone *idm_p; /* plaintext */
+  const struct GNUNET_CRYPTO_EddsaPrivateKey *my_private_key;
+  struct InitiatorDone *idm;
   struct GNUNET_MQ_Envelope *env;
   unsigned char enc_key[AEAD_KEY_BYTES];
   unsigned char enc_nonce[AEAD_NONCE_BYTES];
-  struct ConfirmationAck ack_i;
   struct GNUNET_HashCode transcript;
-  struct GNUNET_ShortHashCode ms;
 
-  // XXX valgrind reports uninitialized memory
-  //     the following is a way to check whether this memory was meant
-  // memset (&rhm_local, 0, sizeof (rhm_local)); - adapt to cls if still needed
-  memset (&idm_local, 0, sizeof (idm_local));
-
-  kx->ss_I = *ss_I;
-
-  /* derive *ATS */
-  derive_ms (&rh_ctx->hs, ss_I, &ms);;
-  // 5. Create ResponderFinished as per Section 6 and check against decrypted payload.
-  struct GNUNET_HashCode responder_finished;
-  // Transcript updates, snapshot again
-  snapshot_transcript (rh_ctx->hc,
-                       &transcript);
-#if DEBUG_KX
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Transcript snapshot for derivation of Rfinished: `%s'\n",
-              GNUNET_h2s (&transcript));
-#endif
-  generate_responder_finished (&transcript,
-                               &ms,
-                               &responder_finished);
-  if (0 != memcmp (&rh_ctx->decrypted_finish,
-                   &responder_finished,
-                   sizeof (struct GNUNET_HashCode)))
+  /* sig_I = Sign(sk_I, context_I || Transcript-Hash(T(finished_R)))
+   * The transcript is at T(finished_R) (left there by
+   * #handle_responder_hello). */
+  my_private_key = GNUNET_PILS_get_private_key (GSC_pils);
+  if (NULL == my_private_key)
   {
-    /* A peer that answers our InitiatorHello with a ResponderHello whose
-       finished field does not verify must not be able to abort us; this
-       used to be a GNUNET_assert (0). */
-    GNUNET_break_op (0);
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                "Could not verify \"responder finished\" from `%s'\n",
-                GNUNET_i2s (&kx->peer));
-    GNUNET_free (rh_ctx->rhp);
-    GNUNET_CRYPTO_hash_context_abort (rh_ctx->hc);
-    GNUNET_free (rh_ctx);
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "No private key for our peer identity, cannot sign sig_I\n");
+    GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
+    kx->transcript_hash_ctx = NULL;
+    kx->status = GNUNET_CORE_KX_STATE_AWAIT_INITIATION;
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     restart_kx (kx);
     return;
   }
 
-
-  /* Forward the transcript
-   * after generating finished_R,
-   * before deriving *ATS */
-  GNUNET_CRYPTO_hash_context_read (
-    rh_ctx->hc,
-    rh_ctx->finished_enc,
-    sizeof (rh_ctx->finished_enc));
-
-  // At this point we cannot fail anymore and may lock into kx
-  GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
-  kx->transcript_hash_ctx = rh_ctx->hc;
-  kx->ss_I = *ss_I;
-  kx->handshake_secret = rh_ctx->hs;
-  kx->ss_e = rh_ctx->ss_e;
-  kx->ihts = rh_ctx->ihts;
-  kx->rhts = rh_ctx->rhts;
-  kx->master_secret = ms;
-  GNUNET_free (rh_ctx->rhp);
-  GNUNET_free (rh_ctx);
-  rh_ctx = NULL;
-
-  snapshot_transcript (kx->transcript_hash_ctx,
-                       &transcript);
+  snapshot_transcript (kx->transcript_hash_ctx, &transcript);
 #if DEBUG_KX
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Transcript snapshot for derivation of *ATS: `%s'\n",
+              "Transcript snapshot T(finished_R): `%s'\n",
               GNUNET_h2s (&transcript));
 #endif
-  derive_initial_ats (&transcript,
-                      &kx->master_secret,
-                      ROLE_RESPONDER,
-                      &kx->their_ats[0]);
-  for (int i = 0; i < MAX_EPOCHS - 1; i++)
-  {
-    derive_next_ats (&kx->their_ats[i],
-                     &kx->their_ats[i + 1]);
-  }
-  kx->their_max_epoch = MAX_EPOCHS - 1;
 
-  derive_per_message_secrets (&kx->ihts,
-                              0,
-                              enc_key,
-                              enc_nonce);
-  /* Create InitiatorDone message */
-  idm_p = &idm_local; /* plaintext */
-  env = GNUNET_MQ_msg_extra (idm_e,
-                             sizeof (ack_i)
-                             + AEAD_TAG_BYTES,
-                             GNUNET_MESSAGE_TYPE_CORE_INITIATOR_DONE);
-  // 6. Create IteratorFinished as per Section 6.
-  generate_initiator_finished (&transcript,
-                               &kx->master_secret,
-                               &idm_p->finished);
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "InteratorFinished: `%s'\n",
-              GNUNET_h2s (&idm_p->finished));
-  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Transcript `%s'\n",
-              GNUNET_h2s (&transcript));
-  // 7. Send InteratorFinished message encrypted with the key derived from IHTS to R
+  /* Build InitiatorDone: header, reserved, sig_I, {finished_I}IHTS */
+  env = GNUNET_MQ_msg (idm, GNUNET_MESSAGE_TYPE_CORE_INITIATOR_DONE);
+  sign_ephemeral (my_private_key,
+                  SIG_I_CONTEXT_STR,
+                  &transcript,
+                  &idm->sig_I);
 
-  GNUNET_assert (0 == crypto_aead_xchacha20poly1305_ietf_encrypt (
-                   (unsigned char*) &idm_e->finished, /* c - ciphertext */
-                   NULL, /* clen_p */
-                   (unsigned char*) &idm_p->finished, /* idm_p - plaintext message */
-                   sizeof (idm_p->finished), // mlen
-                   NULL, 0, // ad, adlen // FIXME should this not be the other, unencrypted
-                            // fields?
-                   NULL, // nsec - unused
-                   enc_nonce, // npub - nonce
-                   enc_key)); // k - key IHTS
-  /* Forward the transcript hash context
-   * after generating finished_I and RATS_0
-   * before deriving IATS_0 */
+  /* Feed header+reserved+sig_I into transcript → T(sig_I) */
   GNUNET_CRYPTO_hash_context_read (kx->transcript_hash_ctx,
-                                   &idm_e->finished,
-                                   sizeof (idm_e->finished)
-                                   + AEAD_TAG_BYTES);
-  snapshot_transcript (kx->transcript_hash_ctx,
-                       &transcript);
+                                   idm,
+                                   offsetof (struct InitiatorDone, finished));
+  snapshot_transcript (kx->transcript_hash_ctx, &transcript);
 #if DEBUG_KX
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Transcript snapshot for derivation of *ATS: `%s'\n",
+              "Transcript snapshot T(sig_I): `%s'\n",
+              GNUNET_h2s (&transcript));
+#endif
+
+  /* finished_I = HMAC(fk_I, T(sig_I)), fk_I from IHTS */
+  generate_initiator_finished (&transcript,
+                               &kx->ihts,
+                               &idm->finished);
+
+  /* Encrypt {finished_I} with IHTS seq 0 */
+  derive_per_message_secrets (&kx->ihts, 0, enc_key, enc_nonce);
+  {
+    struct GNUNET_HashCode finished_pt;
+    unsigned long long out_ct_len;
+    GNUNET_memcpy (&finished_pt, &idm->finished, sizeof (finished_pt));
+    GNUNET_assert (0 == crypto_aead_xchacha20poly1305_ietf_encrypt (
+                     (unsigned char *) &idm->finished, &out_ct_len,
+                     (unsigned char *) &finished_pt, sizeof (finished_pt),
+                     NULL, 0, NULL, enc_nonce, enc_key));
+    GNUNET_assert (out_ct_len == sizeof (finished_pt) + AEAD_TAG_BYTES);
+
+    /* Feed finished_I (plaintext) into transcript → T(finished_I) */
+    GNUNET_CRYPTO_hash_context_read (kx->transcript_hash_ctx,
+                                     &finished_pt,
+                                     sizeof (finished_pt));
+  }
+
+  /* Derive IATS_0 from MS and T(finished_I) */
+  snapshot_transcript (kx->transcript_hash_ctx, &transcript);
+#if DEBUG_KX
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Transcript snapshot T(finished_I): `%s'\n",
               GNUNET_h2s (&transcript));
 #endif
   derive_initial_ats (&transcript,
@@ -2302,29 +2048,14 @@ handle_responder_hello_cont (struct ResponderHelloCls *rh_ctx,
      confirmed.  The client-visible session is created only once it does. */
   replay_reset_all (kx);
   kx->association_up = GNUNET_YES;
-  // 8. optionally encrypt payload TODO
   derive_per_message_secrets (&kx->current_ats,
                               kx->current_sqn,
                               enc_key,
                               enc_nonce);
-  kx->current_sqn++;
-  ack_i.header.type = htons (GNUNET_MESSAGE_TYPE_CORE_ACK);
-  ack_i.header.size = htons (sizeof ack_i);
-  GNUNET_assert (0 == crypto_aead_xchacha20poly1305_ietf_encrypt (
-                   (unsigned char*) &idm_e[1], /* c - ciphertext */
-                   NULL, /* clen_p */
-                   (unsigned char*) &ack_i, /* rhm_p - plaintext message */
-                   sizeof ack_i, // mlen
-                   NULL, 0, // ad, adlen // FIXME should this not be the other, unencrypted
-                            // fields?
-                   NULL, // nsec - unused
-                   enc_nonce, // npub - nonce // FIXME nonce can be reused
-                   enc_key)); // k - key RHTS
 
   GNUNET_MQ_send_copy (kx->mq, env);
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Sent InitiatorDone: %d %d\n", kx->role,
               kx->status);
-
 
   kx->resend_env = env;
   start_resend (kx, &resend_initiator_done);
@@ -2339,10 +2070,13 @@ check_responder_hello (void *cls, const struct ResponderHello *m)
 {
   uint16_t size = ntohs (m->header.size);
 
+  /* Minimum: plaintext header (through sig_R) + {pc_R, svcinfo_R}RHTS
+   * (at least peer_class + tag) + {finished_R}RHTS (Hash + tag). */
   if (size < sizeof (*m)
       + sizeof (struct ResponderHelloPayload)
+      + AEAD_TAG_BYTES
       + sizeof (struct GNUNET_HashCode)
-      + AEAD_TAG_BYTES * 2)
+      + AEAD_TAG_BYTES)
   {
     return GNUNET_SYSERR;
   }
@@ -2359,12 +2093,15 @@ static void
 handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
 {
   struct GSC_KeyExchangeInfo *kx = cls;
-  const struct GNUNET_CRYPTO_EddsaPrivateKey *my_private_key;
-  struct ResponderHelloCls *rh_ctx;
   struct GNUNET_HashCode transcript;
   struct GNUNET_HashCode rh_hash;
   struct GNUNET_HashContext *hc;
-  struct GNUNET_ShortHashCode ss_I;
+  struct GNUNET_HashCode dhe;
+  struct GNUNET_ShortHashCode es;
+  struct GNUNET_ShortHashCode hs;
+  struct GNUNET_ShortHashCode rhts;
+  struct GNUNET_ShortHashCode ihts;
+  struct GNUNET_ShortHashCode ms;
   unsigned char enc_key[AEAD_KEY_BYTES];
   unsigned char enc_nonce[AEAD_NONCE_BYTES];
   enum GNUNET_GenericReturnValue ret;
@@ -2444,157 +2181,176 @@ handle_responder_hello (void *cls, const struct ResponderHello *rhm_e)
     kx->resend_env = NULL;
   }
 
-  /* Forward the transcript hash context */
+  /* Feed ResponderHello header through pk_e into transcript → T(pk_e_R) */
   GNUNET_CRYPTO_hash_context_read (hc,
                                    rhm_e,
-                                   sizeof (struct ResponderHello));
-  // 1. Verify that the message type is CORE_RESPONDER_HELLO
-  //    - implicitly done by handling this message?
-  //    - or is this about verifying the 'additional data' part of aead?
-  //      should it check the encryption + mac? (is this implicitly done
-  //      while decrypting?)
-  // 2. sse <- Decaps(ske,ce)
-  rh_ctx = GNUNET_new (struct ResponderHelloCls);
-  ret = GNUNET_CRYPTO_hpke_kem_decaps (&kx->sk_e, // secret/private ephemeral key of initiator (us)
-                                       &rhm_e->c_e,    // encapsulated key
-                                       &rh_ctx->ss_e); // key - ss_e
-  if (GNUNET_OK != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Something went wrong decapsulating ss_e\n");
-    GNUNET_CRYPTO_hash_context_abort (hc);
-    GNUNET_free (rh_ctx);
-    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-    return;
-  }
-  // 3. Generate IHTS and RHTS from Section 5 and decrypt ServicesInfo, cI and ResponderFinished.
+                                   offsetof (struct ResponderHello, sig_R));
   snapshot_transcript (hc, &transcript);
 #if DEBUG_KX
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
-              "Transcript snapshot for derivation of HS, *HTS: `%s'\n",
+              "Transcript snapshot T(pk_e_R): `%s'\n",
               GNUNET_h2s (&transcript));
 #endif
-  derive_hs (&kx->early_secret_key,
-             &rh_ctx->ss_e,
-             &rh_ctx->hs);
-  derive_rhts (&transcript,
-               &rh_ctx->hs,
-               &rh_ctx->rhts);
-  derive_ihts (&transcript,
-               &rh_ctx->hs,
-               &rh_ctx->ihts);
-  derive_per_message_secrets (&rh_ctx->rhts,
-                              0,
-                              enc_key,
-                              enc_nonce);
-  rh_ctx->kx = kx;
-  GNUNET_memcpy (&rh_ctx->rhm_e, rhm_e, sizeof (*rhm_e));
-  {
-    unsigned long long int c_len;
-    unsigned char *finished_buf;
-    // use RHTS to decrypt
-    c_len = ntohs (rhm_e->header.size) - sizeof (*rhm_e)
-            - sizeof (struct GNUNET_HashCode)
-            - AEAD_TAG_BYTES;                                   // finished ct
-    rh_ctx->rhp = GNUNET_malloc (c_len
-                                 -
-                                 AEAD_TAG_BYTES);
-    rh_ctx->hc = hc;
-    finished_buf = ((unsigned char*) &rhm_e[1]) + c_len;
-    /* Forward the transcript_hash_ctx
-     * after rhts has been generated,
-     * before generating finished_R*/
-    GNUNET_CRYPTO_hash_context_read (
-      hc,
-      &rhm_e[1],
-      c_len);
 
-    ret = crypto_aead_xchacha20poly1305_ietf_decrypt (
-      (unsigned char*) rh_ctx->rhp,   // unsigned char *m
-      NULL,                                     // mlen_p message length
-      NULL,                                     // unsigned char *nsec       - unused: NULL
-      (unsigned char*) &rhm_e[1],   // const unsigned char *c    - ciphertext
-      c_len,                                    // unsigned long long clen   - length of ciphertext
-      NULL,                                     // const unsigned char *ad   - additional data (optional) TODO those should be used, right?
-      0,                                        // unsigned long long adlen
-      enc_nonce,     // const unsigned char *npub - nonce
-      enc_key   // const unsigned char *k    - key
-      );
-    if (0 != ret)
-    {
-      GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
-                  "Something went wrong decrypting: %d\n", ret);
-      GNUNET_free (rh_ctx->rhp);
-      GNUNET_free (rh_ctx);
-      GNUNET_CRYPTO_hash_context_abort (hc);
-      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-      return;
-    }
-    // FIXME nonce reuse (see encryption)
-    derive_per_message_secrets (&rh_ctx->rhts,
-                                1,
-                                enc_key,
-                                enc_nonce);
-    c_len = sizeof (struct GNUNET_HashCode)
-            + AEAD_TAG_BYTES;
-    ret = crypto_aead_xchacha20poly1305_ietf_decrypt (
-      (unsigned char*) &rh_ctx->decrypted_finish,   // unsigned char *m
-      NULL,                                // mlen_p message length
-      NULL,                                // unsigned char *nsec       - unused: NULL
-      finished_buf,   // const unsigned char *c    - ciphertext
-      c_len,                               // unsigned long long clen   - length of ciphertext
-      NULL,                                // const unsigned char *ad   - additional data (optional) TODO those should be used, right?
-      0,                                   // unsigned long long adlen
-      enc_nonce,   // const unsigned char *npub - nonce
-      enc_key   // const unsigned char *k    - key
-      );
-    if (0 != ret)
-    {
-      GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
-                  "Something went wrong decrypting finished field: %d\n", ret);
-      GNUNET_free (rh_ctx->rhp);
-      GNUNET_free (rh_ctx);
-      GNUNET_CRYPTO_hash_context_abort (hc);
-      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-      return;
-    }
-    GNUNET_memcpy (rh_ctx->finished_enc,
-                   finished_buf,
-                   c_len);
-  }
-  // 4. ssI <- Decaps(skI,cI).
-  my_private_key = GNUNET_PILS_get_private_key (GSC_pils);
-  if ( (NULL == my_private_key) ||
-       (GNUNET_OK !=
-        GNUNET_CRYPTO_eddsa_kem_decaps (my_private_key,
-                                        &rh_ctx->rhp->c_I,
-                                        &ss_I)) )
+  /* DHE <- ECDH(sk_e, pk_e_R) */
+  if (GNUNET_OK !=
+      GNUNET_CRYPTO_ecc_ecdh (&kx->sk_e, &rhm_e->pk_e, &dhe))
   {
-    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
-                "Failed to decapsulate c_I of ResponderHello from `%s'\n",
+    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
+                "ECDH failed for ResponderHello from `%s'\n",
                 GNUNET_i2s (&kx->peer));
-    GNUNET_free (rh_ctx->rhp);
-    GNUNET_free (rh_ctx);
+    GNUNET_CRYPTO_hash_context_abort (hc);
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+    return;
+  }
+
+  /* Derive ES, HS, *HTS */
+  derive_es (&es);
+  derive_hs (&es, &dhe, &hs);
+  derive_rhts (&transcript, &hs, &rhts);
+  derive_ihts (&transcript, &hs, &ihts);
+
+  /* Verify sig_R against pk_R (the responder identity, as known from the
+   * transport) over Transcript-Hash(T(pk_e_R)). */
+  if (GNUNET_OK !=
+      verify_ephemeral (&transcript,
+                        SIG_R_CONTEXT_STR,
+                        &rhm_e->sig_R,
+                        &kx->peer.public_key))
+  {
+    GNUNET_break_op (0);
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Could not verify sig_R from `%s'\n",
+                GNUNET_i2s (&kx->peer));
     GNUNET_CRYPTO_hash_context_abort (hc);
     GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
     restart_kx (kx);
     return;
   }
-  handle_responder_hello_cont (rh_ctx,
-                               &ss_I);
-}
 
+  /* Feed sig_R into transcript → T(sig_R) */
+  GNUNET_CRYPTO_hash_context_read (hc,
+                                   &rhm_e->sig_R,
+                                   sizeof (rhm_e->sig_R));
 
-static int
-check_initiator_done (void *cls, const struct InitiatorDone *m)
-{
-  uint16_t size = ntohs (m->header.size);
-
-  if (size < sizeof (*m) + sizeof (struct ConfirmationAck))
+  /* Decrypt {pc_R, svcinfo_R} with RHTS seq 0 */
+  derive_per_message_secrets (&rhts, 0, enc_key, enc_nonce);
   {
-    return GNUNET_SYSERR;
+    unsigned long long int pt_len;
+    unsigned char *finished_ct;
+    size_t payload_ct_len = ntohs (rhm_e->header.size)
+                            - sizeof (*rhm_e)          /* plaintext header */
+                            - sizeof (struct GNUNET_HashCode)
+                            - AEAD_TAG_BYTES;           /* finished_R ct */
+    unsigned char rhp_buf[payload_ct_len - AEAD_TAG_BYTES];
+
+    pt_len = payload_ct_len - AEAD_TAG_BYTES;
+    if (pt_len < sizeof (struct ResponderHelloPayload))
+    {
+      GNUNET_break_op (0);
+      GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                  "ResponderHello from `%s' too short\n",
+                  GNUNET_i2s (&kx->peer));
+      GNUNET_CRYPTO_hash_context_abort (hc);
+      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+      return;
+    }
+    ret = crypto_aead_xchacha20poly1305_ietf_decrypt (
+      rhp_buf,                     /* m */
+      NULL,                       /* mlen_p */
+      NULL,                       /* nsec */
+      (unsigned char *) &rhm_e[1], /* c */
+      payload_ct_len,             /* clen */
+      NULL, 0,                    /* ad, adlen */
+      enc_nonce,                  /* npub */
+      enc_key);                   /* k */
+    if (0 != ret)
+    {
+      GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
+                  "Something went wrong decrypting: %d\n", ret);
+      GNUNET_CRYPTO_hash_context_abort (hc);
+      GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+      return;
+    }
+    /* Feed pc_R + svcinfo_R (plaintext) into transcript → T(svcinfo_R) */
+    GNUNET_CRYPTO_hash_context_read (hc, rhp_buf, pt_len);
+    snapshot_transcript (hc, &transcript);
+#if DEBUG_KX
+    GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+                "Transcript snapshot T(svcinfo_R): `%s'\n",
+                GNUNET_h2s (&transcript));
+#endif
+
+    /* Decrypt {finished_R} with RHTS seq 1 */
+    derive_per_message_secrets (&rhts, 1, enc_key, enc_nonce);
+    finished_ct = (unsigned char *) &rhm_e[1] + payload_ct_len;
+    {
+      struct GNUNET_HashCode decrypted_finish;
+      struct GNUNET_HashCode expected_finish;
+
+      ret = crypto_aead_xchacha20poly1305_ietf_decrypt (
+        (unsigned char *) &decrypted_finish,
+        NULL, NULL,
+        finished_ct,
+        sizeof (decrypted_finish) + AEAD_TAG_BYTES,
+        NULL, 0,
+        enc_nonce, enc_key);
+      if (0 != ret)
+      {
+        GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
+                    "Something went wrong decrypting finished field: %d\n", ret)
+        ;
+        GNUNET_CRYPTO_hash_context_abort (hc);
+        GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+        return;
+      }
+      /* Generate and verify finished_R = HMAC(fk_R, T(svcinfo_R)) */
+      generate_responder_finished (&transcript, &rhts, &expected_finish);
+      if (0 != GNUNET_memcmp_priv (&decrypted_finish,
+                                   &expected_finish))
+      {
+        GNUNET_break_op (0);
+        GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                    "Could not verify \"responder finished\" from `%s'\n",
+                    GNUNET_i2s (&kx->peer));
+        GNUNET_CRYPTO_hash_context_abort (hc);
+        GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+        restart_kx (kx);
+        return;
+      }
+      /* Feed finished_R (plaintext) into transcript → T(finished_R) */
+      GNUNET_CRYPTO_hash_context_read (hc, &decrypted_finish,
+                                       sizeof (decrypted_finish));
+    }
   }
-  return GNUNET_OK;
+
+  /* Derive MS and RATS_0 (their_ats[0]) */
+  derive_ms (&hs, &ms);
+  snapshot_transcript (hc, &transcript);
+#if DEBUG_KX
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Transcript snapshot T(finished_R): `%s'\n",
+              GNUNET_h2s (&transcript));
+#endif
+
+  /* Lock transcript and secrets into kx */
+  GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
+  kx->transcript_hash_ctx = hc;
+  kx->handshake_secret = hs;
+  kx->rhts = rhts;
+  kx->ihts = ihts;
+  kx->master_secret = ms;
+
+  /* Derive RATS_0 (their_ats[0]) from MS and T(finished_R) */
+  derive_initial_ats (&transcript, &ms, ROLE_RESPONDER, &kx->their_ats[0]);
+  for (int i = 0; i < MAX_EPOCHS - 1; i++)
+  {
+    derive_next_ats (&kx->their_ats[i],
+                     &kx->their_ats[i + 1]);
+  }
+  kx->their_max_epoch = MAX_EPOCHS - 1;
+
+  handle_responder_hello_cont (kx);
 }
 
 
@@ -2607,15 +2363,12 @@ static void
 handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
 {
   struct GSC_KeyExchangeInfo *kx = cls;
-  struct InitiatorDone idm_local;
-  struct InitiatorDone *idm_p = &idm_local; /* plaintext */
-  struct GNUNET_HashCode initiator_finished;
+  struct GNUNET_HashCode decrypted_finish;
+  struct GNUNET_HashCode expected_finish;
   struct GNUNET_HashCode transcript;
   struct GNUNET_ShortHashCode their_ats;
-  struct GNUNET_HashContext *hc;
   unsigned char enc_key[AEAD_KEY_BYTES];
   unsigned char enc_nonce[AEAD_NONCE_BYTES];
-  struct ConfirmationAck ack_i;
   struct ConfirmationAck ack_r;
   int8_t ret;
 
@@ -2631,7 +2384,7 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
   }
   if (GNUNET_CORE_KX_STATE_RESPONDER_CONNECTED == kx->status)
   {
-    /* The initiator did not see our ConfirmationAck and is resending (it
+    /* The initiator did not see our ACK and is resending (it
        tries #RESEND_MAX_TRIES times).  Our handshake secrets are gone --
        #cleanup_handshake_secrets() zeroed @e ihts -- so verifying this
        message again is not possible and would only look like a decryption
@@ -2670,22 +2423,52 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     GNUNET_MQ_discard (kx->resend_env);
     kx->resend_env = NULL;
   }
-  derive_per_message_secrets (&kx->ihts,
-                              0,
-                              enc_key,
-                              enc_nonce);
+
+  /* Verify sig_I against pk_I (the initiator identity, as known from the
+   * transport) over Transcript-Hash(T(finished_R)).
+   * The transcript is at T(finished_R) (left there by send_responder_hello). */
+  snapshot_transcript (kx->transcript_hash_ctx, &transcript);
+#if DEBUG_KX
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Transcript snapshot T(finished_R): `%s'\n",
+              GNUNET_h2s (&transcript));
+#endif
+  if (GNUNET_OK !=
+      verify_ephemeral (&transcript,
+                        SIG_I_CONTEXT_STR,
+                        &idm_e->sig_I,
+                        &kx->peer.public_key))
+  {
+    GNUNET_break_op (0);
+    GNUNET_log (GNUNET_ERROR_TYPE_WARNING,
+                "Could not verify sig_I from `%s'\n",
+                GNUNET_i2s (&kx->peer));
+    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
+    return;
+  }
+
+  /* Feed header+reserved+sig_I into transcript → T(sig_I) */
+  GNUNET_CRYPTO_hash_context_read (kx->transcript_hash_ctx,
+                                   idm_e,
+                                   offsetof (struct InitiatorDone, finished));
+  snapshot_transcript (kx->transcript_hash_ctx, &transcript);
+#if DEBUG_KX
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Transcript snapshot T(sig_I): `%s'\n",
+              GNUNET_h2s (&transcript));
+#endif
+
+  /* Decrypt {finished_I} with IHTS seq 0 */
+  derive_per_message_secrets (&kx->ihts, 0, enc_key, enc_nonce);
   ret = crypto_aead_xchacha20poly1305_ietf_decrypt (
-    (unsigned char*) &idm_p->finished,     // unsigned char *m
-    NULL,                                  // mlen_p message length
-    NULL,                                  // unsigned char *nsec       - unused: NULL
-    (unsigned char*) &idm_e->finished,     // const unsigned char *c    - ciphertext
-    sizeof (idm_p->finished)               // unsigned long long clen   - length of ciphertext
-    + AEAD_TAG_BYTES,
-    NULL,                                  // const unsigned char *ad   - additional data (optional) TODO those should be used, right?
-    0,                                     // unsigned long long adlen
-    enc_nonce,     // const unsigned char *npub - nonce
-    enc_key     // const unsigned char *k    - key
-    );
+    (unsigned char *) &decrypted_finish,     /* m */
+    NULL,                                     /* mlen_p */
+    NULL,                                     /* nsec */
+    (unsigned char *) &idm_e->finished,       /* c */
+    sizeof (decrypted_finish) + AEAD_TAG_BYTES, /* clen */
+    NULL, 0,                                  /* ad, adlen */
+    enc_nonce,                                /* npub */
+    enc_key);                                 /* k */
   if (0 != ret)
   {
     GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
@@ -2694,28 +2477,20 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     return;
   }
 
-  //      - verify finished_I
-  /* Generate finished_I
-   * after Forwarding until {finished_R}RHTS
-   *   (did so while we prepared responder hello)
-   * before forwarding to [{payload}RATS and] {finished_I}IHTS */
-  // (look at the end of handle_initiator_hello())
-  snapshot_transcript (kx->transcript_hash_ctx, &transcript);
+  /* Generate and verify finished_I = HMAC(fk_I, T(sig_I)), fk_I from IHTS */
   generate_initiator_finished (&transcript,
-                               &kx->master_secret,
-                               &initiator_finished);
-  if (0 != memcmp (&idm_p->finished,
-                   &initiator_finished,
-                   sizeof (struct GNUNET_HashCode)))
+                               &kx->ihts,
+                               &expected_finish);
+  if (0 != GNUNET_memcmp_priv (&decrypted_finish, &expected_finish))
   {
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Could not verify \"initiator finished\" hash.\n");
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Want: `%s'\n",
-                GNUNET_h2s (&initiator_finished));
+                GNUNET_h2s (&expected_finish));
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Have: `%s'\n",
-                GNUNET_h2s (&idm_p->finished));
+                GNUNET_h2s (&decrypted_finish));
     GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
                 "Transcript `%s'\n",
                 GNUNET_h2s (&transcript));
@@ -2723,49 +2498,22 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     return;
   }
 
-  /* Forward the transcript hash_context_read */
-  hc = GNUNET_CRYPTO_hash_context_copy (kx->transcript_hash_ctx);
-  GNUNET_CRYPTO_hash_context_read (hc,
-                                   &idm_e->finished,
-                                   sizeof (idm_e->finished)
-                                   + AEAD_TAG_BYTES);
-  snapshot_transcript (hc, &transcript);
+  /* Feed finished_I (plaintext) into transcript → T(finished_I) */
+  GNUNET_CRYPTO_hash_context_read (kx->transcript_hash_ctx,
+                                   &decrypted_finish,
+                                   sizeof (decrypted_finish));
+  snapshot_transcript (kx->transcript_hash_ctx, &transcript);
+#if DEBUG_KX
+  GNUNET_log (GNUNET_ERROR_TYPE_DEBUG,
+              "Transcript snapshot T(finished_I): `%s'\n",
+              GNUNET_h2s (&transcript));
+#endif
+
+  /* Derive IATS_0 (their_ats) from MS and T(finished_I) */
   derive_initial_ats (&transcript,
                       &kx->master_secret,
                       ROLE_INITIATOR,
                       &their_ats);
-  derive_per_message_secrets (&their_ats, // FIXME other HS epoch?
-                              0,
-                              enc_key,
-                              enc_nonce);
-  ret = crypto_aead_xchacha20poly1305_ietf_decrypt (
-    (unsigned char*) &ack_i,     // unsigned char *m
-    NULL,                                  // mlen_p message length
-    NULL,                                  // unsigned char *nsec       - unused: NULL
-    (unsigned char*) &idm_e[1],     // const unsigned char *c    - ciphertext
-    sizeof (ack_i) + AEAD_TAG_BYTES,                                 // unsigned long long clen   - length of ciphertext
-    NULL,                                  // const unsigned char *ad   - additional data (optional) TODO those should be used, right?
-    0,                                     // unsigned long long adlen
-    enc_nonce,     // const unsigned char *npub - nonce
-    enc_key     // const unsigned char *k    - key
-    );
-  if (0 != ret)
-  {
-    GNUNET_log (DECRYPTION_FAILURES_LOG_LEVEL,
-                "Something went wrong decrypting the Ack: %d\n", ret);
-    GNUNET_CRYPTO_hash_context_abort (hc);
-    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-    return;
-  }
-  if ((sizeof ack_i != ntohs (ack_i.header.size)) ||
-      (GNUNET_MESSAGE_TYPE_CORE_ACK != ntohs (ack_i.header.type)))
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Ack invalid!\n");
-    GNUNET_CRYPTO_hash_context_abort (hc);
-    GNUNET_TRANSPORT_core_receive_continue (transport, &kx->peer);
-    return;
-  }
   GNUNET_memcpy (&kx->their_ats[0],
                  &their_ats,
                  sizeof their_ats);
@@ -2777,18 +2525,16 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     derive_next_ats (&kx->their_ats[i],
                      &kx->their_ats[i + 1]);
   }
-  GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
-  kx->transcript_hash_ctx = hc;
   kx->status = GNUNET_CORE_KX_STATE_RESPONDER_CONNECTED;
   kx->current_epoch_expiration =
     GNUNET_TIME_relative_to_absolute (EPOCH_EXPIRATION);
   cleanup_handshake_secrets (kx);
   monitor_notify_all (kx);
-  /* @e finished_I has verified.  RFC 9147, Section 5.11: the peer has now
-     "demonstrated reachability [...] by completing a complete handshake
-     including delivering a verifiable Finished message", so this is the
-     point -- and the only point -- at which the old association may be
-     destroyed.  #handle_initiator_hello() deliberately left it running.
+  /* @e sig_I and @e finished_I have verified.  RFC 9147, Section 5.11: the
+     peer has now "demonstrated reachability [...] by completing a complete
+     handshake including delivering a verifiable Finished message", so this
+     is the point -- and the only point -- at which the old association may
+     be destroyed.  #handle_initiator_hello() deliberately left it running.
      GSC_SESSIONS_create() puts into @e sessions with
      #GNUNET_CONTAINER_MULTIHASHMAPOPTION_UNIQUE_ONLY under a
      GNUNET_assert(), so a leftover session is not merely untidy. */
@@ -2798,9 +2544,9 @@ handle_initiator_done (void *cls, const struct InitiatorDone *idm_e)
     GNUNET_SCHEDULER_cancel (kx->heartbeat_task);
     kx->heartbeat_task = NULL;
   }
-  /* #send_initiator_done() starts the initiator at epoch 0 and we have to
-     agree: on a kx that had an association before, these still hold the
-     predecessor's values, and none of them was ever reset here. */
+  /* #handle_responder_hello_cont() starts the initiator at epoch 0 and we
+     have to agree: on a kx that had an association before, these still hold
+     the predecessor's values, and none of them was ever reset here. */
   kx->current_epoch = 0;
   kx->their_max_epoch = 0;
   kx->current_sqn = 1;
@@ -3259,124 +3005,45 @@ resend_initiator_hello (void *cls)
 
 
 /**
- * Send initiator hello
+ * Send initiator hello (flight 1, plaintext).
+ *
+ * The InitiatorHello carries the initiator's ephemeral X25519 public key,
+ * a nonce, and the hash of the responder's peer identity.  It is not
+ * encrypted: with a signed ephemeral key exchange there is no static
+ * secret to protect it with, and the fields it carries are not secret.
+ * The initiator is authenticated by sig_I in the InitiatorDone.
  *
  * @param kx key exchange context
  */
 static void
 send_initiator_hello (struct GSC_KeyExchangeInfo *kx)
 {
-  const struct GNUNET_PeerIdentity *my_identity;
   struct GNUNET_MQ_Envelope *env;
-  struct GNUNET_ShortHashCode es;
-  struct GNUNET_ShortHashCode ets;
-  struct GNUNET_ShortHashCode ss_R;
-  struct InitiatorHelloPayload *ihmp; /* initiator hello message - buffer on stack */
-  struct InitiatorHello *ihm_e; /* initiator hello message - encrypted */
-  long long unsigned int c_len;
-  unsigned char enc_key[AEAD_KEY_BYTES];
-  unsigned char enc_nonce[AEAD_NONCE_BYTES];
-  enum GNUNET_GenericReturnValue ret;
-  size_t pt_len;
+  struct InitiatorHello *ihm;
 
-  my_identity = GNUNET_PILS_get_identity (GSC_pils);
-  GNUNET_assert (NULL != my_identity);
-
-  pt_len = sizeof (*ihmp) + strlen (my_services_info);
-  c_len = pt_len + AEAD_TAG_BYTES;
-  env = GNUNET_MQ_msg_extra (ihm_e,
-                             c_len,
-                             GNUNET_MESSAGE_TYPE_CORE_INITIATOR_HELLO);
-  ihmp = (struct InitiatorHelloPayload*) &ihm_e[1];
-  ihmp->peer_class = htons (GNUNET_CORE_CLASS_UNKNOWN); // TODO set this to a meaningful
-  GNUNET_memcpy (&ihmp->pk_I,
-                 my_identity,
-                 sizeof (struct GNUNET_PeerIdentity));
-  GNUNET_CRYPTO_hash (&kx->peer, /* what to hash */ // TODO do we do this twice?
-                      sizeof (struct GNUNET_PeerIdentity),
-                      &ihm_e->h_pk_R); /* result */
-  // TODO init hashcontext/transcript_hash
   GNUNET_log (GNUNET_ERROR_TYPE_DEBUG, "Send InitiatorHello: %d %d\n", kx->role,
               kx->status);
   GNUNET_assert (NULL == kx->transcript_hash_ctx);
   kx->transcript_hash_ctx = GNUNET_CRYPTO_hash_context_start ();
   GNUNET_assert (NULL != kx->transcript_hash_ctx);
-  // TODO fill services_info
 
-  // 1. Encaps
-  ret = GNUNET_CRYPTO_eddsa_kem_encaps (&kx->peer.public_key, // public ephemeral key of initiator
-                                        &ihm_e->c_R,    // encapsulated key
-                                        &ss_R); // key - ss_R
-  if (GNUNET_OK != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR,
-                "Something went wrong encapsulating ss_R\n");
-    // TODO handle
-  }
-  // 2. generate rR (uint64_t) - is this the nonce? Naming seems not quite
-  //    consistent
-  ihm_e->r_I =
-    GNUNET_CRYPTO_random_u64 (UINT64_MAX);
-  // 3. generate sk_e/pk_e - ephemeral key
-  GNUNET_CRYPTO_ecdhe_key_create (&kx->sk_e.ecdhe_key);
-  GNUNET_CRYPTO_ecdhe_key_get_public (
-    &kx->sk_e.ecdhe_key,
-    &kx->pk_e.ecdhe_key);
-  GNUNET_memcpy (&ihm_e->pk_e,
-                 &kx->pk_e.ecdhe_key,
-                 sizeof (kx->pk_e.ecdhe_key));
-  // 4. generate ETS to encrypt
-  //         generate ETS (early_traffic_secret_key, decrypt pk_i
-  //         expand ETS <- expand ES <- extract ss_R
-  //         use ETS to decrypt
+  /* Generate ephemeral X25519 key pair */
+  GNUNET_CRYPTO_ecdhe_key_create (&kx->sk_e);
+  GNUNET_CRYPTO_ecdhe_key_get_public (&kx->sk_e, &kx->pk_e);
+
+  env = GNUNET_MQ_msg (ihm, GNUNET_MESSAGE_TYPE_CORE_INITIATOR_HELLO);
+  ihm->r_I = GNUNET_CRYPTO_random_u64 (UINT64_MAX);
+  GNUNET_memcpy (&ihm->pk_e, &kx->pk_e, sizeof (kx->pk_e));
+  GNUNET_CRYPTO_hash (&kx->peer,
+                      sizeof (struct GNUNET_PeerIdentity),
+                      &ihm->h_pk_R);
+
+  /* Feed the InitiatorHello (plaintext) into the transcript */
   GNUNET_CRYPTO_hash_context_read (kx->transcript_hash_ctx,
-                                   ihm_e,
-                                   sizeof (struct InitiatorHello));
-  {
-    struct GNUNET_HashCode transcript;
-    snapshot_transcript (kx->transcript_hash_ctx,
-                         &transcript);
-    derive_es_ets (&transcript,
-                   &ss_R,
-                   &es,
-                   &ets);
-    derive_per_message_secrets (&ets,
-                                0,
-                                enc_key,
-                                enc_nonce);
-  }
-  // 5. encrypt
-
-  ret = crypto_aead_xchacha20poly1305_ietf_encrypt (
-    (unsigned char*) &ihm_e[1],   /* c - ciphertext */
-    // mac,
-    // NULL, // maclen_p
-    &c_len,   /* clen_p */
-    (unsigned char*) ihmp,   /* m - plaintext message */
-    pt_len,   // mlen
-    NULL, 0,   // ad, adlen // FIXME maybe over the unencrypted header?
-               // fields?
-    NULL,   // nsec - unused
-    enc_nonce,   // npub - nonce
-    enc_key);   // k - key
-  if (0 != ret)
-  {
-    GNUNET_log (GNUNET_ERROR_TYPE_ERROR, "Something went wrong encrypting\n");
-    GNUNET_CRYPTO_hash_context_abort (kx->transcript_hash_ctx);
-    kx->transcript_hash_ctx = NULL;
-    GNUNET_MQ_discard (env);
-    return;
-  }
-  /* Forward the transcript */
-  GNUNET_CRYPTO_hash_context_read (
-    kx->transcript_hash_ctx,
-    &ihm_e[1],
-    c_len);
+                                   ihm,
+                                   sizeof (*ihm));
 
   kx->status = GNUNET_CORE_KX_STATE_INITIATOR_HELLO_SENT;
-  kx->early_secret_key = es;
-  kx->early_traffic_secret = ets;
-  kx->ss_R = ss_R;
   monitor_notify_all (kx);
   GNUNET_MQ_send_copy (kx->mq, env);
   kx->resend_env = env;
@@ -3540,14 +3207,14 @@ GSC_KX_start (void)
 {
   const struct GNUNET_PeerIdentity *my_identity;
   struct GNUNET_MQ_MessageHandler handlers[] = {
-    GNUNET_MQ_hd_var_size (initiator_hello,
-                           GNUNET_MESSAGE_TYPE_CORE_INITIATOR_HELLO,
-                           struct InitiatorHello,
-                           NULL),
-    GNUNET_MQ_hd_var_size (initiator_done,
-                           GNUNET_MESSAGE_TYPE_CORE_INITIATOR_DONE,
-                           struct InitiatorDone,
-                           NULL),
+    GNUNET_MQ_hd_fixed_size (initiator_hello,
+                             GNUNET_MESSAGE_TYPE_CORE_INITIATOR_HELLO,
+                             struct InitiatorHello,
+                             NULL),
+    GNUNET_MQ_hd_fixed_size (initiator_done,
+                             GNUNET_MESSAGE_TYPE_CORE_INITIATOR_DONE,
+                             struct InitiatorDone,
+                             NULL),
     GNUNET_MQ_hd_var_size (responder_hello,
                            GNUNET_MESSAGE_TYPE_CORE_RESPONDER_HELLO,
                            struct ResponderHello,
@@ -3562,14 +3229,15 @@ GSC_KX_start (void)
   my_identity = GNUNET_PILS_get_identity (GSC_pils);
   GNUNET_assert (NULL != my_identity);
 
-  /* Decapsulate with our peer identity's private key directly instead of
-     round-tripping through the PILS service.  The shared secret is needed
-     in the middle of processing a handshake message, and an asynchronous
-     answer meant that every InitiatorHello and ResponderHello had to be
-     parked with its kx across a callback: the kx could be torn down or
-     freed underneath it, two hellos could be in flight at once, and if
-     the answer never came (PILS restarting) the handshake stalled *and*
-     the message was never acknowledged to TRANSPORT. */
+  /* Use our peer identity's private key directly (for signing sig_R and
+     sig_I) instead of round-tripping through the PILS service.  The
+     signature is needed in the middle of processing a handshake message,
+     and an asynchronous answer meant that every InitiatorHello and
+     ResponderHello had to be parked with its kx across a callback: the kx
+     could be torn down or freed underneath it, two hellos could be in
+     flight at once, and if the answer never came (PILS restarting) the
+     handshake stalled *and* the message was never acknowledged to
+     TRANSPORT. */
   if (GNUNET_OK !=
       GNUNET_PILS_enable_private_key (GSC_pils))
   {
