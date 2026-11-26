@@ -1,0 +1,3428 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:6cace378-05ab-4349-a4c2-5721ee354ceb",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-11-26T10:18:13Z",
+    "lifecycles": [
+      {
+        "phase": "pre-build"
+      }
+    ],
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "manual source review assisted by LLM"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "bom-ref": "pkg:generic/gnunet@0.29.1-12-g57a93edc3",
+      "name": "GNUnet",
+      "version": "0.29.1-12-g57a93edc3",
+      "group": "org.gnu",
+      "description": "GNUnet peer-to-peer framework (libgnunetutil and all subsystems built from src/, including src/contrib).",
+      "licenses": [
+        {
+          "license": {
+            "id": "AGPL-3.0-or-later"
+          }
+        }
+      ],
+      "purl": "pkg:generic/gnunet@0.29.1-12-g57a93edc3",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git://git.gnunet.org/gnunet.git"
+        },
+        {
+          "type": "website",
+          "url": "https://www.gnunet.org/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://bugs.gnunet.org/"
+        }
+      ],
+      "properties": [
+        {
+          "name": "gnunet:git-commit",
+          "value": "57a93edc32f43c26ad2a318c3ff560ee04d23e3a"
+        },
+        {
+          "name": "gnunet:analysis-scope",
+          "value": "src/ (lib, service, cli, plugin, contrib); test, perf and benchmark code is not cited as evidence"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/libsodium@1.0.18",
+      "name": "libsodium",
+      "scope": "required",
+      "description": "Primary crypto provider of libgnunetutil: Ed25519, X25519, SHA-2, HMAC, (X)ChaCha20-Poly1305, XSalsa20-Poly1305, Argon2id, Ed25519 group arithmetic, CSPRNG.",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": ">= 1.0.18"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "detected on the analysis host (Debian 13); GNUnet does not pin it"
+        }
+      ],
+      "version": "1.0.18"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/libgcrypt@1.12.4",
+      "name": "libgcrypt",
+      "scope": "required",
+      "description": "ECDSA, RSA (blind signatures), AES/Twofish, SHA-512 file hashing, MPI arithmetic for Paillier/ElGamal, RNG.",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": ">= 1.6.0"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "detected on the analysis host (Debian 13); GNUnet does not pin it"
+        }
+      ],
+      "version": "1.12.4"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/gnutls@3.8.9",
+      "name": "GnuTLS",
+      "scope": "optional",
+      "description": "TLS 1.3 for the HTTP/3 communicator (via ngtcp2), X.509 minting and DANE in gnunet-gns-proxy, TLS backend of libmicrohttpd.",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": "any (optional)"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "detected on the analysis host (Debian 13); GNUnet does not pin it"
+        }
+      ],
+      "version": "3.8.9"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/ngtcp2@1.11.0",
+      "name": "ngtcp2 + ngtcp2_crypto_gnutls",
+      "scope": "optional",
+      "description": "QUIC transport for gnunet-communicator-http3.",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": "any (optional)"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "detected on the analysis host (Debian 13); GNUnet does not pin it"
+        }
+      ],
+      "version": "1.11.0"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/nghttp3@1.8.0",
+      "name": "nghttp3",
+      "scope": "optional",
+      "description": "HTTP/3 framing for gnunet-communicator-http3 (no crypto of its own).",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": "any (optional)"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "detected on the analysis host (Debian 13); GNUnet does not pin it"
+        }
+      ],
+      "version": "1.8.0"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/quiche",
+      "name": "quiche",
+      "scope": "optional",
+      "description": "QUIC + TLS 1.3 (BoringSSL) for the experimental QUIC communicator; not present on the analysis host.",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": "any (optional, -Dexperimental)"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "not installed on the analysis host"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/libjose",
+      "name": "libjose",
+      "scope": "optional",
+      "description": "JWS RS256 signing and RSA JWK generation for the reclaim OpenID Connect REST plugin; not present on the analysis host.",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": "any (optional)"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "not installed on the analysis host"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/libcurl@8.14.1",
+      "name": "libcurl",
+      "scope": "required",
+      "description": "HTTPS client (gnunet-gns-proxy upstream, hostlist).",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": ">= 7.85.0"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "detected on the analysis host (Debian 13); GNUnet does not pin it"
+        }
+      ],
+      "version": "8.14.1"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/libmicrohttpd@1.0.9",
+      "name": "GNU libmicrohttpd",
+      "scope": "required",
+      "description": "HTTP(S) server; HTTPS in gnunet-gns-proxy uses its GnuTLS backend.",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": "any"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "detected on the analysis host (Debian 13); GNUnet does not pin it"
+        }
+      ],
+      "version": "1.0.9"
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:generic/openssl-cli@3.5.7",
+      "name": "OpenSSL command-line tool",
+      "scope": "optional",
+      "description": "Fallback certificate generator in gnunet-gns-proxy-setup-ca and gnunet-transport-certificate-creation when GnuTLS certtool is absent.",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": "runtime tool, optional"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "detected on the analysis host (Debian 13); GNUnet does not pin it"
+        }
+      ],
+      "version": "3.5.7"
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:generic/certtool@3.8.9",
+      "name": "GnuTLS certtool",
+      "scope": "optional",
+      "description": "Preferred certificate generator in the two certificate scripts.",
+      "properties": [
+        {
+          "name": "gnunet:required-version",
+          "value": "runtime tool, optional"
+        },
+        {
+          "name": "gnunet:version-source",
+          "value": "detected on the analysis host (Debian 13); GNUnet does not pin it"
+        }
+      ],
+      "version": "3.8.9"
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ed25519",
+      "name": "Ed25519",
+      "description": "EdDSA (RFC 8032, pure Ed25519) over a GNUNET_CRYPTO_SignaturePurpose header. Peer identities, HELLOs, DHT path signatures, transport/communicator handshakes, NSE flood messages, EDKEY GNS zones, messenger, file-sharing.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "Ed25519",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        },
+        "oid": "1.3.101.112"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_ecc.c",
+            "line": 636
+          },
+          {
+            "location": "src/lib/util/crypto_ecc.c",
+            "line": 746
+          },
+          {
+            "location": "src/lib/hello/hello-uri.c",
+            "line": 317
+          },
+          {
+            "location": "src/service/dht/dht_helper.c",
+            "line": 252
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-tcp.c",
+            "line": 1681
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util, pils, hello, dht, transport, core, nse, fs, gns, identity, messenger, revocation, cadet, rps, conversation"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdsa-ed25519-sha512",
+      "name": "ECDSA (curve Ed25519, SHA-512, RFC 6979)",
+      "description": "ECDSA computed by libgcrypt on the Ed25519 curve with deterministic nonces (RFC 6979) over a SHA-512 digest; public keys via libsodium. Used for PKEY GNS zones (RFC 9498) and ego keys.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "Ed25519",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_ecc.c",
+            "line": 562
+          },
+          {
+            "location": "src/lib/util/crypto_ecc.c",
+            "line": 689
+          },
+          {
+            "location": "src/lib/gnsrecord/gnsrecord_crypto.c",
+            "line": 124
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "gnsrecord, namestore, identity, reclaim, rest"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Non-standard curve for ECDSA; no registered OID."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libgcrypt, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rfc9498-key-blinding",
+      "name": "Zone-key blinding (RFC 9498, Ed25519 group)",
+      "description": "Derives blinded public/private keys d' = h*d mod L, h from the GNUnet HKDF over (pub, label, context), for both PKEY (ECDSA) and EDKEY (EdDSA) zones; GNS records are signed and queried under the blinded key. Also used for FS UBlocks.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "Ed25519",
+          "cryptoFunctions": [
+            "keyderive",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_ecc_gnsrecord.c",
+            "line": 59
+          },
+          {
+            "location": "src/lib/util/crypto_ecc_gnsrecord.c",
+            "line": 343
+          },
+          {
+            "location": "src/lib/util/crypto_ecc_gnsrecord.c",
+            "line": 238
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "gnsrecord, gns, namestore, fs, revocation"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/edx25519",
+      "name": "EdX25519 (iteratively derivable Ed25519)",
+      "description": "Ed25519 variant allowing repeated key derivation; exported by libgnunetutil for GNU Taler (age restriction). In-tree only the test vector generator calls it.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "Ed25519",
+          "cryptoFunctions": [
+            "keygen",
+            "keyderive",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_edx25519.c",
+            "line": 227
+          },
+          {
+            "location": "src/cli/util/gnunet-crypto-tvg.c",
+            "line": 1257
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util (exported API), cli/util gnunet-crypto-tvg"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-fdh-blind",
+      "name": "RSA-FDH blind signature (Chaum)",
+      "description": "Raw RSA (flags raw) with a full-domain hash and blinding factor both derived by HKDF + rejection sampling into Z_n (GNUNET_CRYPTO_kdf_mod_mpi). Exported for GNU Taler; in-tree used by the pq/sq/json serialization helpers and test vectors.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "modulus size chosen by caller (2048 in test vectors)",
+          "padding": "other",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify",
+            "other"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_rsa.c",
+            "line": 787
+          },
+          {
+            "location": "src/lib/util/crypto_rsa.c",
+            "line": 545
+          },
+          {
+            "location": "src/lib/util/crypto_rsa.c",
+            "line": 901
+          },
+          {
+            "location": "src/cli/util/gnunet-crypto-tvg.c",
+            "line": 1304
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util, lib/pq, lib/sq, lib/json (exported API)"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Security level shown is for a 2048-bit modulus."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libgcrypt, gnunet"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/cs-blind-schnorr",
+      "name": "Clause Blind Schnorr signature (Ed25519 group)",
+      "description": "Clause blind Schnorr signatures; nonces and blinding secrets via the GNUnet HKDF, hash-to-curve labelled \"Curve25519FDH\". Exported for GNU Taler.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "Ed25519",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify",
+            "other"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_cs.c",
+            "line": 184
+          },
+          {
+            "location": "src/lib/util/crypto_cs.c",
+            "line": 116
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util, lib/pq, lib/json (exported API)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/x25519",
+      "name": "X25519",
+      "description": "ECDH on Curve25519 (crypto_scalarmult). The legacy ECDH helpers hash the shared point with SHA-512; Ed25519 keys are mapped to X25519 for ECDH and KEMs.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "Curve25519",
+          "cryptoFunctions": [
+            "keygen",
+            "other"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        },
+        "oid": "1.3.101.110"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_ecc.c",
+            "line": 777
+          },
+          {
+            "location": "src/lib/util/crypto_ecc.c",
+            "line": 813
+          },
+          {
+            "location": "src/service/cadet/gnunet-service-cadet_tunnels.c",
+            "line": 842
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util, cadet, core, transport, messenger"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/dhkem-x25519-hkdf-sha256",
+      "name": "DHKEM(X25519, HKDF-SHA256)",
+      "description": "RFC 9180 DHKEM. GNUNET_CRYPTO_eddsa_kem_encaps applies it to an EdDSA peer key converted to X25519.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "HPKE KEM 0x0020",
+          "curve": "Curve25519",
+          "cryptoFunctions": [
+            "keygen",
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/include/gnunet_crypto_lib.h",
+            "line": 2355
+          },
+          {
+            "location": "src/lib/util/crypto_hpke.c",
+            "line": 246
+          },
+          {
+            "location": "src/service/core/gnunet-service-core_kx.c",
+            "line": 1510
+          },
+          {
+            "location": "src/service/transport/gnunet-service-transport.c",
+            "line": 5925
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "core (CAKE handshake), transport (DV), messenger, identity CLI"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/dhkem-x25519-elligator-hkdf-sha256",
+      "name": "DHKEM(X25519-Elligator2, HKDF-SHA256)",
+      "description": "RFC 9180-style DHKEM whose encapsulation is an Elligator 2 representative, so handshakes are indistinguishable from random.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "HPKE KEM 0x0022 (private use)",
+          "curve": "Curve25519",
+          "cryptoFunctions": [
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/include/gnunet_crypto_lib.h",
+            "line": 2357
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-tcp.c",
+            "line": 2973
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-udp.c",
+            "line": 1578
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-libp2p.c",
+            "line": 2043
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport communicators (tcp, udp, libp2p)"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "KEM id 0x0022 is not IANA-registered."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/elligator2",
+      "name": "Elligator 2 (Curve25519)",
+      "description": "Uniform encoding of Curve25519 points to byte strings and back.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "Curve25519",
+          "cryptoFunctions": [
+            "other"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_elligator.c",
+            "line": 359
+          },
+          {
+            "location": "src/lib/util/crypto_elligator.c",
+            "line": 508
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util (Elligator KEM)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hpke",
+      "name": "HPKE: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20Poly1305",
+      "description": "RFC 9180 Hybrid Public Key Encryption implemented in crypto_hpke.c; one-shot seal/open used to deliver messenger group keys and by gnunet-identity encrypt/decrypt.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "RFC 9180 suite 0x0020/0x0001/0x0003; modes base, psk, auth, auth-psk",
+          "curve": "Curve25519",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt",
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/include/gnunet_crypto_lib.h",
+            "line": 2296
+          },
+          {
+            "location": "src/lib/util/crypto_hpke.c",
+            "line": 775
+          },
+          {
+            "location": "src/service/messenger/messenger_api_message.c",
+            "line": 1616
+          },
+          {
+            "location": "src/cli/identity/gnunet-identity.c",
+            "line": 271
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "messenger, identity CLI, core"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/xchacha20-poly1305",
+      "name": "XChaCha20-Poly1305",
+      "description": "IETF XChaCha20-Poly1305 AEAD (24-byte nonce) behind GNUNET_CRYPTO_aead_*; record protection in core and CADET, transport DV boxes, file-sharing CHK blocks and UBlocks, messenger.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "keygen",
+            "encrypt",
+            "decrypt",
+            "tag"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 1
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_symmetric.c",
+            "line": 284
+          },
+          {
+            "location": "src/service/core/gnunet-service-core_kx.c",
+            "line": 1596
+          },
+          {
+            "location": "src/service/cadet/gnunet-service-cadet_tunnels.c",
+            "line": 880
+          },
+          {
+            "location": "src/service/fs/fs_tree.c",
+            "line": 378
+          },
+          {
+            "location": "src/service/transport/gnunet-service-transport.c",
+            "line": 5954
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "core, cadet, transport, fs, messenger"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/chacha20-poly1305",
+      "name": "ChaCha20-Poly1305",
+      "description": "RFC 8439 AEAD; the HPKE AEAD (id 0x0003) and a TLS 1.3 cipher enabled for the HTTP/3 communicator.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt",
+            "tag"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 1
+        },
+        "oid": "1.2.840.113549.1.9.16.3.18"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_hpke.c",
+            "line": 723
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 40
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util (HPKE), transport http3"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium, gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/chacha20",
+      "name": "ChaCha20 (IETF)",
+      "description": "Record sequence-number encryption in the core key exchange, in the style of DTLS 1.3 (RFC 9147, Section 4.2.3).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "stream-cipher",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 1
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/core/gnunet-service-core_kx.c",
+            "line": 3056
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "core"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/xsalsa20-poly1305",
+      "name": "XSalsa20-Poly1305 (secretbox)",
+      "description": "NaCl secretbox; encrypts GNS record blocks of EDKEY zones (RFC 9498).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt",
+            "tag"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 1
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_symmetric.c",
+            "line": 233
+          },
+          {
+            "location": "src/lib/gnsrecord/gnsrecord_crypto.c",
+            "line": 76
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "gnsrecord, gns, namestore, zonemaster"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/aes-256-ctr",
+      "name": "AES-256-CTR",
+      "description": "Encrypts GNS record blocks of PKEY zones (RFC 9498) and the byte stream of the TCP and libp2p communicators (authenticated separately with HMAC-SHA512).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "mode": "ctr",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 1
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_symmetric.c",
+            "line": 181
+          },
+          {
+            "location": "src/lib/gnsrecord/gnsrecord_crypto.c",
+            "line": 47
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-tcp.c",
+            "line": 1330
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-libp2p.c",
+            "line": 501
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "gnsrecord, transport (tcp, libp2p)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libgcrypt"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/aes-256-gcm",
+      "name": "AES-256-GCM",
+      "description": "Per-packet AEAD of the UDP communicator (libgcrypt); also a TLS 1.3 cipher enabled for the HTTP/3 communicator.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "mode": "gcm",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt",
+            "tag"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 1
+        },
+        "oid": "2.16.840.1.101.3.4.1.46"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-udp.c",
+            "line": 1432
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 40
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (udp, http3)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libgcrypt, gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/aes-128-gcm",
+      "name": "AES-128-GCM",
+      "description": "TLS 1.3 cipher enabled for the HTTP/3 communicator.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "128",
+          "mode": "gcm",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt",
+            "tag"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1
+        },
+        "oid": "2.16.840.1.101.3.4.1.6"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 40
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (http3)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/aes-128-ccm",
+      "name": "AES-128-CCM",
+      "description": "TLS 1.3 cipher enabled for the HTTP/3 communicator.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "128",
+          "mode": "ccm",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt",
+            "tag"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1
+        },
+        "oid": "2.16.840.1.101.3.4.1.7"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 40
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (http3)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/aes-256-cfb",
+      "name": "AES-256-CFB",
+      "description": "First layer of the legacy GNUNET_CRYPTO_symmetric_encrypt (AES-256-CFB then Twofish-256-CFB, unauthenticated).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "mode": "cfb",
+          "cryptoFunctions": [
+            "keygen",
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 1
+        },
+        "oid": "2.16.840.1.101.3.4.1.44"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_symmetric.c",
+            "line": 72
+          },
+          {
+            "location": "src/include/gnunet_crypto_lib.h",
+            "line": 891
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "none in-tree (deprecated public API of libgnunetutil)"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Unauthenticated; API marked deprecated in favour of AEAD/HPKE."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libgcrypt"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/twofish-256-cfb",
+      "name": "Twofish-256-CFB",
+      "description": "Second layer of the legacy GNUNET_CRYPTO_symmetric_encrypt.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "mode": "cfb",
+          "cryptoFunctions": [
+            "keygen",
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 1
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_symmetric.c",
+            "line": 103
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "none in-tree (deprecated public API of libgnunetutil)"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Unauthenticated; API marked deprecated."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libgcrypt"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha-512",
+      "name": "SHA-512",
+      "description": "GNUNET_HashCode: content addressing (DHT keys, FS CHK keys), handshake transcripts, ECDH output hashing, the ECDSA digest; file hashing via libgcrypt.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "512",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 2
+        },
+        "oid": "2.16.840.1.101.3.4.2.3"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_hash.c",
+            "line": 45
+          },
+          {
+            "location": "src/lib/util/crypto_hash_file.c",
+            "line": 158
+          },
+          {
+            "location": "src/service/fs/fs_tree.c",
+            "line": 373
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "nearly every subsystem"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium, libgcrypt"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha-384",
+      "name": "SHA-384",
+      "description": "Hash of the TLS_AES_256_GCM_SHA384 suite on the HTTP/3 communicator.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "384",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 2
+        },
+        "oid": "2.16.840.1.101.3.4.2.2"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 40
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (http3)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha-256",
+      "name": "SHA-256",
+      "description": "PKCE S256 code challenge in the OpenID Connect helper; hashing step of RFC 9498 key blinding; JWS RS256.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2
+        },
+        "oid": "2.16.840.1.101.3.4.2.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/rest/oidc_helper.c",
+            "line": 712
+          },
+          {
+            "location": "src/lib/util/crypto_ecc_gnsrecord.c",
+            "line": 333
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "rest (OIDC), util (key blinding)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium, libgcrypt"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hmac-sha512",
+      "name": "HMAC-SHA512",
+      "description": "GNUNET_CRYPTO_hmac: TCP/libp2p communicator box MAC, Finished MAC of the core handshake, CADET Axolotl header MAC, messenger, and HS512 OIDC ID tokens. Also the extract step of the GNUnet HKDF.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "mac",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "512",
+          "cryptoFunctions": [
+            "tag",
+            "verify"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 2
+        },
+        "oid": "1.2.840.113549.2.11"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_hash.c",
+            "line": 242
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-tcp.c",
+            "line": 1124
+          },
+          {
+            "location": "src/service/core/gnunet-service-core_kx.c",
+            "line": 1416
+          },
+          {
+            "location": "src/service/cadet/gnunet-service-cadet_tunnels.c",
+            "line": 759
+          },
+          {
+            "location": "src/service/rest/oidc_helper.h",
+            "line": 36
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport, core, cadet, messenger, rest (OIDC), rps"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hmac-sha256",
+      "name": "HMAC-SHA256",
+      "description": "PRF of HKDF-Expand (both HKDF variants) and of HKDF-SHA256 extract.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "mac",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "tag"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2
+        },
+        "oid": "1.2.840.113549.2.9"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_hkdf.c",
+            "line": 104
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util (HKDF)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hkdf-sha256",
+      "name": "HKDF-SHA256",
+      "description": "RFC 5869 extract/expand (GNUNET_CRYPTO_hkdf_extract / _expand): TLS 1.3-style key schedule of the core handshake, UDP/TCP communicator keys, PILS ephemeral peer keys, HPKE labelled extract/expand.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kdf",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "cryptoFunctions": [
+            "keyderive"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2
+        },
+        "oid": "1.2.840.113549.1.9.16.3.28"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_hkdf.c",
+            "line": 182
+          },
+          {
+            "location": "src/service/core/gnunet-service-core_kx.c",
+            "line": 1104
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-udp.c",
+            "line": 1219
+          },
+          {
+            "location": "src/service/pils/pils_api.c",
+            "line": 812
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "core, transport, pils, util (HPKE)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hkdf-gnunet",
+      "name": "GNUnet HKDF (HMAC-SHA512 extract, HMAC-SHA256 expand)",
+      "description": "GNUNET_CRYPTO_hkdf_gnunet: RFC 5869 structure with mixed hash functions. GNS record keys/IVs (RFC 9498), CADET Axolotl chain keys, messenger, FS UBlock keys, CS nonces, RSA FDH and blinding (GNUNET_CRYPTO_kdf_mod_mpi).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kdf",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "cryptoFunctions": [
+            "keyderive"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_hkdf.c",
+            "line": 135
+          },
+          {
+            "location": "src/lib/util/crypto_kdf.c",
+            "line": 38
+          },
+          {
+            "location": "src/lib/gnsrecord/gnsrecord_crypto.c",
+            "line": 47
+          },
+          {
+            "location": "src/service/cadet/gnunet-service-cadet_tunnels.c",
+            "line": 790
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "gnsrecord, cadet, messenger, fs, util (CS, RSA)"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Non-standard HKDF instantiation; no OID."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/argon2id",
+      "name": "Argon2id",
+      "description": "Memory-hard hash for proof-of-work: NSE flood messages and GNS key revocation (RFC 9498, Section 6).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kdf",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "v1.3, t=3, m=1 MiB, p=1, 64-byte output",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_pow.c",
+            "line": 49
+          },
+          {
+            "location": "src/service/nse/gnunet-service-nse.c",
+            "line": 831
+          },
+          {
+            "location": "src/lib/gnsrecord/gnsrecord_pow.c",
+            "line": 220
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "nse, revocation, gnsrecord"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Used as a PoW function, not for password storage."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/siphash-1-3",
+      "name": "SipHash-1-3",
+      "description": "Keyed with a random per-map key to protect the in-memory multi hash maps against hash flooding (unless created unprotected).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "mac",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "128-bit key, 64-bit output",
+          "cryptoFunctions": [
+            "tag"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/container_multimap.c",
+            "line": 305
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util (container_multimap)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/drbg-libsodium",
+      "name": "libsodium randombytes (OS CSPRNG)",
+      "description": "GNUNET_CRYPTO_random_block / _u32 / _u64: all key, nonce and salt generation in libgnunetutil.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "drbg",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "cryptoFunctions": [
+            "generate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_random.c",
+            "line": 105
+          },
+          {
+            "location": "src/lib/util/crypto_random.c",
+            "line": 115
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "all subsystems"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/drbg-libgcrypt",
+      "name": "libgcrypt RNG",
+      "description": "gcry_randomize / gcry_mpi_randomize: legacy session keys, Paillier key generation and encryption randomness, secret sharing.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "drbg",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "cryptoFunctions": [
+            "generate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_symmetric.c",
+            "line": 48
+          },
+          {
+            "location": "src/lib/util/crypto_paillier.c",
+            "line": 65
+          },
+          {
+            "location": "src/contrib/service/secretsharing/gnunet-service-secretsharing.c",
+            "line": 688
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "util (symmetric, paillier), secretsharing"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "contrib/secretsharing draws the secret polynomial coefficients and proof randomness at GCRY_WEAK_RANDOM, which libgcrypt documents for nonces, not for secret keys."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libgcrypt"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/paillier-2048",
+      "name": "Paillier (2048-bit)",
+      "description": "Additively homomorphic encryption over libgcrypt MPIs; secure scalar product and secret-sharing share transfer (contrib).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "2048",
+          "cryptoFunctions": [
+            "keygen",
+            "encrypt",
+            "decrypt",
+            "other"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/include/gnunet_crypto_lib.h",
+            "line": 569
+          },
+          {
+            "location": "src/lib/util/crypto_paillier.c",
+            "line": 62
+          },
+          {
+            "location": "src/contrib/service/scalarproduct/gnunet-service-scalarproduct_alice.c",
+            "line": 514
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "contrib/scalarproduct, contrib/secretsharing"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libgcrypt"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/elgamal-1024",
+      "name": "ElGamal (1024-bit safe-prime group, threshold)",
+      "description": "Threshold ElGamal of the contrib secretsharing service, over a hard-coded 1024-bit group.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "1024-bit p, fixed group parameters P/Q/G",
+          "cryptoFunctions": [
+            "keygen",
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 80,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/include/gnunet_secretsharing_service.h",
+            "line": 57
+          },
+          {
+            "location": "src/contrib/service/secretsharing/gnunet-service-secretsharing.c",
+            "line": 287
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "contrib/secretsharing, consensus"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "1024-bit discrete-log group: about 80-bit classical security, below current minimums (NIST SP 800-57: 2048)."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libgcrypt"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecc-dlog-ed25519",
+      "name": "Small-value ECC discrete log (Ed25519 group)",
+      "description": "Point arithmetic plus baby-step/giant-step dlog for small values; ECC variant of the secure scalar product.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "Ed25519",
+          "cryptoFunctions": [
+            "other"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/crypto_ecc_dlog.c",
+            "line": 108
+          },
+          {
+            "location": "src/contrib/service/scalarproduct/gnunet-service-scalarproduct-ecc_alice.c",
+            "line": 459
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "contrib/scalarproduct"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnunet, libsodium"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-1024",
+      "name": "RSA-1024",
+      "description": "Key size of the OpenSSL fallback path in both certificate scripts: `openssl genrsa 1024` for the transport HTTPS/HTTP3 certificate, and openssl.cnf default_bits = 1024 for the GNS proxy CA, whose key also signs every per-name certificate.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "1024",
+          "cryptoFunctions": [
+            "keygen",
+            "sign"
+          ],
+          "classicalSecurityLevel": 80,
+          "nistQuantumSecurityLevel": 0
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-transport-certificate-creation.in",
+            "line": 136
+          },
+          {
+            "location": "src/cli/gns/openssl.cnf",
+            "line": 88
+          },
+          {
+            "location": "src/cli/gns/gnunet-gns-proxy-setup-ca.in",
+            "line": 198
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (http3) certificate, gns-proxy CA"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Below every current minimum; OpenSSL 3 at security level 2 refuses such keys in TLS."
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "openssl-cli"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-2048",
+      "name": "RSA-2048",
+      "description": "RSA JWK generated by the reclaim OpenID Connect plugin to sign RS256 ID tokens.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "2048",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/rest/openid_plugin.c",
+            "line": 940
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "rest (OpenID Connect)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libjose"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-3072",
+      "name": "RSA-3072",
+      "description": "Default key of `certtool --generate-privkey` (GnuTLS 3.8, security level High), the preferred path of both certificate scripts.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "parameterSetIdentifier": "3072",
+          "cryptoFunctions": [
+            "keygen",
+            "sign"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-transport-certificate-creation.in",
+            "line": 139
+          },
+          {
+            "location": "src/cli/gns/gnunet-gns-proxy-setup-ca.in",
+            "line": 211
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (http3) certificate, gns-proxy CA"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "certtool"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsassa-pkcs1v15-sha256",
+      "name": "RSASSA-PKCS1-v1_5 with SHA-256 (sha256WithRSAEncryption / JWS RS256)",
+      "description": "Self-signature of certificates made by the setup scripts (tool default digest) and the RS256 JWS on OIDC ID tokens.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "padding": "pkcs1v15",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.11"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/rest/oidc_helper.h",
+            "line": 37
+          },
+          {
+            "location": "src/service/rest/oidc_helper.c",
+            "line": 451
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "rest (OIDC), certificate scripts"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "libjose, openssl-cli, certtool"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsassa-pkcs1v15-sha512",
+      "name": "RSASSA-PKCS1-v1_5 with SHA-512 (sha512WithRSAEncryption)",
+      "description": "gnunet-gns-proxy signs each per-name certificate with the proxy CA key and SHA-512.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "padding": "pkcs1v15",
+          "cryptoFunctions": [
+            "sign"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.13"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/gns/gnunet-gns-proxy.c",
+            "line": 2756
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "gns (gnunet-gns-proxy)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsassa-pss",
+      "name": "RSASSA-PSS (TLS 1.3 CertificateVerify)",
+      "description": "TLS 1.3 mandates RSA-PSS for handshake signatures with RSA certificates, which is what the HTTP/3 communicator's certificate carries.",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.10"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 3871
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (http3)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdh-p-256",
+      "name": "ECDH P-256",
+      "description": "TLS 1.3 key-exchange group SECP256R1 enabled for the HTTP/3 communicator (alongside X25519).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "P-256",
+          "cryptoFunctions": [
+            "keygen",
+            "other"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        },
+        "oid": "1.2.840.10045.3.1.7"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 41
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (http3)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdh-p-384",
+      "name": "ECDH P-384",
+      "description": "TLS 1.3 key-exchange group SECP384R1 enabled for the HTTP/3 communicator (alongside X25519).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "P-384",
+          "cryptoFunctions": [
+            "keygen",
+            "other"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 0
+        },
+        "oid": "1.3.132.0.34"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 41
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (http3)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdh-p-521",
+      "name": "ECDH P-521",
+      "description": "TLS 1.3 key-exchange group SECP521R1 enabled for the HTTP/3 communicator (alongside X25519).",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ],
+          "curve": "P-521",
+          "cryptoFunctions": [
+            "keygen",
+            "other"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 0
+        },
+        "oid": "1.3.132.0.35"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 41
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport (http3)"
+        },
+        {
+          "name": "gnunet:implemented-by",
+          "value": "gnutls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/core-cake",
+      "name": "GNUnet core key exchange (CAKE, \"cake10\")",
+      "description": "Authenticated KEM-based handshake between peers modelled on the TLS 1.3 key schedule, with DTLS 1.3 (RFC 9147) retransmission and anti-replay windows. Ephemeral DHKEM(X25519) plus a KEM to each peer's static EdDSA key; HKDF-SHA256 key schedule over a SHA-512 transcript; HMAC-SHA512 Finished messages; XChaCha20-Poly1305 records with ChaCha20-encrypted sequence numbers; key updates.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/dhkem-x25519-hkdf-sha256",
+            "crypto/algorithm/x25519",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/hkdf-sha256",
+            "crypto/algorithm/hmac-sha512",
+            "crypto/algorithm/sha-512",
+            "crypto/algorithm/xchacha20-poly1305",
+            "crypto/algorithm/chacha20"
+          ],
+          "version": "cake10"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/core/gnunet-service-core_kx.c",
+            "line": 211
+          },
+          {
+            "location": "src/service/core/gnunet-service-core_kx.c",
+            "line": 176
+          },
+          {
+            "location": "src/service/core/gnunet-service-core_kx.c",
+            "line": 1498
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "core"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/transport-tcp",
+      "name": "TCP communicator protocol",
+      "description": "Elligator DHKEM handshake to the peer's EdDSA key, EdDSA-signed handshake/ack/rekey messages, AES-256-CTR stream with per-box HMAC-SHA512, HKDF-derived keys and periodic rekeying.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/dhkem-x25519-elligator-hkdf-sha256",
+            "crypto/algorithm/elligator2",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/aes-256-ctr",
+            "crypto/algorithm/hmac-sha512",
+            "crypto/algorithm/hkdf-sha256",
+            "crypto/algorithm/sha-512"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-tcp.c",
+            "line": 1340
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-tcp.c",
+            "line": 2936
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/transport-udp",
+      "name": "UDP communicator protocol",
+      "description": "Elligator DHKEM key exchange, EdDSA-signed handshakes and broadcasts, AES-256-GCM per packet with keys/IVs from HKDF-SHA256, rekeying.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/dhkem-x25519-elligator-hkdf-sha256",
+            "crypto/algorithm/elligator2",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/aes-256-gcm",
+            "crypto/algorithm/hkdf-sha256",
+            "crypto/algorithm/sha-512"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-udp.c",
+            "line": 1225
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-udp.c",
+            "line": 2206
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/transport-libp2p",
+      "name": "libp2p communicator protocol",
+      "description": "TCP-communicator framing (Elligator KEM, EdDSA signatures, AES-256-CTR + HMAC-SHA512) carried over libp2p.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/dhkem-x25519-elligator-hkdf-sha256",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/aes-256-ctr",
+            "crypto/algorithm/hmac-sha512",
+            "crypto/algorithm/hkdf-sha256"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-libp2p.c",
+            "line": 501
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/transport-http3",
+      "name": "HTTP/3 communicator (QUIC + TLS 1.3)",
+      "description": "QUIC via ngtcp2 with GnuTLS, restricted to TLS 1.3, the four cipher suites listed, and groups X25519/P-256/P-384/P-521. Server certificate from gnunet-transport-certificate-creation (self-signed).",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "cryptoRefArray": [
+            "crypto/algorithm/x25519",
+            "crypto/algorithm/ecdh-p-256",
+            "crypto/algorithm/ecdh-p-384",
+            "crypto/algorithm/ecdh-p-521",
+            "crypto/algorithm/rsassa-pss",
+            "crypto/algorithm/aes-128-gcm",
+            "crypto/algorithm/aes-256-gcm",
+            "crypto/algorithm/chacha20-poly1305",
+            "crypto/algorithm/aes-128-ccm",
+            "crypto/algorithm/sha-256",
+            "crypto/algorithm/sha-384"
+          ],
+          "version": "1.3",
+          "cipherSuites": [
+            {
+              "name": "TLS_AES_128_GCM_SHA256",
+              "identifiers": [
+                "0x13,0x01"
+              ],
+              "algorithms": [
+                "crypto/algorithm/aes-128-gcm",
+                "crypto/algorithm/sha-256"
+              ]
+            },
+            {
+              "name": "TLS_AES_256_GCM_SHA384",
+              "identifiers": [
+                "0x13,0x02"
+              ],
+              "algorithms": [
+                "crypto/algorithm/aes-256-gcm",
+                "crypto/algorithm/sha-384"
+              ]
+            },
+            {
+              "name": "TLS_CHACHA20_POLY1305_SHA256",
+              "identifiers": [
+                "0x13,0x03"
+              ],
+              "algorithms": [
+                "crypto/algorithm/chacha20-poly1305",
+                "crypto/algorithm/sha-256"
+              ]
+            },
+            {
+              "name": "TLS_AES_128_CCM_SHA256",
+              "identifiers": [
+                "0x13,0x04"
+              ],
+              "algorithms": [
+                "crypto/algorithm/aes-128-ccm",
+                "crypto/algorithm/sha-256"
+              ]
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 39
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Built only when ngtcp2, ngtcp2_crypto_gnutls, nghttp3 and GnuTLS are all found."
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/transport-quic",
+      "name": "QUIC communicator (quiche, experimental)",
+      "description": "QUIC/TLS 1.3 via quiche (BoringSSL). Peer verification is disabled and the certificate is loaded from ./cert.crt / ./cert.key.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "cryptoRefArray": [],
+          "version": "1.3"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-quic.c",
+            "line": 1637
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-quic.c",
+            "line": 1641
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Built only with -Dexperimental=true and libquiche; TLS authentication is effectively off (quiche_config_verify_peer false)."
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/transport-dv",
+      "name": "Transport distance-vector (DV) boxes",
+      "description": "End-to-end encryption of multi-hop transport messages: DHKEM to the target's EdDSA key, XChaCha20-Poly1305 box, EdDSA-signed DV initiator, hop and ephemeral records.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/dhkem-x25519-hkdf-sha256",
+            "crypto/algorithm/xchacha20-poly1305",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/sha-512"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-service-transport.c",
+            "line": 763
+          },
+          {
+            "location": "src/service/transport/gnunet-service-transport.c",
+            "line": 10230
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "transport"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/cadet-axolotl",
+      "name": "CADET tunnel encryption (Axolotl ratchet)",
+      "description": "Double-ratchet (Axolotl) end-to-end tunnels: X25519 ratchet with the peers' EdDSA keys mapped to X25519, GNUnet HKDF chain keys, XChaCha20-Poly1305 payloads, HMAC-SHA512 header MACs.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/x25519",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/hkdf-gnunet",
+            "crypto/algorithm/xchacha20-poly1305",
+            "crypto/algorithm/hmac-sha512",
+            "crypto/algorithm/sha-512"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/cadet/gnunet-service-cadet_tunnels.c",
+            "line": 836
+          },
+          {
+            "location": "src/service/cadet/gnunet-service-cadet_tunnels.c",
+            "line": 1627
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "cadet"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/messenger-epochs",
+      "name": "Messenger group-key epochs",
+      "description": "Group keys per epoch delivered to members with HPKE one-shot seal, message encryption with XChaCha20-Poly1305, HKDF and HMAC derived keys, messages signed with the member's identity key (EdDSA or ECDSA, possibly blinded).",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/hpke",
+            "crypto/algorithm/xchacha20-poly1305",
+            "crypto/algorithm/hkdf-gnunet",
+            "crypto/algorithm/hmac-sha512",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/ecdsa-ed25519-sha512",
+            "crypto/algorithm/sha-512"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/messenger/messenger_api_epoch_group.c",
+            "line": 62
+          },
+          {
+            "location": "src/service/messenger/messenger_api_message.c",
+            "line": 1681
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "messenger"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/gns-rfc9498",
+      "name": "GNU Name System record protection (RFC 9498)",
+      "description": "Record sets are encrypted and signed under a blinded zone key. PKEY zones: ECDSA + AES-256-CTR; EDKEY zones: EdDSA + XSalsa20-Poly1305; keys/IVs from the GNUnet HKDF; revocations need an Argon2id proof of work.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/rfc9498-key-blinding",
+            "crypto/algorithm/ecdsa-ed25519-sha512",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/aes-256-ctr",
+            "crypto/algorithm/xsalsa20-poly1305",
+            "crypto/algorithm/hkdf-gnunet",
+            "crypto/algorithm/argon2id",
+            "crypto/algorithm/sha-512",
+            "crypto/algorithm/sha-256"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/gnsrecord/gnsrecord_crypto.c",
+            "line": 114
+          },
+          {
+            "location": "src/lib/gnsrecord/gnsrecord_pow.c",
+            "line": 113
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "gnsrecord, gns, namestore, zonemaster, revocation"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/fs-ecrs",
+      "name": "File-sharing encoding (ECRS: CHK blocks, UBlocks)",
+      "description": "Content-hash-key (convergent) encryption: each block is encrypted with XChaCha20-Poly1305 under a key equal to its SHA-512 hash and stored under the hash of the ciphertext. Keyword/namespace UBlocks are encrypted with GNUnet-HKDF keys and signed with derived EdDSA keys.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/sha-512",
+            "crypto/algorithm/xchacha20-poly1305",
+            "crypto/algorithm/hkdf-gnunet",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/rfc9498-key-blinding"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/fs/fs_tree.c",
+            "line": 373
+          },
+          {
+            "location": "src/service/fs/fs_publish_ublock.c",
+            "line": 247
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "fs"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "Convergent encryption by design: identical plaintext blocks produce identical ciphertext."
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/gns-proxy-tls",
+      "name": "gnunet-gns-proxy HTTPS interception",
+      "description": "SOCKS proxy terminating TLS for GNS names with per-name certificates minted on the fly (libmicrohttpd/GnuTLS server side) and re-originating to the origin with libcurl, pinning against GNS-published TLSA (DANE) records when present (CURLOPT_SSL_VERIFYPEER is then disabled in favour of the DANE check).",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "cryptoRefArray": [
+            "crypto/algorithm/rsassa-pkcs1v15-sha512",
+            "crypto/algorithm/rsa-1024",
+            "crypto/algorithm/rsa-3072",
+            "crypto/algorithm/sha-512"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/gns/gnunet-gns-proxy.c",
+            "line": 2835
+          },
+          {
+            "location": "src/service/gns/gnunet-gns-proxy.c",
+            "line": 2166
+          },
+          {
+            "location": "src/service/gns/gnunet-gns-proxy.c",
+            "line": 1012
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "gns"
+        },
+        {
+          "name": "gnunet:notes",
+          "value": "TLS versions and suites follow the GnuTLS/libcurl defaults; the proxy sets none itself."
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/reclaim-oidc",
+      "name": "reclaim OpenID Connect",
+      "description": "OpenID Connect provider over GNS: ID tokens as JWS HS512 (shared jwt_secret) or RS256 (generated RSA-2048 JWK), PKCE S256, authorization codes signed with the issuer's identity key.",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "other",
+          "cryptoRefArray": [
+            "crypto/algorithm/hmac-sha512",
+            "crypto/algorithm/rsassa-pkcs1v15-sha256",
+            "crypto/algorithm/rsa-2048",
+            "crypto/algorithm/sha-256",
+            "crypto/algorithm/ed25519",
+            "crypto/algorithm/ecdsa-ed25519-sha512"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/rest/oidc_helper.h",
+            "line": 36
+          },
+          {
+            "location": "src/service/rest/oidc_helper.c",
+            "line": 695
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:used-by",
+          "value": "rest (openid plugin), reclaim"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/material/peer-private-key",
+      "name": "Peer private key (private_key.ecc)",
+      "description": "Long-term peer identity at $GNUNET_DATA_HOME/private_key.ecc. PILS derives per-address ephemeral peer keys from it with HKDF-SHA256.",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "private-key",
+          "algorithmRef": "crypto/algorithm/ed25519",
+          "size": 256,
+          "format": "raw 32-byte Ed25519 seed",
+          "securedBy": {
+            "mechanism": "none; plaintext file created owner-read-only (0400)"
+          }
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/lib/util/util.conf",
+            "line": 60
+          },
+          {
+            "location": "src/lib/util/crypto_ecc_setup.c",
+            "line": 168
+          }
+        ]
+      },
+      "properties": []
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/material/ego-private-keys",
+      "name": "Ego / GNS zone private keys",
+      "description": "One file per ego under $GNUNET_DATA_HOME/identity/egos/; type PKEY (ECDSA, 65536) or EDKEY (EdDSA, 65556).",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "private-key",
+          "algorithmRef": "crypto/algorithm/ed25519",
+          "size": 256,
+          "format": "4-byte key type + 32-byte key (ECDSA or EdDSA)",
+          "securedBy": {
+            "mechanism": "none; plaintext files, mode 0600"
+          }
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/identity/identity.conf.in",
+            "line": 13
+          },
+          {
+            "location": "src/service/identity/gnunet-service-identity.c",
+            "line": 532
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:notes",
+          "value": "algorithmRef shows EdDSA; PKEY egos use crypto/algorithm/ecdsa-ed25519-sha512."
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/material/gns-proxy-ca-key",
+      "name": "GNS proxy CA key pair",
+      "description": "Key of the local GNS proxy CA. RSA-1024 on the OpenSSL path, RSA-3072 on the certtool path (crypto/algorithm/rsa-3072). The proxy also uses it as the subject key of every per-name certificate.",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "private-key",
+          "algorithmRef": "crypto/algorithm/rsa-1024",
+          "format": "PEM, concatenated into gns_ca_cert.pem",
+          "securedBy": {
+            "mechanism": "none; stored unencrypted next to the certificate"
+          }
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/gns/gns.conf.in",
+            "line": 34
+          },
+          {
+            "location": "src/cli/gns/gnunet-gns-proxy-setup-ca.in",
+            "line": 208
+          }
+        ]
+      },
+      "properties": []
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/material/gns-proxy-ca-passphrase",
+      "name": "Hard-coded CA key passphrase",
+      "description": "The OpenSSL path of gnunet-gns-proxy-setup-ca encrypts the new CA key with a fixed passphrase and strips it again right after; it does not protect the key at rest.",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "password",
+          "securedBy": {
+            "mechanism": "n/a (string literal in the setup script)"
+          }
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/cli/gns/gnunet-gns-proxy-setup-ca.in",
+            "line": 198
+          }
+        ]
+      },
+      "properties": []
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/material/transport-tls-key",
+      "name": "Transport HTTPS/HTTP3 TLS key",
+      "description": "Server key of the HTTP/3 communicator certificate. RSA-1024 on the OpenSSL path, RSA-3072 on the certtool path.",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "private-key",
+          "algorithmRef": "crypto/algorithm/rsa-1024",
+          "format": "PEM (KEY_FILE, default https.key)",
+          "securedBy": {
+            "mechanism": "none; plaintext file"
+          }
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 3723
+          },
+          {
+            "location": "src/service/transport/gnunet-transport-certificate-creation.in",
+            "line": 136
+          }
+        ]
+      },
+      "properties": []
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/material/oidc-jwk",
+      "name": "OIDC RSA JWK (jwk_rsa.json)",
+      "description": "RS256 signing key of the reclaim OpenID Connect plugin.",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "private-key",
+          "algorithmRef": "crypto/algorithm/rsa-2048",
+          "size": 2048,
+          "format": "JWK (JSON)",
+          "securedBy": {
+            "mechanism": "none; plaintext file in oidc_dir"
+          }
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/rest/openid_plugin.c",
+            "line": 238
+          }
+        ]
+      },
+      "properties": []
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/material/oidc-jwt-secret",
+      "name": "OIDC HS512 shared secret (jwt_secret)",
+      "description": "HMAC key for HS512 ID tokens.",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "secret-key",
+          "algorithmRef": "crypto/algorithm/hmac-sha512",
+          "format": "configuration string",
+          "securedBy": {
+            "mechanism": "none; read from the GNUnet configuration"
+          }
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/rest/openid_plugin.c",
+            "line": 2365
+          }
+        ]
+      },
+      "properties": []
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/certificate/gns-proxy-ca",
+      "name": "GNS Proxy CA certificate",
+      "description": "Local CA created by gnunet-gns-proxy-setup-ca and imported into browsers; valid 3650 days (both paths).",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "C=ZZ, L=World, O=GNU, OU=GNUnet, CN=GNS Proxy CA, emailAddress=bounce@gnunet.org",
+          "issuerName": "(self-signed)",
+          "signatureAlgorithmRef": "crypto/algorithm/rsassa-pkcs1v15-sha256",
+          "subjectPublicKeyRef": "crypto/material/gns-proxy-ca-key",
+          "certificateFormat": "X.509",
+          "certificateExtension": "pem"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/cli/gns/gnunet-gns-proxy-setup-ca.in",
+            "line": 198
+          },
+          {
+            "location": "src/cli/gns/gnunet-gns-proxy-ca.template",
+            "line": 60
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:notes",
+          "value": "The template also marks the CA key for encryption and tls_www_server use. The CA_default section of openssl.cnf names md5, but `openssl req -x509` as invoked does not read it."
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/certificate/gns-proxy-leaf",
+      "name": "GNS proxy per-name certificates",
+      "description": "Minted at runtime by gnunet-gns-proxy for each intercepted name: random serial (gnutls_rnd), valid from one hour ago for one year, SAN dNSName, signed by the CA with SHA-512.",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=<GNS name>, O=<from CA>",
+          "issuerName": "GNS Proxy CA",
+          "signatureAlgorithmRef": "crypto/algorithm/rsassa-pkcs1v15-sha512",
+          "subjectPublicKeyRef": "crypto/material/gns-proxy-ca-key",
+          "certificateFormat": "X.509",
+          "certificateExtension": "none (in memory)"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/gns/gnunet-gns-proxy.c",
+            "line": 2713
+          },
+          {
+            "location": "src/service/gns/gnunet-gns-proxy.c",
+            "line": 2753
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "gnunet:notes",
+          "value": "Subject key is the CA key itself (gnutls_x509_crt_set_key with proxy_ca.key), so every leaf certificate shares the CA key pair."
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/certificate/transport-https",
+      "name": "Transport HTTPS/HTTP3 self-signed certificate",
+      "description": "Created by gnunet-transport-certificate-creation (CERT_FILE, default https.crt); 365 days on the OpenSSL path.",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "(tool defaults / template)",
+          "issuerName": "(self-signed)",
+          "signatureAlgorithmRef": "crypto/algorithm/rsassa-pkcs1v15-sha256",
+          "subjectPublicKeyRef": "crypto/material/transport-tls-key",
+          "certificateFormat": "X.509",
+          "certificateExtension": "crt (PEM)"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/service/transport/gnunet-transport-certificate-creation.in",
+            "line": 137
+          },
+          {
+            "location": "src/service/transport/gnunet-communicator-http3.c",
+            "line": 3743
+          }
+        ]
+      },
+      "properties": []
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:generic/gnunet@0.29.1-12-g57a93edc3",
+      "dependsOn": [
+        "pkg:generic/libsodium@1.0.18",
+        "pkg:generic/libgcrypt@1.12.4",
+        "pkg:generic/gnutls@3.8.9",
+        "pkg:generic/ngtcp2@1.11.0",
+        "pkg:generic/nghttp3@1.8.0",
+        "pkg:generic/quiche",
+        "pkg:generic/libjose",
+        "pkg:generic/libcurl@8.14.1",
+        "pkg:generic/libmicrohttpd@1.0.9",
+        "pkg:generic/openssl-cli@3.5.7",
+        "pkg:generic/certtool@3.8.9"
+      ],
+      "provides": [
+        "crypto/algorithm/rfc9498-key-blinding",
+        "crypto/algorithm/edx25519",
+        "crypto/algorithm/rsa-fdh-blind",
+        "crypto/algorithm/cs-blind-schnorr",
+        "crypto/algorithm/dhkem-x25519-hkdf-sha256",
+        "crypto/algorithm/dhkem-x25519-elligator-hkdf-sha256",
+        "crypto/algorithm/elligator2",
+        "crypto/algorithm/hpke",
+        "crypto/algorithm/hkdf-sha256",
+        "crypto/algorithm/hkdf-gnunet",
+        "crypto/algorithm/siphash-1-3",
+        "crypto/algorithm/paillier-2048",
+        "crypto/algorithm/elgamal-1024",
+        "crypto/algorithm/ecc-dlog-ed25519",
+        "crypto/protocol/core-cake",
+        "crypto/protocol/transport-tcp",
+        "crypto/protocol/transport-udp",
+        "crypto/protocol/transport-libp2p",
+        "crypto/protocol/transport-http3",
+        "crypto/protocol/transport-quic",
+        "crypto/protocol/transport-dv",
+        "crypto/protocol/cadet-axolotl",
+        "crypto/protocol/messenger-epochs",
+        "crypto/protocol/gns-rfc9498",
+        "crypto/protocol/fs-ecrs",
+        "crypto/protocol/gns-proxy-tls",
+        "crypto/protocol/reclaim-oidc",
+        "crypto/material/peer-private-key",
+        "crypto/material/ego-private-keys",
+        "crypto/material/gns-proxy-ca-key",
+        "crypto/material/gns-proxy-ca-passphrase",
+        "crypto/material/transport-tls-key",
+        "crypto/material/oidc-jwk",
+        "crypto/material/oidc-jwt-secret",
+        "crypto/certificate/gns-proxy-ca",
+        "crypto/certificate/gns-proxy-leaf",
+        "crypto/certificate/transport-https"
+      ]
+    },
+    {
+      "ref": "pkg:generic/libsodium@1.0.18",
+      "provides": [
+        "crypto/algorithm/ed25519",
+        "crypto/algorithm/ecdsa-ed25519-sha512",
+        "crypto/algorithm/rfc9498-key-blinding",
+        "crypto/algorithm/edx25519",
+        "crypto/algorithm/cs-blind-schnorr",
+        "crypto/algorithm/x25519",
+        "crypto/algorithm/dhkem-x25519-hkdf-sha256",
+        "crypto/algorithm/dhkem-x25519-elligator-hkdf-sha256",
+        "crypto/algorithm/elligator2",
+        "crypto/algorithm/hpke",
+        "crypto/algorithm/xchacha20-poly1305",
+        "crypto/algorithm/chacha20-poly1305",
+        "crypto/algorithm/chacha20",
+        "crypto/algorithm/xsalsa20-poly1305",
+        "crypto/algorithm/sha-512",
+        "crypto/algorithm/sha-256",
+        "crypto/algorithm/hmac-sha512",
+        "crypto/algorithm/hmac-sha256",
+        "crypto/algorithm/hkdf-sha256",
+        "crypto/algorithm/hkdf-gnunet",
+        "crypto/algorithm/argon2id",
+        "crypto/algorithm/drbg-libsodium",
+        "crypto/algorithm/ecc-dlog-ed25519"
+      ]
+    },
+    {
+      "ref": "pkg:generic/libgcrypt@1.12.4",
+      "provides": [
+        "crypto/algorithm/ecdsa-ed25519-sha512",
+        "crypto/algorithm/rsa-fdh-blind",
+        "crypto/algorithm/aes-256-ctr",
+        "crypto/algorithm/aes-256-gcm",
+        "crypto/algorithm/aes-256-cfb",
+        "crypto/algorithm/twofish-256-cfb",
+        "crypto/algorithm/sha-512",
+        "crypto/algorithm/sha-256",
+        "crypto/algorithm/drbg-libgcrypt",
+        "crypto/algorithm/paillier-2048",
+        "crypto/algorithm/elgamal-1024"
+      ]
+    },
+    {
+      "ref": "pkg:generic/gnutls@3.8.9",
+      "provides": [
+        "crypto/algorithm/chacha20-poly1305",
+        "crypto/algorithm/aes-256-gcm",
+        "crypto/algorithm/aes-128-gcm",
+        "crypto/algorithm/aes-128-ccm",
+        "crypto/algorithm/sha-384",
+        "crypto/algorithm/rsassa-pkcs1v15-sha512",
+        "crypto/algorithm/rsassa-pss",
+        "crypto/algorithm/ecdh-p-256",
+        "crypto/algorithm/ecdh-p-384",
+        "crypto/algorithm/ecdh-p-521"
+      ]
+    },
+    {
+      "ref": "pkg:generic/ngtcp2@1.11.0"
+    },
+    {
+      "ref": "pkg:generic/nghttp3@1.8.0"
+    },
+    {
+      "ref": "pkg:generic/quiche"
+    },
+    {
+      "ref": "pkg:generic/libjose",
+      "provides": [
+        "crypto/algorithm/rsa-2048",
+        "crypto/algorithm/rsassa-pkcs1v15-sha256"
+      ]
+    },
+    {
+      "ref": "pkg:generic/libcurl@8.14.1"
+    },
+    {
+      "ref": "pkg:generic/libmicrohttpd@1.0.9"
+    },
+    {
+      "ref": "pkg:generic/openssl-cli@3.5.7",
+      "provides": [
+        "crypto/algorithm/rsa-1024",
+        "crypto/algorithm/rsassa-pkcs1v15-sha256"
+      ]
+    },
+    {
+      "ref": "pkg:generic/certtool@3.8.9",
+      "provides": [
+        "crypto/algorithm/rsa-3072",
+        "crypto/algorithm/rsassa-pkcs1v15-sha256"
+      ]
+    }
+  ]
+}
